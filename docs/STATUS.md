@@ -3,8 +3,8 @@
 > **Yeni bir konuşma bunu İLK okusun.** Nerede olduğumuzu, kararları ve sıradaki adımı özetler.
 > Her faz sonunda güncellenir. "Neyin ne olduğu" için: [PROJECT_MAP.md](PROJECT_MAP.md).
 
-**Son güncelleme (2026-11-27):** Faz 1–16d canlıda · repo public (MIT) · canlı veritabanının şifreli
-yedeği canlıda · **Faz 17 (okuma takibi ve inceleme) canlıda** ([Sıradaki](#sıradaki)). MVP (Faz 1–7, brief §15;
+**Son güncelleme (2026-11-28):** Faz 1–16d canlıda · repo public (MIT) · canlı veritabanının şifreli
+yedeği canlıda · **Faz 17 (okuma takibi ve inceleme) ve 17C (zengin metinli inceleme) canlıda** ([Sıradaki](#sıradaki)). MVP (Faz 1–7, brief §15;
 `backend/scripts/mvp_smoke.sh` 25/25) + altyapı rayı (Docker, React, CI/CD, NGINX, Kubernetes) + oturum
 sertleştirme (Faz 13) + ürün fazları 14–16d.
 
@@ -109,6 +109,7 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 | 16c | Katalog sorguları: tür süzgeci, sayım, derin sayfa (500 bin kitapta ölçüldü) | ✅ (canlı 2026-11-19) |
 | 16d | Arayüz veri katmanı: TanStack Query | ✅ (canlı 2026-11-22) |
 | 17 | Okuma takibi ve inceleme (raf ve ilerleme, okuma kısıtları, incelemeler; migration 0016–0018) | ✅ (canlı 2026-11-26; canlı doğrulama 2026-11-27) |
+| 17C | Zengin metinli inceleme ve seçici spoiler (belge olarak saklama, `internal/richtext`, Tiptap düzenleyicisi; migration 0019, genişletme) | ✅ (canlı 2026-11-28; daraltma bekliyor) |
 
 ## Faz 2'de ne oldu (özet)
 
@@ -222,8 +223,9 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    canlıda (PR #126, 2026-11-26); canlı doğrulama (Doğrulama 17) 2026-11-27'de yeşil
    ([spec](phases/phase-17-reading-reviews.md#-17b-yayın-ve-canlı-doğrulama-2026-11-27)). #80 kapandı
    (2026-11-27). Şimdi ve ardından (ROADMAP,
-   2026-11-27): zengin metinli inceleme ve seçici spoiler (REV-04, #128; [spec](phases/phase-17c-rich-reviews.md) onaylandı, uygulama PR'da: migration `0019`,
-   `internal/richtext`, Tiptap düzenleyicisi) → yazarlar ve
+   2026-11-27): zengin metinli inceleme ve seçici spoiler (REV-04, #128; **canlıda** 2026-11-28, PR #130 ve #131: migration `0019`, `internal/richtext`,
+   Tiptap düzenleyicisi; [spec](phases/phase-17c-rich-reviews.md); #128 kullanıcı onayıyla kapanır,
+   daraltma PR'ı bekliyor) → yazarlar ve
    edebiyatlar (CAT-05, DISC-06) → okuma özeti ve kişisel ana sayfa → bağlantı önizlemesi → notlar ve
    alıntılar.
 3. **Kullanıcı adımları:** Northflank sağlık kontrolleri (panel), Grafana Cloud hesabı (#96). Sırlar
