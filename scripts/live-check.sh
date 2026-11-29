@@ -33,9 +33,10 @@ reader_email="canli-kontrol-okur-$run_id@example.com"
 case "$cmd" in
 accounts)
 	: "${LIVE_BASE_URL:?LIVE_BASE_URL zorunlu}"
-	# hex: JSON'a ve kabuğa kaçışsız girer. Önek parola politikasını (en az 8 karakter) açıkça karşılar.
-	admin_password="Cc-$(openssl rand -hex 20)"
-	reader_password="Cc-$(openssl rand -hex 20)"
+	# hex: JSON'a ve kabuğa kaçışsız girer; 40 karakter, parola politikası yalnız uzunluk ister (en az 8).
+	# Sabit önek YOK: değerin tamamı rastgele olsun (Sonar sabit parçayı "gömülü parola" sayıyordu).
+	admin_password="$(openssl rand -hex 20)"
+	reader_password="$(openssl rand -hex 20)"
 	if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
 		echo "::add-mask::$admin_password"
 		echo "::add-mask::$reader_password"
