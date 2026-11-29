@@ -184,6 +184,11 @@ async function indentAndBack(p: Page) {
   await tool(p, "Girintiyi artır").click();
   await expect(field(p)).toBeFocused();
   await expect(field(p).locator("ul ul > li")).toHaveText(alt);
+  // Erişilebilirlik ağacında da "kapalı": ekran okuyucunun okuduğu durum (rol sorgusu aria-disabled'ı
+  // hesaba katar). Düğme yine de odak alabilir; birim testi onu sınar.
+  const toolbar = editor(p).getByRole("toolbar", { name: "Biçim" });
+  await expect(toolbar.getByRole("button", { name: "Girintiyi azalt", disabled: true })).toHaveCount(0);
+  await expect(toolbar.getByRole("button", { name: "Girintiyi artır", disabled: true })).toHaveCount(1);
   // Alt listenin ilk maddesi daha içeri giremez; dışarı çıkabilir.
   await expect(tool(p, "Girintiyi artır")).toHaveAttribute("aria-disabled", "true");
   await expect(tool(p, "Girintiyi azalt")).toHaveAttribute("aria-disabled", "false");

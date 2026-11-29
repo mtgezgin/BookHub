@@ -27,7 +27,11 @@ const reviews = (p: Page) => p.getByRole("region", { name: /^İncelemeler/ });
 const myReview = (p: Page) => p.getByRole("region", { name: "Senin incelemen" });
 const editor = (p: Page) => p.getByRole("form", { name: "İncelemeni yaz" });
 const field = (p: Page) => editor(p).getByRole("textbox", { name: "İncelemen" });
-const spoilerTool = (p: Page) => editor(p).getByRole("toolbar", { name: "Biçim" }).getByRole("button", { name: "Spoiler", exact: true });
+const tool = (p: Page, name: string) => editor(p).getByRole("toolbar", { name: "Biçim" }).getByRole("button", { name, exact: true });
+const spoilerTool = (p: Page) => tool(p, "Spoiler");
+/** İç içe liste (#135): düğmeyle yazılır, sunucu kabul eder, okuyan iç içe görür. */
+const OUTER = "üst madde";
+const INNER = "alt madde";
 /** Bu koşunun incelemesinin listedeki kartı (ziyaretçinin ve yöneticinin gördüğü). */
 const card = (p: Page) => reviews(p).getByRole("listitem").filter({ hasText: OPEN });
 const toasts = (p: Page) => p.getByRole("region", { name: "Bildirimler" });
@@ -50,9 +54,18 @@ test("inceleme: okur yazar, ziyaretçi parçayı düğmeyle açar, yönetici giz
       await readerPage.keyboard.type(PIECE);
       await spoilerTool(readerPage).click();
       await readerPage.keyboard.type(" diye biter.");
+      // İç içe liste, girinti düğmesiyle (#135). Fareyle tıklamada imleç editörde kalır.
+      await readerPage.keyboard.press("Enter");
+      await tool(readerPage, "Madde listesi").click();
+      await readerPage.keyboard.type(OUTER);
+      await readerPage.keyboard.press("Enter");
+      await readerPage.keyboard.type(INNER);
+      await tool(readerPage, "Girintiyi artır").click();
+      await expect(field(readerPage).locator("ul ul > li")).toHaveText(INNER);
       await editor(readerPage).getByRole("button", { name: "Kaydet" }).click();
       // Yazar kipi: kendi incelemende parça açık ve işaretli görünür.
       await expect(myReview(readerPage).locator("mark")).toHaveText(PIECE);
+      await expect(myReview(readerPage).locator("ul ul > li")).toHaveText(INNER);
     });
 
     await test.step("ziyaretçi: parça sayfada yok, düğmesi klavyeyle açar", async () => {
@@ -61,6 +74,9 @@ test("inceleme: okur yazar, ziyaretçi parçayı düğmeyle açar, yönetici giz
       expect(await reviewCount(visitorPage)).toBe(before + 1);
       expect(await visitorPage.content(), "spoiler parçası açılmadan HTML'de olmamalı").not.toContain(PIECE);
       await expect(card(visitorPage).getByText("Spoiler içeriyor")).toHaveCount(0); // tamamı spoiler değil
+      // Kaydedilen iç içe liste sunucudan geri geldi ve okuma tarafı onu iç içe çizdi.
+      await expect(card(visitorPage).locator("ul > li").first()).toContainText(OUTER);
+      await expect(card(visitorPage).locator("ul ul > li")).toHaveText(INNER);
       const toggle = card(visitorPage).getByRole("button", { name: "Spoiler'ı göster" });
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await toggle.focus();
