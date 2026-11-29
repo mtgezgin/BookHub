@@ -1,6 +1,6 @@
 # Faz 17C — Zengin metinli inceleme ve seçici spoiler
 
-> Durum: ✅ **spec onaylandı** (2026-11-27); uygulama başlamadı ·
+> Durum: ✅ **canlıda** (2026-11-28; PR #130 backend, PR #131 arayüz); daraltma (adım 8) bekliyor ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) REV-04 ·
 > Issue: [#128](https://github.com/mtgezgin/BookHub/issues/128) · İlgili:
 > [phase-17](phase-17-reading-reviews.md) (17B: inceleme, sürümlü yazım, gizleme),
@@ -540,6 +540,46 @@ yazıldı; hepsi merge'den önce düzeltildi:
   nesnesinin kimliği (`WeakMap` ile `keyOf`); araya düğüm girse de anahtarlar kaymaz.
 - 1 × `role="status"` yerine `<output>` (düzenleyici yüklenirken görünen satır).
 
+### Arayüz yayını ve canlı doğrulama (2026-11-28)
+
+- **PR [#131](https://github.com/mtgezgin/BookHub/pull/131)** (adım 5–7) sekiz kontrol yeşil ve Sonar
+  bulgusuz hâlde merge edildi (`c96a8ea`). Deploy başarılı (migration yok), `release` ilerledi.
+- **Yayındaki paket (salt okunur):** giriş paketi değişti (`index-CTkHi1Qu.js` → `index-D95Z4jEJ.js`).
+  Düzenleyici ayrı parça: giriş paketi onu anmıyor, yalnız İncelemeler parçası tembel yüklüyor.
+  Parçanın canlıdaki aktarım boyutu 120,7 kB; derleme çıktısındaki gzip tahmini 104,9 kB'tı (canlıdaki
+  sıkıştırma düzeyine bakılmadı).
+- **Etkileşimli akış** (asistan, kullanıcının Chrome'daki yönetici oturumuyla; kullanıcı onayladı):
+  - Var olan inceleme (`/books/54`, id 1; 17B'de düz metin ve "spoiler içeriyor" kutusuyla yazılmış)
+    yeni arayüzde eskisi gibi: "Spoiler içeriyor" ve tek düğme; düğme metni açıyor (kriter 5). O anda
+    düzenleyici parçası inmemişti (kriter 8).
+  - `/books/1`'de test incelemesi yazıldı: `**kalın**` yazınca kalına döndü, araç çubuğundaki
+    "Spoiler" ile bir parça işaretlendi, sayaç 67/5000 gösterdi. Kaydedince "Senin incelemen" kartında
+    kalın ve işaretli spoiler parçası göründü; API cevabında `doc` beklenen ağaç, `body` düz metin,
+    `has_spoiler` true.
+  - Sayfa yenilendi: aynı biçim (kriter 1).
+  - Düzenleme: `Ctrl+Shift+8` ile liste eklendi, kaydedildi; "düzenlendi" çıktı, belgede `bulletList`
+    bloğu var. (İmleci metnin sonuna taşıyamadım; liste paragrafın ortasından bölündü. Editör istenileni
+    yaptı; kusur doğrulama adımında.)
+  - Silme onayı "Puanın silinmez" dedi; silince "İnceleme yaz" döndü. **Site baştaki hâlinde:**
+    `/books/1` 0 inceleme, `/books/54` 1 inceleme (id 1, 72 karakter).
+- **İkinci tur (aynı gün, yine yönetici oturumuyla; kullanıcı onayladı):** ilk turda bakılamayan iki
+  madde.
+  - **Yönetici gizlemesi ve geri açma** (kriter 6): var olan inceleme (`/books/54`, id 1) gerekçeyle
+    gizlendi; başlık "İncelemeler (0)" oldu, çerezsiz `GET /api/books/54/reviews` boş liste döndü.
+    "Geri aç" ile hemen açıldı: liste yine 1 inceleme (id 1, 72 karakter, `doc` yerinde). İnceleme
+    birkaç saniye gizli kaldı; audit'e iki satır yazıldı.
+  - **Başka okurun kısmi spoiler'ı** (kriter 2): `/books/1`'e açık metnin ortasında tek spoiler
+    parçası olan inceleme yazıldı (id 3), oturum kapatıldı, sayfa ziyaretçi olarak açıldı. Parçanın
+    metni sayfanın HTML'inde yoktu; yerinde `aria-expanded="false"` bir "Spoiler'ı göster" düğmesi
+    vardı, kart düzeyinde "Spoiler içeriyor" yoktu. Düğme odaklanıp Enter'la açıldı: parça göründü,
+    düğme "Spoiler'ı gizle" ve `aria-expanded="true"` oldu, odak düğmede kaldı. Ziyaretçi düzenleyici
+    parçasını indirmedi.
+  - Konsol: izleme bu turda ilk sayfadan önce başladı; akış boyunca hata yok.
+  - **Açık kalan:** test incelemesi (id 3) oturum kapatıldığı için silinemedi; yönetici yeniden giriş
+    yapınca silinecek. Gizlenen incelemenin sahibinin gerekçeyi görmesi bu turda da yok (sahibin
+    oturumu gerekir); ayrı PR'daki canlı kontrol bunu da kapsayacak.
+  - Yalnız klavyeyle yazma canlıda denenmedi; Playwright'ta.
+
 ## ⚠️ Önemli noktalar
 
 - Editör davranışı bileşen testiyle değil Playwright ile sınanır (gerçek tarayıcı); birim testleri
@@ -571,4 +611,23 @@ yönetici gizle ve geri aç.
 
 ## ✅ Tamamlanma
 
-—
+**2026-11-28: canlıda.** Okur incelemesini biçimli yazıyor (kalın, italik, alıntı, liste) ve yalnız
+spoiler olan kısmı işaretliyor; okuyan her parçayı ayrı açıyor. İnceleme HTML olarak değil, sunucunun
+izin listesiyle doğruladığı bir JSON belgesi olarak saklanıyor.
+
+- İki PR: #130 (backend: `0019`, `internal/richtext`, iki gövdeli PUT) ve #131 (arayüz: `ReviewDoc`,
+  Tiptap 3.34.0 düzenleyicisi). İkisi de merge'den önce Sonar bulgusuz.
+- Testler: backend 22 paket gerçek Postgres ve Redis'le; doğrulayıcıda tablo, fuzz ve mutasyon;
+  vitest 519 → 554; Playwright'ta yalnız klavye, axe, CSP, parça parça spoiler, yapıştırma.
+- Süreçte bulunan üç hata, üçü de yayından önce: derlenmiş pakette çöken editör (Playwright buldu),
+  yakalanmamış jsdom hatası yüzünden kırmızı biten test koşusu (push kapısı buldu), iki test boşluğu
+  (mutasyon buldu).
+
+**Kalanlar:**
+
+- **Daraltma (adım 8), ayrı PR:** belgesiz satırların kalıcı çevirisi, `body_doc NOT NULL`, eski gövde
+  desteğinin kaldırılması.
+- Canlıdaki test incelemesi (`/books/1`, id 3) yönetici girişinden sonra silinecek.
+- Canlı kontrol (iki hesaplı akışın otomatik sınanması) ayrı PR'da.
+- Ekran okuyucu, Firefox, Safari ve mobil klavyeler denenmedi.
+- Issue [#128](https://github.com/mtgezgin/BookHub/issues/128) kullanıcı onayıyla kapanır.
