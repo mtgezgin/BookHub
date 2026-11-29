@@ -307,8 +307,10 @@ check_secret_scope() {
 	while read -r f; do
 		[[ "$f" == .github/workflows/*.yml || "$f" == .github/workflows/*.yaml ]] || continue
 		content="$(file_at "$f")"
-		if [[ "$f" != .github/workflows/deploy.yml ]] && grep -q 'secrets\.PROD_DATABASE_URL' <<<"$content"; then
-			fail "$f: secrets.PROD_DATABASE_URL yalnız deploy.yml'de kullanılır"
+		# live-check.yml: canlı kontrolün geçici hesaplarını açıp silmek için (kullanıcı kararı, 2026-11-28).
+		if [[ "$f" != .github/workflows/deploy.yml && "$f" != .github/workflows/live-check.yml ]] &&
+			grep -q 'secrets\.PROD_DATABASE_URL' <<<"$content"; then
+			fail "$f: secrets.PROD_DATABASE_URL yalnız deploy.yml ve live-check.yml'de kullanılır"
 		fi
 		if [[ "$f" != .github/workflows/backup.yml ]] && grep -q 'secrets\.BACKUP_DATABASE_URL' <<<"$content"; then
 			fail "$f: secrets.BACKUP_DATABASE_URL yalnız backup.yml'de kullanılır"

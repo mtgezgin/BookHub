@@ -1,0 +1,97 @@
+# Canlı kontrol (#128) — yayındaki sitede inceleme akışını üç tarayıcı bağlamıyla sınar:
+# okur kısmi spoiler'lı inceleme yazar, ziyaretçi parçayı düğmeyle açar, yönetici gizleyip geri açar,
+# okur siler. Senaryo: frontend/e2e-live/review.spec.ts.
+#
+# NEDEN: yayından sonraki doğrulamada bu iki şey tek oturumla görülemiyor (kendi incelemende okur kipi
+# ve "gizle" düğmesi yok); her yayında iki hesapla elle bakmak da yapılmıyordu. Kullanıcı kararı
+# (2026-11-28): demo aşamasında doğrulama elle değil, tamamen otomatik.
+#
+# HESAPLAR GEÇİCİ: her koşu rastgele parolalı bir okur ve bir yönetici açar, bitince ikisini de siler
+# (scripts/live-check.sh). Parola hiçbir yerde saklanmaz, kimse görmez; canlıda hesap kalmaz. Kalan
+# tek iz audit kaydındaki satırlardır. CLAUDE.md "e2e canlıya karşı çalıştırılmaz" kuralının yazılı
+# istisnası.
+#
+# SIR: secrets.PROD_DATABASE_URL yalnız "hesap aç" ve "hesap sil" adımlarında (yöneticiyi açmak ve iki
+# hesabı silmek için). Playwright adımında YOK: npm bağımlılıklarının kodu veritabanı adresini görmez.
+# deploy.yml dışında bu sırrın kullanıldığı tek yer burası (scripts/checks.sh check_secret_scope).
+#
+# NEDEN yalnız elle (workflow_dispatch): Deploy `release`'i ilerlettikten sonra Northflank'ın derlemesi
+# dakikalar sürer ve yeni sürümün yayına girdiğini dışarıdan söyleyen bir uç yok. Deploy'un ardından
+# kendiliğinden koşsaydı çoğu zaman ESKİ sürümü sınar ve yanlış yeşil verirdi. Yeni sürümün yayında
+# olduğu görüldükten sonra başlatılır: `gh workflow run live-check.yml` (docs/PROCESS.md §6).
+name: Live check
+
+on:
+  workflow_dispatch:
+
+# Canlıya aynı anda tek koşu yazsın.
+concurrency:
+  group: live-check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Canlı inceleme akışı
+    # Yalnız main'in kodu canlı veritabanının sırrıyla koşar: bir dalda değiştirilmiş betik onu görmesin.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LIVE_BASE_URL: https://p01--web--4x2qb6s8vg5j.code.run
+      # Hesap adreslerine ve incelemenin metnine girer; aynı koşunun yeniden denemesi ayrı hesap açar.
+      RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false # sırla koşan iş, başka koşuların yazdığı önbelleği geri yüklemesin (deploy.yml)
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          # Önbellek yok; gerekçe yukarıdakiyle aynı.
+
+      - name: npm ci
+        working-directory: ./frontend
+        run: npm ci --ignore-scripts
+
+      - name: Install chromium (headless shell)
+        working-directory: ./frontend
+        run: npm run e2e:browsers -- --with-deps
+
+      # Hazırlık bittikten SONRA: hesaplar canlıda olabildiğince kısa yaşasın.
+      - name: Geçici hesapları aç
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::PROD_DATABASE_URL secret'ı tanımlı değil."
+            exit 1
+          fi
+          scripts/live-check.sh accounts "$RUN" "$RUNNER_TEMP/live-check.env"
+
+      # Rapor, trace ve ekran görüntüsü kapalı (playwright.live.config.ts): yüklenen bir çıktı yok.
+      - name: Playwright (canlı siteye karşı)
+        working-directory: ./frontend
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1091
+          . "$RUNNER_TEMP/live-check.env"
+          set +a
+          npm run e2e:live
+
+      # Senaryo düşse ya da iptal edilse de: hesaplar ve onlara bağlı inceleme silinir.
+      - name: Geçici hesapları sil
+        if: always()
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: scripts/live-check.sh cleanup "$RUN" "$RUNNER_TEMP/live-check.env"

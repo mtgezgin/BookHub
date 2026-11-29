@@ -66,9 +66,10 @@ yazılır — kuralın "neden"i silinmesin.
 - İstek gövdeleri ayrı DTO + `DisallowUnknownFields` ile okunur (mass assignment yok); kaynak
   sahipliği servis ya da SQL katmanında kontrol edilir (IDOR yok).
 - bcrypt cost ≥ 12; JWT algoritması sabit (HS256), `iss`/`aud`/`exp` doğrulanır.
-- CI/CD: `secrets.PROD_DATABASE_URL` yalnız deploy.yml'in migration adımında kullanılır (aynı adımda
-  migration öncesi şifreli yedek alınır); `secrets.BACKUP_DATABASE_URL` yalnız backup.yml'de, `backup`
-  ortamında (yalnız `main`). İkisi başka bir iş akışına ya da işe eklenmez; `secrets: inherit` yok
+- CI/CD: `secrets.PROD_DATABASE_URL` yalnız deploy.yml'in migration adımında (aynı adımda
+  migration öncesi şifreli yedek alınır) ve live-check.yml'in geçici hesap açan ve silen iki adımında
+  kullanılır (yalnız `main`; Playwright adımına verilmez); `secrets.BACKUP_DATABASE_URL` yalnız backup.yml'de, `backup`
+  ortamında (yalnız `main`). Bu sırlar başka bir iş akışına ya da işe eklenmez; `secrets: inherit` yok
   (`scripts/checks.sh` `check_secret_scope`). Yedek yalnız şifreli saklanır; gizli anahtar repoya ve
   GitHub'a girmez ([DEPLOYMENT](docs/DEPLOYMENT.md) "Yedek"). deploy.yml'in `if:` koşulu (başarılı + push + main + ci.yml +
   aynı depo) ve `permissions`'ı gevşetilmez; `pull_request_target` eklenmez; olay verisi `run:` içine
@@ -102,6 +103,11 @@ yazılır — kuralın "neden"i silinmesin.
   regex bir location'da da include edildiği için NGINX hiç açılmaz. Northflank'ta API servisinin
   adı tam olarak `api`.
 - `make smoke` ve `make e2e` veritabanına test verisi bırakır; **canlıya karşı çalıştırılmaz**.
+  Tek istisna **Live check** iş akışıdır ([live-check.yml](.github/workflows/live-check.yml),
+  `frontend/e2e-live/`; kullanıcı kararı, 2026-11-28: demo aşamasında yayın doğrulaması otomatik):
+  her koşu rastgele parolalı geçici bir okur ve yönetici açar, bitince ikisini de siler
+  (`scripts/live-check.sh`); geriye yalnız audit satırı kalır. `e2e-live/`'a kendi verisini silmeyen
+  bir senaryo eklenmez. Gerçek kullanıcılar gelince bu istisna yeniden değerlendirilir.
 - Lokal: `make app-up` (http://localhost:3000), kapatmak `make down`. Testler: `make test`,
   `make test-db`, `make web-test`, `make e2e`.
 

@@ -577,8 +577,42 @@ yazıldı; hepsi merge'den önce düzeltildi:
   - Konsol: izleme bu turda ilk sayfadan önce başladı; akış boyunca hata yok.
   - **Açık kalan:** test incelemesi (id 3) oturum kapatıldığı için silinemedi; yönetici yeniden giriş
     yapınca silinecek. Gizlenen incelemenin sahibinin gerekçeyi görmesi bu turda da yok (sahibin
-    oturumu gerekir); ayrı PR'daki canlı kontrol bunu da kapsayacak.
+    oturumu gerekir); aşağıdaki canlı kontrol bunu da kapsıyor.
   - Yalnız klavyeyle yazma canlıda denenmedi; Playwright'ta.
+
+### Canlı kontrol: iki hesaplı akış artık elle değil (2026-11-28)
+
+**Neden:** yukarıdaki iki madde tek oturumla görülemiyor ve kullanıcı demo aşamasında doğrulamanın
+tamamen otomatik olmasını istiyor (kendisi hesap açmadan, giriş yapmadan). Asistan canlıda elle hesap
+açmaz ve parola yazmaz; bu yüzden hesapları da senaryoyu da GitHub Actions'taki iş akışı yürütür.
+
+- **`scripts/live-check.sh`:** `accounts` rastgele parolalı geçici bir yönetici (`manage create-admin`)
+  ve okur (sitenin kayıt ucundan) açar, parolaları yalnız koşunun geçici dosyasına yazar; `cleanup` iki
+  adresi tam eşleşmeyle siler (inceleme ve oturumlar `ON DELETE CASCADE` ile gider). Parola hiçbir
+  yerde saklanmaz, log'da maskelenir.
+- **`frontend/e2e-live/review.spec.ts`** (yapılandırma `playwright.live.config.ts`, komut
+  `npm run e2e:live`): okur girer ve kısmi spoiler'lı inceleme yazar; çerezsiz ziyaretçi parçanın
+  HTML'de olmadığını görür ve düğmeyi Enter'la açar; yönetici arayüzden gerekçeyle gizler (ziyaretçide
+  liste ve sayım eski hâline döner, okur gerekçeyi görür) ve "Geri aç" ile açar; okur siler, sayım
+  baştaki değere döner. Üç sayfada yakalanmamış hata olmamalı.
+- **Canlıya bıraktığı:** hesaplar ve inceleme silinir; kalan yalnız audit satırları (gerekçede koşu
+  kimliği, silinen hesap yüzünden `actor` boş).
+- **`.github/workflows/live-check.yml`:** yalnız elle (`gh workflow run live-check.yml`), yalnız
+  `main`. Kurulum gerektirmez (yeni secret yok). Deploy'un ardından kendiliğinden KOŞMAZ: Northflank
+  derlemesinin bittiğini dışarıdan söyleyen bir uç yok; erken koşan kontrol eski sürümü sınayıp yanlış
+  yeşil verirdi. Trace, rapor ve ekran görüntüsü kapalı.
+- **Kural değişikliği (kullanıcı kararı):** `secrets.PROD_DATABASE_URL` artık deploy.yml'in yanında
+  live-check.yml'de de kullanılıyor; yalnız hesap açan ve silen iki adımda, Playwright adımında değil
+  (npm bağımlılıklarının kodu veritabanı adresini görmez). CLAUDE.md ve `scripts/checks.sh`
+  `check_secret_scope` buna göre güncellendi; "e2e canlıya karşı çalıştırılmaz" kuralına istisna yazıldı.
+- **Bedeli:** canlı veritabanının sırrı ikinci bir iş akışında; her koşu canlıya iki hesap yazıp
+  siler ve audit'e birkaç satır ekler. Gerçek kullanıcılar gelince yeniden değerlendirilmeli.
+- **Sınandı (yerel yığın):** üç adım aynı betikle koştu: hesap sayısı 0 → 2 → 0, senaryo geçti,
+  parola dosyası silindi. Bir beklenti bilerek bozulunca senaryo gizleme adımında düştü ve temizlik
+  yine de geride inceleme bırakmadı. `scripts/checks_test.sh` 66/66, typecheck temiz.
+- **Sınanmadı:** iş akışının kendisi ve canlıya karşı koşu (dosya `main`'e girmeden tetiklenemez).
+  shellcheck, shfmt ve actionlint yerelde kurulu değil; PR'daki Kurallar işinde koşar. İlk canlı
+  koşunun sonucu buraya yazılacak.
 
 ## ⚠️ Önemli noktalar
 
@@ -628,6 +662,6 @@ izin listesiyle doğruladığı bir JSON belgesi olarak saklanıyor.
 - **Daraltma (adım 8), ayrı PR:** belgesiz satırların kalıcı çevirisi, `body_doc NOT NULL`, eski gövde
   desteğinin kaldırılması.
 - Canlıdaki test incelemesi (`/books/1`, id 3) yönetici girişinden sonra silinecek.
-- Canlı kontrol (iki hesaplı akışın otomatik sınanması) ayrı PR'da.
+- Canlı kontrolün `main`'e girmesi ve ilk koşusu (kurulum gerektirmez).
 - Ekran okuyucu, Firefox, Safari ve mobil klavyeler denenmedi.
 - Issue [#128](https://github.com/mtgezgin/BookHub/issues/128) kullanıcı onayıyla kapanır.
