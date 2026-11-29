@@ -653,6 +653,17 @@ Adım 6'da "sonra eklenebilir" denen iki ek; kullanıcı 2026-11-28'de onayladı
 - **Sınanmadı:** iç içe listeli bir incelemenin kaydedilip okuma tarafında çizilmesi uçtan uca
   (parçaları ayrı ayrı sınanmış: sunucu doğrulayıcısı adım 3, `ReviewDoc` adım 5). Ekran okuyucunun
   `aria-disabled` düğmeyi nasıl okuduğu denenmedi.
+- **PR'da (#136):** shellcheck test örneğindeki ters tırnağı buldu (SC2016); örnek satırdan çıkarıldı.
+  Sonar bulgusuz.
+- **Yayın ve canlı doğrulama (2026-11-29, `62a7144`):** yayındaki düzenleyici parçası
+  (`ReviewRichEditor-Cu_yIFGc.js`) yeni düğmenin metnini içeriyor; yani yeni sürüm yayında. Ardından
+  Live check [46290303779](https://github.com/mtgezgin/BookHub/actions/runs/46290303779) yeşil:
+  senaryo 22,9 sn'de geçti, iki geçici hesap silindi. Bu, inceleme akışının yeni sürümde bozulmadığını
+  gösterir; girinti düğmelerinin kendisi canlıda tıklanmadı (Live check onları kapsamıyor), dayanağı
+  yerel E2E.
+- **Not (yoklama):** "yeni sürüm yayında mı" sorusu için ilk yoklama yanlış olumsuz verdi: düzenleyici
+  parçası giriş paketinde değil, `ReviewSection` parçasında anılıyor. Sürüm ucu olmadığı sürece bu
+  yoklama her seferinde elle kuruluyor.
 
 ## ⚠️ Önemli noktalar
 
