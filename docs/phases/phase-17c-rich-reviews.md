@@ -610,9 +610,18 @@ açmaz ve parola yazmaz; bu yüzden hesapları da senaryoyu da GitHub Actions'ta
 - **Sınandı (yerel yığın):** üç adım aynı betikle koştu: hesap sayısı 0 → 2 → 0, senaryo geçti,
   parola dosyası silindi. Bir beklenti bilerek bozulunca senaryo gizleme adımında düştü ve temizlik
   yine de geride inceleme bırakmadı. `scripts/checks_test.sh` 66/66, typecheck temiz.
-- **Sınanmadı:** iş akışının kendisi ve canlıya karşı koşu (dosya `main`'e girmeden tetiklenemez).
-  shellcheck, shfmt ve actionlint yerelde kurulu değil; PR'daki Kurallar işinde koşar. İlk canlı
-  koşunun sonucu buraya yazılacak.
+- **PR'da (#133):** shellcheck, shfmt ve actionlint ilk kez Kurallar işinde koştu, bulgu yok. Sonar
+  parolalardaki sabit `Cc-` önekini gömülü parola saydı (yeni kodda güvenlik notu C); önek kaldırıldı,
+  parolanın tamamı rastgele 40 hex karakter.
+- **İlk canlı koşu (2026-11-29, [46269040350](https://github.com/mtgezgin/BookHub/actions/runs/46269040350)):**
+  yeşil, toplam 1 dk 52 sn. Yayından (`2b8aa7e`) sonra beş dakika `/health` yoklandı (20/20 sağlıklı),
+  sonra tetiklendi. İki geçici hesap açıldı, senaryo 24,6 sn'de geçti, `silinen geçici hesap: 2`.
+  Böylece canlıda ilk kez görülenler: gizlenen incelemenin sahibi gerekçeyi görüyor; ziyaretçi için
+  liste ve sayım gizlemeyle değişip geri açmayla dönüyor. Log'da parola değişkeni ve parola biçiminde
+  dizi arandı (hesap ve Playwright adımlarında), yok.
+- **Doğrulanmadı:** audit satırlarının içeriği (canlı veritabanına ve yönetici oturumuna erişim yok).
+  Bu yayın uygulama kodunu değiştirmediği için "erken koşu eski sürümü sınar" riski bu koşuda
+  sınanmış olmadı.
 
 ## ⚠️ Önemli noktalar
 
@@ -662,6 +671,5 @@ izin listesiyle doğruladığı bir JSON belgesi olarak saklanıyor.
 - **Daraltma (adım 8), ayrı PR:** belgesiz satırların kalıcı çevirisi, `body_doc NOT NULL`, eski gövde
   desteğinin kaldırılması.
 - Canlıdaki test incelemesi (`/books/1`, id 3) yönetici girişinden sonra silinecek.
-- Canlı kontrolün `main`'e girmesi ve ilk koşusu (kurulum gerektirmez).
 - Ekran okuyucu, Firefox, Safari ve mobil klavyeler denenmedi.
 - Issue [#128](https://github.com/mtgezgin/BookHub/issues/128) kullanıcı onayıyla kapanır.
