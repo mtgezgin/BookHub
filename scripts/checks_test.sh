@@ -246,7 +246,7 @@ echo "▶ ham HTML"
 new_repo rawhtml
 mkdir -p frontend/src/components frontend/e2e
 ts_file() { printf '%s\n' "${@:2}" >"$1" && git add "$1"; }
-ts_file frontend/src/components/ReviewDoc.tsx '// `dangerouslySetInnerHTML` yok: metin her zaman metin olarak basılır' 'export const A = () => <p>{"<b>metin</b>"}</p>;'
+ts_file frontend/src/components/ReviewDoc.tsx '// dangerouslySetInnerHTML yok: metin her zaman metin olarak basılır' 'export const A = () => <p>{"<b>metin</b>"}</p>;'
 ts_file frontend/src/components/a.test.tsx 'expect(el.innerHTML).toBe("");' 'const same = el.innerHTML === other.innerHTML;'
 expect pass "yorumda anmak ve innerHTML okumak serbest" staged
 ts_file frontend/src/components/Bad.tsx 'export const B = ({ html }) => <div dangerouslySetInnerHTML={{ __html: html }} />;'
