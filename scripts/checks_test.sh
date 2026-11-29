@@ -242,6 +242,27 @@ go_file backend/internal/telemetry/telemetry.go 'package telemetry'
 go_file backend/internal/telemetry/telemetry_test.go 'package telemetry' '// otelhttp burada yalnız bir test açıklamasında geçiyor'
 expect pass "test dosyaları kuralın dışındadır" staged
 
+echo "▶ ham HTML"
+new_repo rawhtml
+mkdir -p frontend/src/components frontend/e2e
+ts_file() { printf '%s\n' "${@:2}" >"$1" && git add "$1"; }
+ts_file frontend/src/components/ReviewDoc.tsx '// dangerouslySetInnerHTML yok: metin her zaman metin olarak basılır' 'export const A = () => <p>{"<b>metin</b>"}</p>;'
+ts_file frontend/src/components/a.test.tsx 'expect(el.innerHTML).toBe("");' 'const same = el.innerHTML === other.innerHTML;'
+expect pass "yorumda anmak ve innerHTML okumak serbest" staged
+ts_file frontend/src/components/Bad.tsx 'export const B = ({ html }) => <div dangerouslySetInnerHTML={{ __html: html }} />;'
+expect fail:"arayüz ham HTML basıyor" "dangerouslySetInnerHTML durur" staged
+ts_file frontend/src/components/Bad.tsx 'export const props = { dangerouslySetInnerHTML: { __html: "<i>x</i>" } };'
+expect fail:"arayüz ham HTML basıyor" "nesne özelliği olarak da durur" staged
+ts_file frontend/src/components/Bad.tsx 'export const B = (el: HTMLElement, s: string) => { el.innerHTML = s; };'
+expect fail:"arayüz ham HTML basıyor" "innerHTML ataması durur" staged
+ts_file frontend/src/components/Bad.tsx 'export const B = (el: HTMLElement, s: string) => { el.innerHTML += s; };'
+expect fail:"arayüz ham HTML basıyor" "innerHTML'e ekleme durur" staged
+ts_file frontend/src/components/Bad.tsx 'export const B = (el: HTMLElement, s: string) => el.insertAdjacentHTML("beforeend", s);'
+expect fail:"arayüz ham HTML basıyor" "insertAdjacentHTML durur" staged
+ts_file frontend/src/components/Bad.tsx 'export const B = 1;'
+ts_file frontend/e2e/a.spec.ts 'await page.evaluate(() => { document.body.innerHTML = ""; });'
+expect pass "kural yalnız frontend/src içindir" staged
+
 echo "▶ action sabitleme"
 new_repo pinning
 mkdir -p .github/workflows .github/actions/yerel

@@ -623,6 +623,37 @@ açmaz ve parola yazmaz; bu yüzden hesapları da senaryoyu da GitHub Actions'ta
   Bu yayın uygulama kodunu değiştirmediği için "erken koşu eski sürümü sınar" riski bu koşuda
   sınanmış olmadı.
 
+### Ek: girinti düğmeleri ve ham HTML yasağı (#135, 2026-11-29)
+
+Adım 6'da "sonra eklenebilir" denen iki ek; kullanıcı 2026-11-28'de onayladı.
+
+- **Girinti düğmeleri:** araç çubuğuna "Girintiyi artır" ve "Girintiyi azalt"
+  (`sinkListItem` / `liftListItem`). Tab kararı değişmedi: klavye kısayolu yok, Tab odağı ilerletir.
+  - **Sınır:** düğmeyle en çok 3 kat liste (`MAX_LIST_DEPTH`, `extensions.ts`). Bir alıntının içinde
+    bile doc'tan metne 10 kat eder; sunucu sınırı 12. Yapıştırılan daha derin liste korunur; sınırı
+    aşarsa `docProblem` kaydetmeden önce söyler (değişmedi).
+  - **"Azalt" en dış katta kapalı:** orada maddeyi listeden çıkarırdı; o iş liste düğmesinin.
+  - **`disabled` değil `aria-disabled`:** `disabled` düğme odak alamaz; ok tuşlarıyla gezilen çubukta
+    düğme sayısı imlecin yerine göre değişir ve çubuk hatırladığı düğmeyi kaybederdi. Kapalı düğmeye
+    basmak hiçbir şey yapmaz.
+  - Düğmeler iki türe ayrıldı: aç/kapa (`aria-pressed`) ve eylem (`aria-disabled`); eylem düğmesi
+    `aria-pressed` taşımaz.
+- **Ham HTML yasağı:** `frontend/src` içinde `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` ataması
+  ve `insertAdjacentHTML` (`scripts/checks.sh` `check_raw_html`, CLAUDE.md "Güvenlik"). Yorumda adını
+  anmak ve `innerHTML` okumak serbest; kural yalnız `frontend/src` için (e2e sayfayı temizleyebilir).
+- **Sınandı:**
+  - Birim (`ReviewSection.test.tsx`): içeri ve dışarı alma, dört kapalı durum (listede değil, ilk
+    madde, en dış kat, sınır), üç kat sınırı, kapalı düğmeye basınca belgenin değişmemesi, kapalı
+    düğmenin odak alması. İki mutasyon (sınır 4, "azalt" en dış katta açık) testi düşürdü.
+    Vitest 555/555.
+  - E2E (`rating-comment.spec.ts`, gerçek tarayıcı): fareyle tıklamada odak editörde kalıyor, iç içe
+    liste DOM'da oluşuyor, Tab hâlâ odağı taşıyor, geri alınınca belge aynı. Düzenleyici açıkken axe
+    temiz. Yerel yığında 22/22.
+  - Kural testleri 73/73 (yedi yeni durum).
+- **Sınanmadı:** iç içe listeli bir incelemenin kaydedilip okuma tarafında çizilmesi uçtan uca
+  (parçaları ayrı ayrı sınanmış: sunucu doğrulayıcısı adım 3, `ReviewDoc` adım 5). Ekran okuyucunun
+  `aria-disabled` düğmeyi nasıl okuduğu denenmedi.
+
 ## ⚠️ Önemli noktalar
 
 - Editör davranışı bileşen testiyle değil Playwright ile sınanır (gerçek tarayıcı); birim testleri

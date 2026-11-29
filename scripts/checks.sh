@@ -280,6 +280,25 @@ check_telemetry_privacy() {
 	fi
 }
 
+# Kural: arayüz ham HTML basmaz (CLAUDE.md "Güvenlik"; #135). Kullanıcının yazdığı metin (inceleme, yorum,
+# görünen ad) React öğesi olarak çizilir; React metni kendisi kaçışlar. Aşağıdaki üç yol kaçışlamayı
+# atlar ve tek bir dikkatsiz kullanım kalıcı XSS'tir:
+#   dangerouslySetInnerHTML=…    React'in ham HTML kapısı
+#   x.innerHTML = … / outerHTML  DOM'a doğrudan HTML yazmak (okumak serbest: testler `innerHTML`'i okur)
+#   insertAdjacentHTML(…)
+# Yorumda adının geçmesi serbest (ReviewDoc.tsx neden kullanmadığını anlatıyor): desen KULLANIMI arar.
+check_raw_html() {
+	local pattern hits
+	pattern='dangerouslySetInnerHTML[[:space:]]*[=:]|\.(inner|outer)HTML[[:space:]]*[-+*/]?=([^=]|$)|insertAdjacentHTML[[:space:]]*\('
+	case "$MODE" in
+	staged) hits="$(git grep --cached -nE "$pattern" -- 'frontend/src/*.ts' 'frontend/src/*.tsx' 2>/dev/null || true)" ;;
+	range) hits="$(git grep -nE "$pattern" "$HEAD" -- 'frontend/src/*.ts' 'frontend/src/*.tsx' 2>/dev/null || true)" ;;
+	esac
+	if [[ -n "$hits" ]]; then
+		fail "arayüz ham HTML basıyor (metin React öğesi olarak çizilir, HTML olarak değil): $(head -n 3 <<<"$hits" | tr '\n' ' ')"
+	fi
+}
+
 # Kural: iş akışlarındaki action'lar commit SHA'sıyla sabitlenir (#108). Etiket (v7) taşınabilir: action'ın
 # deposu ele geçirilirse etiket zararlı bir commit'e çevrilebilir ve CI'da sırlarla çalışır; SHA
 # değiştirilemez. Dependabot (github-actions) SHA'ları ve yanlarındaki sürüm yorumunu günceller.
@@ -378,6 +397,7 @@ staged)
 	check_go_version
 	check_nginx_log
 	check_telemetry_privacy
+	check_raw_html
 	check_action_pinning
 	check_secret_scope
 	check_secrets
@@ -411,6 +431,7 @@ range)
 	check_go_version
 	check_nginx_log
 	check_telemetry_privacy
+	check_raw_html
 	check_action_pinning
 	check_secret_scope
 	check_secrets

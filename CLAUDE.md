@@ -66,6 +66,10 @@ yazılır — kuralın "neden"i silinmesin.
 - İstek gövdeleri ayrı DTO + `DisallowUnknownFields` ile okunur (mass assignment yok); kaynak
   sahipliği servis ya da SQL katmanında kontrol edilir (IDOR yok).
 - bcrypt cost ≥ 12; JWT algoritması sabit (HS256), `iss`/`aud`/`exp` doğrulanır.
+- Arayüz ham HTML basmaz: `frontend/src` içinde `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` ataması
+  ve `insertAdjacentHTML` kullanılmaz (`scripts/checks.sh` `check_raw_html`). Kullanıcının yazdığı metin
+  (inceleme, yorum, görünen ad) React öğesi olarak çizilir; zengin metin de öyle
+  ([ReviewDoc.tsx](frontend/src/components/ReviewDoc.tsx), [#135](https://github.com/mtgezgin/BookHub/issues/135)).
 - CI/CD: `secrets.PROD_DATABASE_URL` yalnız deploy.yml'in migration adımında (aynı adımda
   migration öncesi şifreli yedek alınır) ve live-check.yml'in geçici hesap açan ve silen iki adımında
   kullanılır (yalnız `main`; Playwright adımına verilmez); `secrets.BACKUP_DATABASE_URL` yalnız backup.yml'de, `backup`

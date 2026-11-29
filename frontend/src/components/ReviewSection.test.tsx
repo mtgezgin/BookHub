@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
 import type { Page, PublicReview, Review, ReviewDraft, User } from "../api/types";
-import { type DocNode, docHasSpoiler, docText } from "../lib/reviewDoc";
+import { type DocNode, docHasSpoiler, docProblem, docText } from "../lib/reviewDoc";
 import { testQueryClient, withQuery } from "../test/render";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -239,21 +239,24 @@ describe("benim incelemem", () => {
     const e = await richEditor();
     const toolbar = document.querySelector("[role=toolbar][aria-label=Biçim]")!;
     const tools = Array.from(toolbar.querySelectorAll("button"));
-    expect(tools.map((b) => b.textContent)).toEqual(["Kalın", "İtalik", "Spoiler", "Alıntı", "Madde listesi", "Numaralı liste"]);
+    expect(tools.map((b) => b.textContent)).toEqual(["Kalın", "İtalik", "Spoiler", "Alıntı", "Madde listesi", "Numaralı liste", "Girintiyi artır", "Girintiyi azalt"]);
     expect(toolbar.getAttribute("aria-controls")).toBe(field()!.id);
-    expect(tools.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
+    expect(tools.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
 
     const press = (key: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
     act(() => tools[0].focus());
     await press("ArrowRight");
     expect(document.activeElement).toBe(tools[1]);
-    expect(tools.map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1]);
+    expect(tools.map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1, -1, -1]);
+    // Son düğme (Girintiyi azalt) şu an yapılamaz ama ODAK ALIR: aria-disabled, `disabled` değil (#135).
     await press("End");
-    expect(document.activeElement).toBe(tools[5]);
+    expect(document.activeElement).toBe(tools[7]);
+    expect(tools[7].getAttribute("aria-disabled")).toBe("true");
+    expect(tools[7].disabled).toBe(false);
     await press("ArrowRight"); // sondan başa döner
     expect(document.activeElement).toBe(tools[0]);
     await press("ArrowLeft");
-    expect(document.activeElement).toBe(tools[5]);
+    expect(document.activeElement).toBe(tools[7]);
     await press("Home");
     expect(document.activeElement).toBe(tools[0]);
 
@@ -263,6 +266,66 @@ describe("benim incelemem", () => {
     expect(button("Madde listesi")!.getAttribute("aria-pressed")).toBe("false");
     // Sıralı listede öznitelik yok: sunucu attrs'lı düğümü reddeder.
     expect(e.getJSON()).toEqual({ type: "doc", content: [{ type: "orderedList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "liste" }] }] }] }] });
+  });
+
+  it("girinti düğmeleri: maddeyi içeri ve dışarı alır, yapılamayınca aria-disabled, en çok üç kat (#135)", async () => {
+    await render();
+    await click(button("İnceleme yaz"));
+    const e = await richEditor();
+    const item = (text: string, ...nested: DocNode[]): DocNode => ({ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text }] }, ...nested] });
+    const ul = (...items: DocNode[]): DocNode => ({ type: "bulletList", content: items });
+    const docOf = (...content: DocNode[]): DocNode => ({ type: "doc", content });
+    /** İmleci metni `text` olan maddenin içine koyar. */
+    const caretIn = async (text: string) => {
+      let at = -1;
+      e.state.doc.descendants((n, pos) => {
+        if (n.isText && n.text === text) at = pos + 1;
+      });
+      expect(at, `"${text}" belgede yok`).toBeGreaterThan(0);
+      await act(async () => void e.commands.setTextSelection(at));
+    };
+    const off = (label: string) => button(label)!.getAttribute("aria-disabled");
+    // Eylem düğmesi aç/kapa değildir: aria-pressed taşımaz.
+    expect(button("Girintiyi artır")!.hasAttribute("aria-pressed")).toBe(false);
+    expect(button("Kalın")!.hasAttribute("aria-disabled")).toBe(false);
+
+    // Listede değilken ikisi de kapalı; tıklamak belgeyi değiştirmez.
+    await write("düz");
+    expect([off("Girintiyi artır"), off("Girintiyi azalt")]).toEqual(["true", "true"]);
+    await click(button("Girintiyi artır"));
+    expect(e.getJSON()).toEqual(plain("düz"));
+
+    await act(async () => void e.commands.setContent(docOf(ul(item("bir"), item("iki"), item("üç"), item("dört")))));
+    // İlk madde içeri alınamaz (önünde kardeş yok); en dış katta "azalt" da kapalı (listeden çıkarmaz).
+    await caretIn("bir");
+    expect([off("Girintiyi artır"), off("Girintiyi azalt")]).toEqual(["true", "true"]);
+    await click(button("Girintiyi azalt"));
+    expect(e.getJSON()).toEqual(docOf(ul(item("bir"), item("iki"), item("üç"), item("dört"))));
+
+    await caretIn("iki");
+    expect([off("Girintiyi artır"), off("Girintiyi azalt")]).toEqual(["false", "true"]);
+    await click(button("Girintiyi artır"));
+    expect(e.getJSON()).toEqual(docOf(ul(item("bir", ul(item("iki"))), item("üç"), item("dört"))));
+    expect([off("Girintiyi artır"), off("Girintiyi azalt")]).toEqual(["true", "false"]); // "iki" artık alt listenin ilk maddesi
+
+    // Üçüncü kat: "üç" iki kez içeri girer; üçüncü denemede sınır (MAX_LIST_DEPTH) durdurur.
+    await caretIn("üç");
+    await click(button("Girintiyi artır"));
+    await click(button("Girintiyi artır"));
+    const threeDeep = docOf(ul(item("bir", ul(item("iki", ul(item("üç"))))), item("dört")));
+    expect(e.getJSON()).toEqual(threeDeep);
+    await caretIn("dört");
+    await click(button("Girintiyi artır"));
+    await click(button("Girintiyi artır"));
+    await click(button("Girintiyi artır"));
+    expect(e.getJSON()).toEqual(docOf(ul(item("bir", ul(item("iki", ul(item("üç"), item("dört"))))))));
+    expect(off("Girintiyi artır")).toBe("true");
+    expect(docProblem(e.getJSON() as DocNode)).toBeNull(); // sunucunun kat sınırının içinde
+
+    await click(button("Girintiyi azalt"));
+    await click(button("Girintiyi azalt"));
+    expect(e.getJSON()).toEqual(threeDeep);
+    expect(off("Girintiyi azalt")).toBe("true");
   });
 
   it("sayaç kod noktası sayar; sınır aşılınca gönderilmez", async () => {
