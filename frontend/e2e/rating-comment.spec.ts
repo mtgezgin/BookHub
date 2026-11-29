@@ -172,6 +172,35 @@ async function openBook(p: Page) {
   await expect(p.getByRole("heading", { name: BOOK, level: 1 })).toBeVisible();
 }
 
+/**
+ * Girinti düğmeleri (#135): imleç ikinci, boş maddede başlar ve aynı yerde biter (belge değişmeden).
+ * Fareyle tıklanır: düğme odağı almaz, imleç editörde kalır ve okur yazmaya devam eder.
+ */
+async function indentAndBack(p: Page) {
+  const alt = "E2E alt madde";
+  await expect(tool(p, "Girintiyi artır")).toHaveAttribute("aria-disabled", "false");
+  await expect(tool(p, "Girintiyi azalt")).toHaveAttribute("aria-disabled", "true");
+  await p.keyboard.type(alt);
+  await tool(p, "Girintiyi artır").click();
+  await expect(field(p)).toBeFocused();
+  await expect(field(p).locator("ul ul > li")).toHaveText(alt);
+  // Alt listenin ilk maddesi daha içeri giremez; dışarı çıkabilir.
+  await expect(tool(p, "Girintiyi artır")).toHaveAttribute("aria-disabled", "true");
+  await expect(tool(p, "Girintiyi azalt")).toHaveAttribute("aria-disabled", "false");
+  // Tab girinti YAPMAZ, odağı taşır (#128 kriter 7 değişmedi).
+  await p.keyboard.press("Tab");
+  await expect(editor(p).getByRole("button", { name: "Vazgeç" })).toBeFocused();
+  await p.keyboard.press("Shift+Tab");
+  await expect(field(p)).toBeFocused();
+  await expect(field(p).locator("ul ul > li")).toHaveCount(1);
+
+  await tool(p, "Girintiyi azalt").click();
+  await expect(field(p).locator("ul ul")).toHaveCount(0);
+  await expect(field(p).locator("ul > li")).toHaveText(["E2E madde", alt]);
+  for (let i = 0; i < alt.length; i++) await p.keyboard.press("Backspace");
+  await expect(field(p).locator("ul > li")).toHaveText(["E2E madde", ""]);
+}
+
 /** Okurun incelemesi varsa arayüzden siler (yeniden deneme). Benim incelemem gelene kadar bekler. */
 async function deleteMyReviewIfAny(p: Page) {
   const write = p.getByRole("button", { name: "İnceleme yaz" });
@@ -287,6 +316,7 @@ async function writeAndEdit(p: Page) {
   await p.keyboard.press("Control+Shift+8");
   await p.keyboard.type("E2E madde");
   await p.keyboard.press("Enter");
+  await indentAndBack(p);
   await p.keyboard.press("Enter"); // boş maddede Enter listeden çıkarır
   await p.keyboard.press("Control+Shift+b");
   await p.keyboard.type("E2E alıntı");
