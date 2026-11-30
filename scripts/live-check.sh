@@ -77,15 +77,6 @@ cleanup)
 		-c "WITH d AS (DELETE FROM users WHERE email IN ('$admin_email', '$reader_email') RETURNING 1) SELECT count(*) FROM d")"
 	rm -f "$out"
 	echo "silinen geçici hesap: $deleted"
-
-	# TEK SEFERLİK (2026-11-29, #135): 28 Kasım'daki elle doğrulamadan kalan test incelemesi. Yönetici
-	# hesabıyla yazılmıştı; onu yalnız o oturum silebiliyordu ve oturum kapandı. Uygulamanın silmesi de düz
-	# DELETE'tir (sql/queries/reviews.sql DeleteMyReview). Kimlik VE metin birlikte eşleşmeli: başka
-	# ortamda (yerel, yeni veritabanı) 3 numaralı inceleme başkasınınsa dokunulmaz. Silindikten sonra
-	# etkisizdir; bir sonraki kod PR'ında kaldırılacak.
-	leftover="$("${psql_cmd[@]}" "$DATABASE_URL" -v ON_ERROR_STOP=1 -qtA \
-		-c "WITH d AS (DELETE FROM reviews WHERE id = 3 AND body = 'Canlı doğrulama testi (silinecek). Sonu GIZLIPARCA-17C diye biter.' RETURNING 1) SELECT count(*) FROM d")"
-	echo "silinen eski test incelemesi: $leftover"
 	;;
 *)
 	echo "bilinmeyen komut: $cmd (accounts | cleanup)" >&2

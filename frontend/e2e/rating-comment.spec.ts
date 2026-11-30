@@ -132,7 +132,9 @@ test("inceleme: yaz, düzenle, iki sekmede 409, gizlenince gerekçe, spoiler kla
     // Yeniden denemede ilk denemenin incelemeleri kalmış olabilir: ikisi de baştan silinir.
     await admin.deleteReview(bookId);
     await deleteMyReviewIfAny(page);
-    await admin.saveReview(bookId, { body: SPOILER, has_spoiler: true });
+    await admin.saveReview(bookId, {
+      doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: SPOILER, marks: [{ type: "spoiler" }] }] }] },
+    });
     await page.reload();
     await expectLoggedIn(page, READER_NAME);
 
@@ -218,6 +220,9 @@ async function deleteMyReviewIfAny(p: Page) {
 
 /** axe: İncelemeler bölümünde WCAG 2.1 A/AA ihlali yok. */
 async function expectNoA11yViolations(p: Page, what: string) {
+  // Renk geçişi (düğmelerdeki transition-colors) bitmeden ölçülürse axe ara rengi görür ve kontrast
+  // ihlali sayar (CI'da görüldü, #141). Süren geçişlerin bitmesi beklenir; denetim gevşemez.
+  await p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   const result = await new AxeBuilder({ page: p })
     .include("section[aria-labelledby=reviews-heading]")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -309,6 +314,8 @@ async function writeAndEdit(p: Page) {
   await p.keyboard.press("Shift+Tab"); // çubuk kaldığı düğmeyi hatırlar
   await expect(tool(p, "Spoiler")).toBeFocused();
   await p.keyboard.press("Enter");
+  // Odak editöre dönmeden yazılırsa ilk tuşlar düğmeye gider (CI'da görüldü, #141: baştaki boşluk kayboldu).
+  await expect(field(p)).toBeFocused();
   await expect(tool(p, "Spoiler")).toHaveAttribute("aria-pressed", "false");
   await p.keyboard.type(" **kalın** biter"); // Markdown kısayolu: yazarken kalına döner
   await expect(field(p).locator("strong")).toHaveText("kalın");
@@ -447,7 +454,7 @@ async function adminApi() {
   };
   return {
     // İki gövde de (spec karar 7): eski düz metin + kutu, ya da belge.
-    saveReview: (bookId: number, data: { body: string; has_spoiler: boolean } | { doc: object; version?: number }) =>
+    saveReview: (bookId: number, data: { doc: object; version?: number }) =>
       ok(api.put(`/api/books/${bookId}/review`, { headers, data }), "yöneticinin incelemesi"),
     deleteReview: (bookId: number) =>
       ok(api.delete(`/api/books/${bookId}/review`, { headers }), "yöneticinin incelemesini silme", [204, 404]),

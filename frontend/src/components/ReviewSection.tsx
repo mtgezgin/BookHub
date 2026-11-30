@@ -6,7 +6,6 @@ import { useModerateReview, useReviews } from "../api/reviewQueries";
 import type { PublicReview } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { formatDate, initialOf, timeAgo } from "../lib/format";
-import { docOf } from "../lib/reviewDoc";
 import { ErrorBox } from "./common";
 import { MyReview } from "./MyReview";
 import { ReviewDoc } from "./ReviewDoc";
@@ -110,7 +109,7 @@ function ReviewCard({ review, onHide }: Readonly<{ review: PublicReview; onHide?
             <Button variant="link" size="sm" className="ml-auto h-auto text-destructive" onClick={onHide}>gizle</Button>
           )}
         </div>
-        <ReviewDoc doc={docOf(review)} />
+        <ReviewDoc doc={review.doc} />
       </div>
     </div>
   );

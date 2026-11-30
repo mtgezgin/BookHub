@@ -28,9 +28,9 @@ type reviewService interface {
 // alanları yok (yalnız sahibini ve yöneticiyi ilgilendirir). Spoiler metni de gelir: gizlemek arayüzün
 // işi (spec § Kararlar "Spoiler").
 //
-// Doc (Faz 17C), incelemenin belgesi; her zaman dolu (belgesi olmayan eski inceleme düz metninden
-// çevrilir). Body ve HasSpoiler kalır: belgeden türetilmiş hâlleridir, yayın anında açık duran eski
-// arayüz onları okur.
+// Doc (Faz 17C), incelemenin belgesi; her zaman dolu (0020: kolon NOT NULL). Saklanan belge yalnız
+// richtext.Parse'tan geçmiş yazımlardan gelir; okurken yeniden doğrulanmaz, cevaba aynen gömülür.
+// Body ve HasSpoiler kalır: belgenin düz metni ve "spoiler işareti var mı" (spec karar 5).
 type publicReviewResponse struct {
 	ID          int64           `json:"id"`
 	Author      commentAuthor   `json:"author"`       // hesap silinince inceleme de silinir: yazar hep var
@@ -70,8 +70,7 @@ type reviewHiddenAt struct {
 
 func toReviewResponse(r db.Review) reviewResponse {
 	out := reviewResponse{
-		ID: r.ID, BookID: r.BookID, Body: r.Body, HasSpoiler: r.HasSpoiler,
-		Doc:     reviews.DocJSON(r.Body, r.HasSpoiler, r.BodyDoc),
+		ID: r.ID, BookID: r.BookID, Body: r.Body, HasSpoiler: r.HasSpoiler, Doc: r.BodyDoc,
 		Version: r.Version, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt,
 	}
 	if r.HiddenAt != nil {
@@ -83,38 +82,24 @@ func toReviewResponse(r db.Review) reviewResponse {
 // saveReviewRequest: kullanıcı ve kitap kimliği yok (token'dan ve adresten). Version: ilk yazımda
 // gönderilmez, düzenlemede GET'te ya da son yazımda dönen sürüm.
 //
-// İki gövde kabul edilir (spec karar 7): yeni arayüz Doc gönderir; yayın anında açık duran eski arayüz
-// Body ve HasSpoiler gönderir. İkisi birlikte gelirse 400: hangisinin geçerli olduğu belirsiz olurdu.
-// Eski gövde desteği daraltma PR'ında kalkar.
+// Gövde yalnız Doc'tur. Eski gövde (body + has_spoiler; 17C yayınında açık duran eski sekmeler için
+// kabul ediliyordu, spec karar 7) #141'de kalktı: o alanlar artık bilinmeyen alandır →
+// DisallowUnknownFields 400 invalid_json verir.
 type saveReviewRequest struct {
-	Doc        json.RawMessage `json:"doc"`
-	Body       string          `json:"body"`
-	HasSpoiler bool            `json:"has_spoiler"`
-	Version    *int32          `json:"version"`
+	Doc     json.RawMessage `json:"doc"`
+	Version *int32          `json:"version"`
 }
 
-// document, isteğin belgesini doğrulayıp döndürür. Doc verilmişse yalnız o okunur; verilmemişse eski
-// gövde bugünkü kurallarıyla (kırpma, zorunlu, 5000 karakter) denetlenir ve belgeye çevrilir. İki
-// yolda da son söz richtext.Parse'ındır: servise doğrulanmamış belge gitmez.
+// document, isteğin belgesini doğrulayıp döndürür. Son söz richtext.Parse'ındır: servise doğrulanmamış
+// belge gitmez.
 func (req saveReviewRequest) document() (richtext.Doc, error) {
 	var v validator
 	v.check(req.Version == nil || *req.Version >= 1, "version 1 ya da daha büyük olmalı")
-	raw := req.Doc
-	if len(raw) == 0 || string(raw) == "null" {
-		body := strings.TrimSpace(req.Body)
-		v.required("body", body)
-		v.maxLen("body", body, reviews.MaxBodyLen)
-		if err := v.err(); err != nil {
-			return richtext.Doc{}, err
-		}
-		raw = richtext.FromPlain(body, req.HasSpoiler).JSON()
-	} else {
-		v.check(req.Body == "" && !req.HasSpoiler, "doc ile birlikte body ya da has_spoiler gönderilemez")
-		if err := v.err(); err != nil {
-			return richtext.Doc{}, err
-		}
+	v.check(len(req.Doc) > 0 && string(req.Doc) != "null", "doc zorunlu")
+	if err := v.err(); err != nil {
+		return richtext.Doc{}, err
 	}
-	doc, err := richtext.Parse(raw)
+	doc, err := richtext.Parse(req.Doc)
 	switch {
 	case errors.Is(err, richtext.ErrEmpty):
 		return richtext.Doc{}, badRequest("validation_error", "inceleme metni boş olamaz")
@@ -168,7 +153,7 @@ func handleListReviews(svc reviewService) http.HandlerFunc {
 		for _, row := range rows {
 			items = append(items, publicReviewResponse{
 				ID: row.ID, Author: commentAuthor{ID: row.UserID, DisplayName: row.AuthorName}, AuthorScore: row.AuthorScore,
-				Body: row.Body, HasSpoiler: row.HasSpoiler, Doc: reviews.DocJSON(row.Body, row.HasSpoiler, row.BodyDoc),
+				Body: row.Body, HasSpoiler: row.HasSpoiler, Doc: row.BodyDoc,
 				CreatedAt: row.CreatedAt, EditedAt: row.EditedAt,
 			})
 		}

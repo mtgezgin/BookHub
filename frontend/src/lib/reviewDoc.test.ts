@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type DocNode, docHasSpoiler, docLength, docOf, docProblem, docText, emptyDoc, isAllSpoiler, MAX_REVIEW, plainToDoc } from "./reviewDoc";
+import { plainDoc } from "../test/plainDoc";
+import { type DocNode, docHasSpoiler, docLength, docProblem, docText, emptyDoc, isAllSpoiler, MAX_REVIEW } from "./reviewDoc";
 
 /*
  * ORTAK ÖRNEKLER: sunucunun doğrulayıcısı (backend/internal/richtext) aynı dosyayı kendi testinde okur.
@@ -38,7 +39,7 @@ describe("uzunluk", () => {
 
 describe("tamamı spoiler mi", () => {
   it("her metin işaretliyse evet", () => {
-    expect(isAllSpoiler(plainToDoc("bir\n\niki", true))).toBe(true);
+    expect(isAllSpoiler(plainDoc("bir\n\niki", true))).toBe(true);
     expect(isAllSpoiler(para(text("a", "spoiler"), text("b", "bold", "spoiler")))).toBe(true);
   });
   it("bir parça açıksa hayır; metin yoksa hayır", () => {
@@ -47,19 +48,6 @@ describe("tamamı spoiler mi", () => {
   });
 });
 
-// Go'daki TestFromPlain ile aynı satırlar.
-describe("düz metinden belge", () => {
-  it("tek satır", () => expect(plainToDoc("Güzel.", false)).toEqual(para(text("Güzel."))));
-  it("spoiler bütün metne", () => expect(plainToDoc("Katil uşak.", true)).toEqual(para(text("Katil uşak.", "spoiler"))));
-  it("satırlar paragraf olur, boş satır boş paragraf", () => {
-    expect(plainToDoc("bir\n\niki", false)).toEqual({
-      type: "doc",
-      content: [{ type: "paragraph", content: [text("bir")] }, { type: "paragraph" }, { type: "paragraph", content: [text("iki")] }],
-    });
-  });
-  it("Windows satır sonu", () => expect(docText(plainToDoc("bir\r\niki\rüç", false))).toBe("bir\niki\nüç"));
-  it("denetim karakteri atılır, sekme kalır", () => expect(docText(plainToDoc("a\u0000b\tc\u007f\u0085", false))).toBe("ab\tc"));
-});
 
 // Sunucudaki ErrEmpty ve ErrLimit'in ön kontrolü (richtext.Parse ile aynı sınırlar).
 describe("kaydedilebilir mi", () => {
@@ -82,15 +70,5 @@ describe("kaydedilebilir mi", () => {
     const many = (n: number): DocNode => ({ type: "doc", content: [{ type: "paragraph", content: [text("a")] }, ...Array.from({ length: n - 3 }, () => ({ type: "paragraph" }))] });
     expect(docProblem(many(2000))).toBeNull();
     expect(docProblem(many(2001))).toMatch(/iç içe/);
-  });
-});
-
-describe("docOf", () => {
-  it("sunucunun belgesi varsa o", () => {
-    const doc = para(text("belge"));
-    expect(docOf({ doc, body: "eski", has_spoiler: false })).toBe(doc);
-  });
-  it("alan yoksa düz metinden çevrilir (eski API ile konuşan yeni arayüz)", () => {
-    expect(docOf({ body: "eski", has_spoiler: true })).toEqual(para(text("eski", "spoiler")));
   });
 });
