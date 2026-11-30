@@ -109,7 +109,7 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 | 16c | Katalog sorguları: tür süzgeci, sayım, derin sayfa (500 bin kitapta ölçüldü) | ✅ (canlı 2026-11-19) |
 | 16d | Arayüz veri katmanı: TanStack Query | ✅ (canlı 2026-11-22) |
 | 17 | Okuma takibi ve inceleme (raf ve ilerleme, okuma kısıtları, incelemeler; migration 0016–0018) | ✅ (canlı 2026-11-26; canlı doğrulama 2026-11-27) |
-| 17C | Zengin metinli inceleme ve seçici spoiler (belge olarak saklama, `internal/richtext`, Tiptap düzenleyicisi; migration 0019, genişletme) | ✅ (canlı 2026-11-28; daraltma bekliyor) |
+| 17C | Zengin metinli inceleme ve seçici spoiler (belge olarak saklama, `internal/richtext`, Tiptap düzenleyicisi; migration 0019 genişletme, 0020 daraltma) | ✅ (canlı 2026-11-28; daraltma canlı 2026-11-30, #141) |
 
 ## Faz 2'de ne oldu (özet)
 
@@ -224,8 +224,8 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    ([spec](phases/phase-17-reading-reviews.md#-17b-yayın-ve-canlı-doğrulama-2026-11-27)). #80 kapandı
    (2026-11-27). Şimdi ve ardından (ROADMAP,
    2026-11-27): zengin metinli inceleme ve seçici spoiler (REV-04, #128; **canlıda** 2026-11-28, PR #130 ve #131: migration `0019`, `internal/richtext`,
-   Tiptap düzenleyicisi; [spec](phases/phase-17c-rich-reviews.md); #128 kullanıcı onayıyla kapanır,
-   daraltma PR'ı bekliyor) → yazarlar ve
+   Tiptap düzenleyicisi; [spec](phases/phase-17c-rich-reviews.md); daraltma **canlıda**
+   2026-11-30, PR #142: migration `0020`, belge zorunlu, eski gövde kalktı) → yazarlar ve
    edebiyatlar (CAT-05, DISC-06) → okuma özeti ve kişisel ana sayfa → bağlantı önizlemesi → notlar ve
    alıntılar.
 3. **Kullanıcı adımları:** Northflank sağlık kontrolleri (panel), Grafana Cloud hesabı (#96). Sırlar

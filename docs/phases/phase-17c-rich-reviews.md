@@ -1,6 +1,6 @@
 # Faz 17C — Zengin metinli inceleme ve seçici spoiler
 
-> Durum: ✅ **canlıda** (2026-11-28; PR #130 backend, PR #131 arayüz); daraltma (adım 8) bekliyor ·
+> Durum: ✅ **canlıda** (2026-11-28; PR #130 backend, PR #131 arayüz); daraltma (adım 8) **canlıda** (2026-11-30, PR #142) ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) REV-04 ·
 > Issue: [#128](https://github.com/mtgezgin/BookHub/issues/128) · İlgili:
 > [phase-17](phase-17-reading-reviews.md) (17B: inceleme, sürümlü yazım, gizleme),
@@ -720,6 +720,25 @@ Genişletme canlıda doğrulandıktan sonra (2026-11-28; Live check 2026-11-30) 
   olduğu dışarıdan görülemiyor (API belgeyi her durumda gönderiyor). Yayından sonra bakılacak:
   `/api/books/54/reviews` aynı metni ve belgeyi dönmeli, Live check yeşil olmalı. CI'daki "Yükseltme"
   işi 0020'yi `release` şemasına ve verisine uyguluyor.
+- **PR'da çıkanlar (PR #142):**
+  - Sonar beş bulgu verdi (migration'da tekrar eden sabitler ve `= ''` karşılaştırması; testte
+    bilişsel karmaşıklık ve gereksiz değişken). Migration yeniden yazıldı: paragraf bir kez kurulur,
+    içerik ve spoiler işareti `||` ile eklenir; boş satır `length()` ile sınanır. Üretilen belge aynı
+    (test değişmeden yeşil). Test üç işleve bölündü.
+  - E2E aynı koşuda iki ayrı hata verdi; ikisi de bu PR'dan bağımsız zamanlama yarışıydı ve testte
+    düzeltildi: Spoiler düğmesinden sonra odak editöre dönmeden yazılıyordu; axe, düğmenin renk geçişi
+    (`transition-colors`) sürerken ölçüp kontrast ihlali sayıyordu (artık süren geçişler beklenir).
+- **Yayın ve canlı doğrulama (2026-11-30):**
+  - Deploy migration'dan önce şifreli yedek aldı, 0020'yi uyguladı, `release` `065337e`'ye ilerledi.
+  - `/api/books/54/reviews`: inceleme (id 1) aynı metin, `has_spoiler` true, `edited_at` değişmedi
+    (2026-11-27); belgesi tek paragraf, metnin tamamı spoiler işaretli. Belge artık veritabanından
+    geliyor (jsonb yazımıyla).
+  - Web'in yeni sürümü canlıda (dosya tarihi yayından sonra). Live check yeşil
+    ([koşu](https://github.com/mtgezgin/BookHub/actions/runs/46529166584)); kalıntı yok (`/books/1` 0
+    inceleme, `/books/54` 1 inceleme).
+  - **Doğrulanamadı:** eski gövdenin canlıda 400 döndüğü (oturum ister; canlıda elle hesap açılmıyor).
+    Birim ve entegrasyon testleri ile yerel yığında sınandı. API'nin yeni sürümde olduğu doğrudan
+    görülemiyor (sürüm ucu yok); web ile aynı `release` commit'inden yayınlanıyor.
 
 ## ⚠️ Önemli noktalar
 
