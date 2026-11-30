@@ -2,7 +2,7 @@ package database
 
 import (
 	"context"
-	"fmt"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -73,35 +73,8 @@ func TestMigration0020ReviewDocRequired(t *testing.T) {
 	}
 
 	for _, c := range plain {
-		t.Run(c.name, func(t *testing.T) {
-			var (
-				body, stored string
-				spoiler      bool
-				version      int
-				edited       *time.Time
-			)
-			row := conn.QueryRowContext(ctx, `SELECT body, has_spoiler, body_doc::text, version, edited_at FROM reviews WHERE id = $1`, reviewID(db, c.name))
-			if err := row.Scan(&body, &spoiler, &stored, &version, &edited); err != nil {
-				t.Fatal(err)
-			}
-			if body != c.body || spoiler != c.spoiler || version != 1 || edited != nil {
-				t.Errorf("çeviri body, has_spoiler, version ve edited_at'e dokunmamalı: body=%q spoiler=%v version=%d edited=%v", body, spoiler, version, edited)
-			}
-			want, err := richtext.Parse(richtext.FromPlain(c.body, c.spoiler).JSON())
-			if err != nil {
-				t.Fatalf("beklenen belge kurulamadı: %v", err)
-			}
-			got, err := richtext.Parse([]byte(stored))
-			if err != nil {
-				t.Fatalf("çevrilen belge doğrulamadan geçmeli: %v\nbelge: %s", err, stored)
-			}
-			if !richtext.Equal(got, want) {
-				t.Errorf("SQL çevirisi okurken yapılan çeviriyle aynı olmalı\nSQL:       %s\nFromPlain: %s", stored, want.JSON())
-			}
-			if got.HasSpoiler() != c.spoiler {
-				t.Errorf("spoiler işareti = %v, beklenen %v", got.HasSpoiler(), c.spoiler)
-			}
-		})
+		id := reviewID(db, c.name)
+		t.Run(c.name, func(t *testing.T) { assertConverted0020(ctx, t, conn, id, c.body, c.spoiler) })
 	}
 
 	// Biçimi bir kez de açıkça: karşılaştırma yalnız FromPlain'e yaslanmasın.
@@ -117,16 +90,67 @@ func TestMigration0020ReviewDocRequired(t *testing.T) {
 		t.Errorf("çevrilen belge:\n%s\nbeklenen:\n%s", literal, wantLiteral)
 	}
 
-	if got := db.count(`SELECT count(*) FROM reviews WHERE id = $1 AND body_doc = $2::jsonb AND version = 1`, reviewID(db, "belgeli"), richDoc); got != 1 {
+	if db.count(`SELECT count(*) FROM reviews WHERE id = $1 AND body_doc = $2::jsonb AND version = 1`, reviewID(db, "belgeli"), richDoc) != 1 {
 		t.Error("belgesi olan incelemeye dokunulmamalı")
 	}
 
-	// Canlıdaki kod, yeni şema.
+	assertLiveCodeAfter0020(t, db)
+
+	if _, err := provider.DownTo(ctx, 19); err != nil {
+		t.Fatalf("0020 geri alınamadı: %v", err)
+	}
+	if err := db.try(`UPDATE reviews SET body_doc = NULL WHERE id = $1`, reviewID(db, "belgeli")); err != nil {
+		t.Errorf("Down'dan sonra belge boşaltılabilmeli: %v", err)
+	}
+	// Çevrilen dokuz satır + "sonra"; "belgeli" az önce boşaltıldı.
+	want := len(plain) + 1
+	if got := db.count(`SELECT count(*) FROM reviews WHERE body_doc IS NOT NULL`); got != want {
+		t.Errorf("Down çevrilen belgeleri silmemeli: %d belgeli satır, beklenen %d", got, want)
+	}
+}
+
+// assertConverted0020: belgesiz yazılmış bir inceleme 0020'den sonra okurken yapılan çevirinin
+// (richtext.FromPlain) aynı belgesini taşır; body, has_spoiler, version ve edited_at değişmemiştir.
+func assertConverted0020(ctx context.Context, t *testing.T, conn *sql.DB, id int, wantBody string, wantSpoiler bool) {
+	t.Helper()
+	var (
+		body, stored string
+		spoiler      bool
+		version      int
+		edited       *time.Time
+	)
+	row := conn.QueryRowContext(ctx, `SELECT body, has_spoiler, body_doc::text, version, edited_at FROM reviews WHERE id = $1`, id)
+	if err := row.Scan(&body, &spoiler, &stored, &version, &edited); err != nil {
+		t.Fatal(err)
+	}
+	if body != wantBody || spoiler != wantSpoiler || version != 1 || edited != nil {
+		t.Errorf("çeviri body, has_spoiler, version ve edited_at'e dokunmamalı: body=%q spoiler=%v version=%d edited=%v", body, spoiler, version, edited)
+	}
+	want, err := richtext.Parse(richtext.FromPlain(wantBody, wantSpoiler).JSON())
+	if err != nil {
+		t.Fatalf("beklenen belge kurulamadı: %v", err)
+	}
+	got, err := richtext.Parse([]byte(stored))
+	if err != nil {
+		t.Fatalf("çevrilen belge doğrulamadan geçmeli: %v\nbelge: %s", err, stored)
+	}
+	if !richtext.Equal(got, want) {
+		t.Errorf("SQL çevirisi okurken yapılan çeviriyle aynı olmalı\nSQL:       %s\nFromPlain: %s", stored, want.JSON())
+	}
+	if got.HasSpoiler() != wantSpoiler {
+		t.Errorf("spoiler işareti = %v, beklenen %v", got.HasSpoiler(), wantSpoiler)
+	}
+}
+
+// assertLiveCodeAfter0020: canlıdaki kodun yazımı ve düzenlemesi yeni şemada çalışır; belgesiz yazım ve
+// belgeyi boşaltmak reddedilir.
+func assertLiveCodeAfter0020(t *testing.T, db schemaDB) {
+	t.Helper()
 	db.must(`INSERT INTO users (email, display_name, password_hash, role) VALUES ('sonra@example.test', 'Sonra', 'x', 'USER')`)
 	db.must(liveInsertReview, userID(db, "sonra"), "0020'den sonra.", false, `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"0020'den sonra."}]}]}`, bookID(db))
 	db.must(liveUpdateReview, "Düzenlendi.", false, `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Düzenlendi."}]}]}`, reviewID(db, "sonra"))
-	if got := db.count(`SELECT count(*) FROM reviews WHERE body = 'Düzenlendi.' AND version = 2`); got != 1 {
-		t.Errorf("canlıdaki kodun düzenlemesi uygulanmalı: %d satır", got)
+	if db.count(`SELECT count(*) FROM reviews WHERE body = 'Düzenlendi.' AND version = 2`) != 1 {
+		t.Error("canlıdaki kodun düzenlemesi uygulanmalı")
 	}
 
 	// Belgesiz yazım ve belgeyi boşaltmak artık yok.
@@ -139,16 +163,5 @@ func TestMigration0020ReviewDocRequired(t *testing.T) {
 	}
 	if err := db.try(`UPDATE reviews SET body_doc = 'null'::jsonb WHERE id = $1`, reviewID(db, "belgeli")); err == nil {
 		t.Error("JSON null hâlâ reddedilmeli (0019'un kısıtı)")
-	}
-
-	if _, err := provider.DownTo(ctx, 19); err != nil {
-		t.Fatalf("0020 geri alınamadı: %v", err)
-	}
-	if err := db.try(`UPDATE reviews SET body_doc = NULL WHERE id = $1`, reviewID(db, "belgeli")); err != nil {
-		t.Errorf("Down'dan sonra belge boşaltılabilmeli: %v", err)
-	}
-	want := len(plain) + 1 // "belgeli" az önce boşaltıldı
-	if got := db.count(`SELECT count(*) FROM reviews WHERE body_doc IS NOT NULL`); got != want {
-		t.Errorf("Down çevrilen belgeleri silmemeli: %s", fmt.Sprintf("%d belgeli satır, beklenen %d", got, want))
 	}
 }

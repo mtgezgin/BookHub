@@ -26,14 +26,16 @@ SET LOCAL lock_timeout = '5s';
 
 UPDATE reviews r
 SET body_doc = jsonb_build_object('type', 'doc', 'content', (
+    -- Paragraf bir kez kurulur; içerik (satır boş değilse) ve spoiler işareti (varsa) `||` ile eklenir.
     SELECT jsonb_agg(
-               CASE
-                   WHEN l.line = '' THEN jsonb_build_object('type', 'paragraph')
-                   WHEN r.has_spoiler THEN jsonb_build_object('type', 'paragraph', 'content', jsonb_build_array(
-                       jsonb_build_object('type', 'text', 'text', l.line,
-                                          'marks', jsonb_build_array(jsonb_build_object('type', 'spoiler')))))
-                   ELSE jsonb_build_object('type', 'paragraph', 'content', jsonb_build_array(
-                       jsonb_build_object('type', 'text', 'text', l.line)))
+               jsonb_build_object('type', 'paragraph') || CASE
+                   WHEN length(l.line) = 0 THEN '{}'::jsonb
+                   ELSE jsonb_build_object('content', jsonb_build_array(
+                       jsonb_build_object('type', 'text', 'text', l.line) || CASE
+                           WHEN r.has_spoiler
+                               THEN jsonb_build_object('marks', jsonb_build_array(jsonb_build_object('type', 'spoiler')))
+                           ELSE '{}'::jsonb
+                       END))
                END
                ORDER BY l.n)
     FROM (
