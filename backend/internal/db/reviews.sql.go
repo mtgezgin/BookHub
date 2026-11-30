@@ -123,8 +123,7 @@ type InsertReviewParams struct {
 // İlk yazım: yalnız yayındaki kitaba (değilse satır üretmez → pgx.ErrNoRows → 404). Aynı anda iki ilk
 // yazım gelirse ikincisi UNIQUE'e çarpar ve ON CONFLICT DO NOTHING yüzünden yine satır döndürmez;
 // servis o durumda satırı kilitleyip sürüm kuralına göre karar verir.
-// body_doc: servis her yazımda belgeyi verir (eski gövdeyle gelen istek de belgeye çevrilir, spec
-// karar 7). Parametre boş olabilir kalıyor, çünkü kolon daraltma PR'ına kadar boş olabilir.
+// body_doc: servis her yazımda doğrulanmış belgeyi verir; kolon NOT NULL (0020).
 func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) (Review, error) {
 	row := q.db.QueryRow(ctx, insertReview,
 		arg.UserID,
@@ -187,7 +186,7 @@ type ListBookReviewsRow struct {
 // Kitap sayfasındaki herkese açık liste, en yeni önce. Gizlenenler yok (Doğrulama 15). Yazarın adı
 // users'tan (hesap silinince inceleme de silindiği için JOIN), puanı ratings'ten (LEFT JOIN: puansız
 // inceleme de olur; inceleme silmek puanı silmez, puan silmek incelemeyi silmez).
-// body_doc (Faz 17C) boş olabilir: NULL = belge yok, okuyan taraf body'den çevirir (spec karar 6).
+// body_doc (Faz 17C) incelemenin belgesi; 0020'den beri her satırda dolu.
 func (q *Queries) ListBookReviews(ctx context.Context, arg ListBookReviewsParams) ([]ListBookReviewsRow, error) {
 	rows, err := q.db.Query(ctx, listBookReviews, arg.BookID, arg.Offset, arg.Limit)
 	if err != nil {

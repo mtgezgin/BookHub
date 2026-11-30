@@ -44,7 +44,7 @@ const (
 
 func ver(v int32) *int32 { return &v }
 
-// plain, düz metinden doğrulanmış belge: eski gövdeyle gelen isteğin servise ulaşan hâli.
+// plain, düz metinden doğrulanmış belge (her satır bir paragraf; spoiler ise bütün metin işaretli).
 func plain(body string, spoiler bool) richtext.Doc {
 	doc, err := richtext.Parse(richtext.FromPlain(body, spoiler).JSON())
 	if err != nil {
@@ -157,15 +157,18 @@ func TestDocRealDB(t *testing.T) {
 		t.Errorf("biçim değişikliği düzenlemedir: sürüm %d %v", r.Version, err)
 	}
 
-	// Eski satır: 0019'dan önce ya da eski kodla yazılmış, belgesi yok.
-	testdb.Exec(t, f.pool, `INSERT INTO reviews (user_id, book_id, body, has_spoiler) VALUES ($1, $2, 'bir' || chr(10) || 'iki', true)`, f.other, f.book)
+	// 0020'nin çevirdiği eski satır: belgesi migration'dan gelir (kanonik JSON değil, jsonb'nin yazımı).
+	// Aynısı yeniden kaydedilince düzenleme sayılmaz; spoiler kalkınca sayılır.
+	testdb.Exec(t, f.pool, `INSERT INTO reviews (user_id, book_id, body, has_spoiler, body_doc) VALUES ($1, $2, 'bir' || chr(10) || 'iki', true,
+		'{"content": [{"content": [{"text": "bir", "type": "text", "marks": [{"type": "spoiler"}]}], "type": "paragraph"},
+		              {"content": [{"text": "iki", "type": "text", "marks": [{"type": "spoiler"}]}], "type": "paragraph"}], "type": "doc"}')`, f.other, f.book)
 	old, err := f.s.Save(f.ctx, f.other, f.book, Draft{Doc: plain("bir\niki", true), Version: ver(1)})
-	if err != nil || old.Version != 1 || old.BodyDoc != nil {
-		t.Errorf("eski satırın aynısı yazılmamalı, satır belgesiz kalmalı: sürüm %d belge %s %v", old.Version, old.BodyDoc, err)
+	if err != nil || old.Version != 1 || old.EditedAt != nil {
+		t.Errorf("çevrilmiş satırın aynısı yazılmamalı: sürüm %d düzenlendi=%v %v", old.Version, old.EditedAt != nil, err)
 	}
 	old, err = f.s.Save(f.ctx, f.other, f.book, Draft{Doc: plain("bir\niki", false), Version: ver(1)})
-	if err != nil || old.Version != 2 || old.BodyDoc == nil || old.HasSpoiler {
-		t.Errorf("eski satır düzenlenince belgesini almalı: sürüm %d belge %s %v", old.Version, old.BodyDoc, err)
+	if err != nil || old.Version != 2 || old.HasSpoiler {
+		t.Errorf("spoiler kalkınca düzenleme sayılmalı: sürüm %d spoiler %v %v", old.Version, old.HasSpoiler, err)
 	}
 
 	// Liste belgeyi de döndürür.
@@ -318,7 +321,8 @@ func TestConcurrentFirstWriteRealDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(ctx, `INSERT INTO reviews (user_id, book_id, body) VALUES ($1, $2, 'Birinci sekme')`, f.reader, f.book); err != nil {
+	if _, err := holder.Exec(ctx, `INSERT INTO reviews (user_id, book_id, body, body_doc) VALUES ($1, $2, 'Birinci sekme',
+		'{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Birinci sekme"}]}]}')`, f.reader, f.book); err != nil {
 		t.Fatal(err)
 	}
 

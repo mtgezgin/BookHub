@@ -13,7 +13,6 @@ package reviews
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -235,25 +234,11 @@ func edit(ctx context.Context, q *db.Queries, cur db.Review, d Draft) (db.Review
 	return r, nil
 }
 
-// unchanged: yeni belge saklananla aynı mı. Belgesi olmayan eski satır (0019'dan önce ya da eski kodla
-// yazılmış) düz metninden çevrilerek karşılaştırılır; aynıysa yazılmaz ve satır belgesiz kalır (kalıcı
-// çeviri daraltma PR'ının işi). Saklanan belge okunamıyorsa "değişti" sayılır: yeni yazım onu onarır.
+// unchanged: yeni belge saklananla aynı mı. Her satırın belgesi var (0020: NOT NULL; eski satırlar
+// migration'da çevrildi). Saklanan belge okunamıyorsa "değişti" sayılır: yeni yazım onu onarır.
 func unchanged(cur db.Review, doc richtext.Doc) bool {
-	if cur.BodyDoc == nil {
-		return richtext.Equal(richtext.FromPlain(cur.Body, cur.HasSpoiler), doc)
-	}
 	stored, err := richtext.Parse(cur.BodyDoc)
 	return err == nil && richtext.Equal(stored, doc)
-}
-
-// DocJSON, bir incelemenin cevaba yazılacak belgesi: saklanan belge varsa o, yoksa düz metinden
-// çevrilmişi (spec karar 6). Saklanan belge yalnız Parse'tan geçmiş yazımlardan gelir; okurken yeniden
-// doğrulanmaz.
-func DocJSON(body string, hasSpoiler bool, stored json.RawMessage) json.RawMessage {
-	if stored != nil {
-		return stored
-	}
-	return richtext.FromPlain(body, hasSpoiler).JSON()
 }
 
 // lockMine, okurun bu kitaptaki incelemesini transaction sonuna kadar kilitler. nil = inceleme yok.

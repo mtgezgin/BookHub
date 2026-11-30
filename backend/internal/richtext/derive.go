@@ -59,8 +59,12 @@ func Equal(a, b Doc) bool {
 }
 
 // FromPlain, düz metinden belge üretir: her satır bir paragraf; spoiler ise bütün metin spoiler
-// işareti alır. Belgesi olmayan eski incelemeleri okurken (spec karar 6) ve eski gövdeyle gelen
-// isteklerde (karar 7) kullanılır.
+// işareti alır.
+//
+// ÜRETİM KODU ARTIK ÇAĞIRMIYOR (#141): okurken çeviri ve eski gövde kalktı. Duruyor, çünkü migration
+// 0020'nin SQL'deki çevirisi bununla karşılaştırılarak sınanıyor (migrate_0020_integration_test.go) ve
+// testler düz metinden belge kurmak için kullanıyor. Çeviri kuralı değişirse 0020 DEĞİŞTİRİLMEZ
+// (canlıya çıkmış migration); o test eski kuralı sabitler.
 //
 // Metin Parse'ın kurallarına uydurulur: satır sonları "\n"e iner, öteki denetim karakterleri atılır.
 // Sonuç yine de Parse'ın sınırlarını aşabilir ya da boş olabilir; yazmadan önce

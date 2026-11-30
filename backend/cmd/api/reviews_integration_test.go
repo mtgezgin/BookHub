@@ -96,12 +96,12 @@ func TestReviewEndpointsRealDB(t *testing.T) {
 	api := reviewAPI{t: t, bookURL: "/api/books/" + strconv.FormatInt(book, 10),
 		router: newRouter(deps{reviews: reviews.NewService(pool), tokens: roleVerifier{}})}
 
-	first := api.save(userToken(alice), `{"body":"İlk hâl"}`, http.StatusCreated)
-	api.save(userToken(bob), `{"body":"Bence de","has_spoiler":true}`, http.StatusCreated)
-	if rec := api.call(userToken(alice), http.MethodPut, api.bookURL+"/review", `{"body":"Ezme"}`); rec.Code != http.StatusConflict {
+	first := api.save(userToken(alice), textDoc("İlk hâl"), http.StatusCreated)
+	api.save(userToken(bob), `{"doc":`+docOf(`{"type":"text","marks":[{"type":"spoiler"}],"text":"Bence de"}`)+`}`, http.StatusCreated)
+	if rec := api.call(userToken(alice), http.MethodPut, api.bookURL+"/review", textDoc("Ezme")); rec.Code != http.StatusConflict {
 		t.Errorf("sürümsüz ikinci yazım 409 olmalı (Doğrulama 12): %d %s", rec.Code, rec.Body)
 	}
-	edited := api.save(userToken(alice), `{"body":"Düzeltilmiş","version":1}`, http.StatusOK)
+	edited := api.save(userToken(alice), textDoc("Düzeltilmiş", `"version":1`), http.StatusOK)
 	if edited.ID != first.ID || edited.Version != 2 || edited.EditedAt == nil {
 		t.Errorf("düzenleme aynı incelemeyi güncellemeli: %+v", edited)
 	}
@@ -110,7 +110,7 @@ func TestReviewEndpointsRealDB(t *testing.T) {
 	if hidden.Hidden == nil || hidden.Hidden.Reason != "Kişisel bilgi" || api.listed() != 1 {
 		t.Errorf("gizlenen inceleme listede olmamalı (Doğrulama 15): %+v", hidden)
 	}
-	still := api.save(userToken(alice), `{"body":"Yine düzelttim","version":2}`, http.StatusOK)
+	still := api.save(userToken(alice), textDoc("Yine düzelttim", `"version":2`), http.StatusOK)
 	if still.Hidden == nil {
 		t.Error("sahibi düzenleyince inceleme gizli kalmalı (REV-01)")
 	}

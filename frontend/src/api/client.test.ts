@@ -32,6 +32,8 @@ const noContentClearingCookie = () =>
 
 /** tick: bekleyen mikro/makro görevlerin (kilit zinciri) koşmasına izin verir. */
 const tick = () => new Promise((r) => setTimeout(r, 0));
+/** Uç tablosundaki inceleme taslağı: gövdeye aynen girmeli. */
+const REVIEW_DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Güzel" }] }] };
 
 /**
  * SIRAYA SOKAN Web Locks sahtesi: aynı isimli istekler birbirini BEKLER (gerçek Web Locks
@@ -881,8 +883,8 @@ describe("api client — uç tablosu", () => {
     ["reviews (offset)", () => api.reviews(5, 10), "GET", "/api/books/5/reviews?offset=10", undefined],
     ["myReview", () => api.myReview(5), "GET", "/api/books/5/review", undefined],
     // İlk yazım sürümsüz gider: sürüm alanı gövdede hiç olmamalı (sunucu "incelemem yok" diye okur).
-    ["saveReview (ilk)", () => api.saveReview(5, { body: "Güzel", has_spoiler: false }), "PUT", "/api/books/5/review", { body: "Güzel", has_spoiler: false }],
-    ["saveReview (düzenleme)", () => api.saveReview(5, { body: "Güzel", has_spoiler: true, version: 3 }), "PUT", "/api/books/5/review", { body: "Güzel", has_spoiler: true, version: 3 }],
+    ["saveReview (ilk)", () => api.saveReview(5, { doc: REVIEW_DOC }), "PUT", "/api/books/5/review", { doc: REVIEW_DOC }],
+    ["saveReview (düzenleme)", () => api.saveReview(5, { doc: REVIEW_DOC, version: 3 }), "PUT", "/api/books/5/review", { doc: REVIEW_DOC, version: 3 }],
     ["deleteReview", () => api.deleteReview(5), "DELETE", "/api/books/5/review", undefined],
     ["adminBooks", () => api.adminBooks("PENDING", 20), "GET", "/api/admin/books?status=PENDING&offset=20", undefined],
     ["approve", () => api.approve(5), "POST", "/api/admin/books/5/approve", undefined],

@@ -132,7 +132,9 @@ test("inceleme: yaz, düzenle, iki sekmede 409, gizlenince gerekçe, spoiler kla
     // Yeniden denemede ilk denemenin incelemeleri kalmış olabilir: ikisi de baştan silinir.
     await admin.deleteReview(bookId);
     await deleteMyReviewIfAny(page);
-    await admin.saveReview(bookId, { body: SPOILER, has_spoiler: true });
+    await admin.saveReview(bookId, {
+      doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: SPOILER, marks: [{ type: "spoiler" }] }] }] },
+    });
     await page.reload();
     await expectLoggedIn(page, READER_NAME);
 
@@ -447,7 +449,7 @@ async function adminApi() {
   };
   return {
     // İki gövde de (spec karar 7): eski düz metin + kutu, ya da belge.
-    saveReview: (bookId: number, data: { body: string; has_spoiler: boolean } | { doc: object; version?: number }) =>
+    saveReview: (bookId: number, data: { doc: object; version?: number }) =>
       ok(api.put(`/api/books/${bookId}/review`, { headers, data }), "yöneticinin incelemesi"),
     deleteReview: (bookId: number) =>
       ok(api.delete(`/api/books/${bookId}/review`, { headers }), "yöneticinin incelemesini silme", [204, 404]),

@@ -118,7 +118,7 @@ repository/servis HTTP'yi tanımaz; hatalar domain hatasına çevrilip HTTP'ye t
 | `moderation.go` | öneri ucu + admin kitap uçları, admin DTO, durum geçişleri (method expression) |
 | `editions.go` | baskılar (Faz 16): `editionService`, `editionResponse`, detay DTO'ları (`bookDetailResponse`, `adminBookDetailResponse`: + `editions`), admin uçları (ekle / PATCH / sil / varsayılan yap), ISBN temizleme |
 | `community.go` | yorum + puan + top-rated uçları |
-| `reviews.go` | inceleme uçları (Faz 17B): `GET /api/books/{id}/reviews` (herkese açık), `GET/PUT/DELETE /api/books/{id}/review` (benim incelemem; yeni 201, düzenleme 200, `no_review`, 409 `version_conflict`), `POST /api/admin/reviews/{id}/hide\|unhide`; PUT'ta IP başına `review` kovası. Faz 17C: PUT iki gövde kabul eder (`doc` ya da eski `body` + `has_spoiler`; ikisi birlikte 400), belgeyi `internal/richtext` doğrular; cevaplar `doc` alanını da taşır (belgesiz eski inceleme düz metninden çevrilir) |
+| `reviews.go` | inceleme uçları (Faz 17B): `GET /api/books/{id}/reviews` (herkese açık), `GET/PUT/DELETE /api/books/{id}/review` (benim incelemem; yeni 201, düzenleme 200, `no_review`, 409 `version_conflict`), `POST /api/admin/reviews/{id}/hide\|unhide`; PUT'ta IP başına `review` kovası. Faz 17C: PUT yalnız `doc` kabul eder (eski `body` + `has_spoiler` gövdesi #141'de kalktı → 400), belgeyi `internal/richtext` doğrular; cevaplar `doc` alanını da taşır (her zaman dolu; 0020) |
 | `library.go` | kişisel kitaplık uçları (`/api/me/library…`, Faz 15): `libraryStore` arayüzü (yalnız okuma), toplu durum (`parseBookIDs`, en çok 100), süzülen liste (`parseLibraryFilter`; okurken `unit`/`progress`/`total_pages`); eski PUT {status} ve DELETE artık raf servisinin komutları (Faz 17A-1) |
 | `shelf.go` | raf uçları (Faz 17A-1): `shelfService` arayüzü, `GET/POST /api/me/books/{id}/shelf…` (komutlar tek üreticiden: `handleShelfCommand`), `PATCH …/shelf/reading` (sürümlü, 409), `PATCH/DELETE /api/me/reading-log/{id}`; `writeShelfError` hata haritası, günler `YYYY-AA-GG` |
 | `genres.go` | tür uçları |
@@ -190,6 +190,7 @@ bağlanmaz, sır kullanmaz; adres `BOOKHUB_API_URL` (varsayılan `http://localho
 | `0017` | okuma kısıtları, daraltma (Faz 17A-2): okunmayan kitapta kalan okuma alanlarını boşaltır; `library_reading_only_when_reading` ve `library_progress_valid` CHECK'leri (NULL'a dayanıklı `CASE`). Test: `internal/database/migrate_0017_integration_test.go` |
 | `0018` | incelemeler (Faz 17B): `reviews` (kullanıcı başına kitapta tek, metin 1–5000, `version`, yönetici gizlemesi; gerekçe kuralı iki yönlü, en çok 500). Yalnız yeni tablo. Test: `internal/database/migrate_0018_integration_test.go` |
 | `0019` | inceleme belgesi, genişletme (Faz 17C): `reviews.body_doc jsonb`, boş olabilir; doluysa JSON nesnesi (JSON null ret). `body` ve `has_spoiler` kalır. Test: `internal/database/migrate_0019_integration_test.go` (canlıdaki kodun sorgu metniyle) ([phase-17c](phases/phase-17c-rich-reviews.md)) |
+| `0020` | inceleme belgesi, daraltma (Faz 17C adım 8, #141): belgesiz satırlar SQL'de çevrilir (okurken yapılan çevirinin aynısı), `body_doc NOT NULL`. Test: `internal/database/migrate_0020_integration_test.go` (çeviri `richtext.FromPlain`'e karşı; canlıdaki 17C kodunun sorgu metniyle) |
 
 `sql/queries/*.sql` = sqlc girdisi (el yazması SQL); `migrations/embed.go` migration'ları binary'ye gömer.
 

@@ -3,7 +3,7 @@ import { ApiError } from "../api/client";
 import { useDeleteReview, useMyReview, useSaveReview } from "../api/reviewQueries";
 import type { Review } from "../api/types";
 import { formatDate } from "../lib/format";
-import { type DocNode, docLength, docOf, docProblem, emptyDoc, MAX_REVIEW } from "../lib/reviewDoc";
+import { type DocNode, docLength, docProblem, emptyDoc, MAX_REVIEW } from "../lib/reviewDoc";
 import { ErrorBox } from "./common";
 import { ReviewDoc } from "./ReviewDoc";
 import { useToast } from "./toast";
@@ -60,7 +60,7 @@ function MyReviewCard({ review, userId, bookId, onEdit }: Readonly<{
           Bu inceleme yönetici tarafından gizlendi: {review.hidden.reason}. Başkaları göremiyor.
         </Alert>
       )}
-      <ReviewDoc doc={docOf(review)} mode="author" />
+      <ReviewDoc doc={review.doc} mode="author" />
       <p className="text-xs text-muted-foreground">
         {formatDate(review.created_at)}
         {review.edited_at && " · düzenlendi"}
@@ -104,7 +104,7 @@ function ReviewEditor({ mine, mutation, onDone }: Readonly<{
 }>) {
   const toast = useToast();
   // Açılıştaki belge bir kez hesaplanır: 409'dan sonra `mine` değişse de yazılan metin yerinde kalır.
-  const [initial] = useState<DocNode>(() => (mine ? docOf(mine) : emptyDoc()));
+  const [initial] = useState<DocNode>(() => mine?.doc ?? emptyDoc());
   const [doc, setDoc] = useState(initial);
   const labelId = useId();
   const length = docLength(doc);
@@ -173,7 +173,7 @@ function ConflictNote({ mine }: Readonly<{ mine: Review | null }>) {
   return (
     <div role="alert" className="flex flex-col gap-1 text-sm">
       <p>İncelemen başka bir yerde değişmiş. Şimdiki hâli:</p>
-      <div className="border-l-2 pl-3 text-muted-foreground"><ReviewDoc doc={docOf(mine)} mode="author" /></div>
+      <div className="border-l-2 pl-3 text-muted-foreground"><ReviewDoc doc={mine.doc} mode="author" /></div>
       <p>Metnin aşağıda duruyor; kaydedersen onun yerine geçer.</p>
     </div>
   );

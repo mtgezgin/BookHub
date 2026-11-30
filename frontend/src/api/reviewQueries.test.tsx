@@ -12,6 +12,7 @@ import { api, ApiError } from "./client";
 import { queryKeys } from "./queries";
 import { useDeleteReview, useModerateReview, useMyReview, useSaveReview } from "./reviewQueries";
 import type { Review } from "./types";
+import { plainDoc } from "../test/plainDoc";
 
 /*
  * İnceleme kancalarının önbellek kuralları (Faz 17B adım 4): neyi doğrudan yazdıkları, neyi eskittikleri,
@@ -27,10 +28,11 @@ const OTHER_BOOK = queryKeys.reviews(6, 0);
 const SUMMARY = queryKeys.ratingSummary(BOOK);
 const EMPTY_PAGE = { items: [], total: 0, limit: 20, offset: 0 };
 
-const review = (over: Partial<Review> = {}): Review => ({
-  id: 3, book_id: BOOK, body: "Güzel", has_spoiler: false, version: 1,
-  created_at: "2026-11-25T10:00:00Z", edited_at: null, hidden: null, ...over,
-});
+/** Sunucunun cevabı gibi: belge düz metinden kurulur (over.doc verilmediyse). */
+const review = (over: Partial<Review> = {}): Review => {
+  const r = { id: 3, book_id: BOOK, body: "Güzel", has_spoiler: false, version: 1, created_at: "2026-11-25T10:00:00Z", edited_at: null, hidden: null, ...over };
+  return { ...r, doc: r.doc ?? plainDoc(r.body, r.has_spoiler) };
+};
 
 // Ekranda olmayan (gözlemcisiz) kayıtlar: benim incelemem, bu kitabın iki liste sayfası, başka kitabın
 // listesi ve puan özeti.
@@ -84,7 +86,7 @@ describe("yazma", () => {
     stub({ saveReview: async () => review({ body: "Yeni", version: 2 }) });
     const client = seeded();
     const hook = mountHook(() => useSaveReview(USER, BOOK), client);
-    await settle(() => hook.current!.mutateAsync({ body: "Yeni", has_spoiler: false, version: 1 }));
+    await settle(() => hook.current!.mutateAsync({ doc: plainDoc("Yeni"), version: 1 }));
     expect(client.getQueryData<Review>(MINE)).toMatchObject({ body: "Yeni", version: 2 });
     expect(invalidated(client, MINE)).toBe(false);
     expect([invalidated(client, PAGE_1), invalidated(client, PAGE_2)]).toEqual([true, true]);
@@ -103,7 +105,7 @@ describe("yazma", () => {
     myReview.mockImplementation(async () => fresh);
     let seenOnError: unknown;
     await settle(() =>
-      hook.current!.save.mutateAsync({ body: "Benim", has_spoiler: false, version: 1 }).catch((e) => {
+      hook.current!.save.mutateAsync({ doc: plainDoc("Benim"), version: 1 }).catch((e) => {
         seenOnError = client.getQueryData(MINE);
         throw e;
       }),
@@ -119,7 +121,7 @@ describe("yazma", () => {
     stub({ saveReview: fail(status, code) });
     const client = seeded();
     const hook = mountHook(() => useSaveReview(USER, BOOK), client);
-    await settle(() => hook.current!.mutateAsync({ body: "x", has_spoiler: false }));
+    await settle(() => hook.current!.mutateAsync({ doc: plainDoc("x") }));
     expect([invalidated(client, MINE), invalidated(client, PAGE_1)]).toEqual([false, false]);
   });
 });

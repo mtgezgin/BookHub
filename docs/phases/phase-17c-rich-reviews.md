@@ -676,6 +676,51 @@ Adım 6'da "sonra eklenebilir" denen iki ek; kullanıcı 2026-11-28'de onayladı
     herkese açık uçtan bakıldı: `/books/1` 0 inceleme, `/books/54` 1 inceleme (id 1, yerinde).
     Tek seferlik satır artık etkisiz; daraltma PR'ında kaldırılacak.
 
+### Adım 8 — Daraltma (kayıt, #141, 2026-11-30)
+
+Genişletme canlıda doğrulandıktan sonra (2026-11-28; Live check 2026-11-30) ayrı PR.
+
+- **Migration `0020`:** belgesi olmayan satırlar kalıcı olarak çevrilir, `body_doc NOT NULL` olur.
+  - Çeviri SQL'de yazıldı ve okurken yapılan çevirinin (`richtext.FromPlain`) aynısı: satır sonları
+    `\n`'e iner, her satır bir paragraf, sekme dışındaki denetim karakterleri atılır, `has_spoiler` ise
+    her metin düğümü spoiler işareti alır. `body`, `has_spoiler`, `version` ve `edited_at` değişmez
+    (çeviri bir düzenleme değildir).
+  - **Neden SQL (Go değil):** migration'lar gömülü SQL dosyaları; tek bir çeviri için Go migration'ı
+    kurmak yeni bir mekanizma olurdu. Bedeli: aynı kural iki dilde yazıldı. Karşılığı: test ikisini
+    dokuz satırda (boş satır, Windows satır sonu, denetim karakterleri, emoji, HTML) karşılaştırıyor.
+  - **Geriye uyum:** canlıdaki 17C kodu her yazımda belgeyi de yazar; o kodun sorgu metinleri testte
+    0020'den sonra çalıştırılıyor. Kırılan tek şey belgesiz INSERT; onu yalnız 0018 dönemi kod yapardı.
+  - `reviews_body_doc_is_object` kısıtı yerinde: "IS NULL OR" dalı artık gerçekleşmez ama kısıtı
+    yeniden kurmak ikinci bir tablo taraması olurdu.
+  - Down yalnız zorunluluğu kaldırır; çevrilen belgeler kalır.
+- **API:** `PUT /api/books/{id}/review` yalnız `doc` kabul eder. `body` ve `has_spoiler` artık
+  bilinmeyen alan → 400 `invalid_json`; `doc` yoksa ya da null ise 400 `validation_error`.
+- **Karardan sapma (karar 7'nin ikinci yarısı):** cevaplardaki `body` ve `has_spoiler` KALDI. Karar 5
+  kolonların "belgeden türetilmiş" olarak kalacağını söylüyor; arayüz `has_spoiler`'ı okuyor ("spoiler
+  içeriyor olarak işaretli") ve API ile web ayrı servisler olarak yayınlanıyor: alanı aynı yayında
+  kaldırmak, birkaç dakika eski arayüzle konuşan yeni API'yi bozardı. Kalkan yalnız eski İSTEK gövdesi.
+- **Servis ve arayüz:** okurken çeviri yolu kalktı (`reviews.DocJSON`, arayüzde `docOf` ve
+  `plainToDoc`). Arayüz tiplerinde `doc` zorunlu; taslak yalnız `{ doc, version? }`.
+  - `richtext.FromPlain` duruyor ama üretim kodu çağırmıyor: 0020'nin testi SQL çevirisini onunla
+    karşılaştırıyor ve testler düz metinden belge kurmak için kullanıyor.
+- **`scripts/live-check.sh`:** #135'teki tek seferlik silme satırı kaldırıldı.
+- **Sınandı:**
+  - `TestMigration0020ReviewDocRequired`: dokuz belgesiz satır FromPlain ile aynı belgeye çevriliyor;
+    belgeli satıra dokunulmuyor; canlıdaki kodun yazımı ve düzenlemesi çalışıyor; belgesiz yazım ve
+    belgeyi boşaltmak reddediliyor; Down. İki mutasyon (C1 denetim aralığı silindi; spoiler işareti
+    hiç eklenmedi) testi düşürdü.
+  - Backend testleri (gerçek veritabanı ve Redis ile) 22 pakette yeşil; lint temiz. sqlc çıktısı CI ile
+    aynı sürümle (1.31.1, Docker) üretildi; fark yalnız iki yorum satırı.
+  - Arayüz: vitest 548/548 (düz metinden çeviriyi sınayan 7 test, çevirinin kendisiyle birlikte kalktı).
+  - Yerel yığında gerçek geçiş: 0019 şemasına canlıdaki gibi belgesiz bir inceleme (iki paragraf,
+    spoiler) yazıldı, yeni sürüm ayağa kalkarken 0020 uygulandı; satır belgesini aldı, sürümü 1 ve
+    `edited_at` boş kaldı, API onu çevrilmiş belgesiyle döndürdü. Ardından E2E 22/22 ve canlı senaryo
+    (yerel yığına karşı) geçti.
+- **Sınanmadı:** canlıdaki gerçek satırın (id 1) çevirisi; canlı veritabanında kaç belgesiz satır
+  olduğu dışarıdan görülemiyor (API belgeyi her durumda gönderiyor). Yayından sonra bakılacak:
+  `/api/books/54/reviews` aynı metni ve belgeyi dönmeli, Live check yeşil olmalı. CI'daki "Yükseltme"
+  işi 0020'yi `release` şemasına ve verisine uyguluyor.
+
 ## ⚠️ Önemli noktalar
 
 - Editör davranışı bileşen testiyle değil Playwright ile sınanır (gerçek tarayıcı); birim testleri

@@ -110,24 +110,18 @@ func TestSaveReviewRequests(t *testing.T) {
 		return reviewCase{name, "user", http.MethodPut, reviewURL, body, svcErr, status, code, call}
 	}
 	runReviewCases(t, []reviewCase{
-		put("ilk yazım → 201", `{"body":"Güzel"}`, nil, http.StatusCreated, "", true),
-		put("düzenleme → 200", `{"body":"Güzel","version":1}`, nil, http.StatusOK, "", true),
-		put("5000 çok baytlı karakter geçer", `{"body":"`+strings.Repeat("ş", reviews.MaxBodyLen)+`"}`, nil, http.StatusCreated, "", true),
-		put("5001 karakter → 400", `{"body":"`+strings.Repeat("a", reviews.MaxBodyLen+1)+`"}`, nil, http.StatusBadRequest, "validation_error", false),
-		put("boş metin → 400", `{"body":""}`, nil, http.StatusBadRequest, "validation_error", false),
-		put("yalnız boşluk → 400", `{"body":"  \n "}`, nil, http.StatusBadRequest, "validation_error", false),
-		put("NUL karakter → 400 (500 değil; readJSON)", `{"body":"a\u0000b"}`, nil, http.StatusBadRequest, "invalid_json", false),
-		put("sürüm 0 → 400", `{"body":"a","version":0}`, nil, http.StatusBadRequest, "validation_error", false),
-		put("bilinmeyen alan (user_id) → 400", `{"body":"a","user_id":9}`, nil, http.StatusBadRequest, "invalid_json", false),
-		put("sürüm uyuşmazlığı → 409", `{"body":"a","version":2}`, reviews.ErrVersionConflict, http.StatusConflict, "version_conflict", true),
-		put("yayında olmayan kitap → 404", `{"body":"a"}`, books.ErrNotFound, http.StatusNotFound, "not_found", true),
-		put("beklenmeyen hata → 500", `{"body":"a"}`, errors.New("db"), http.StatusInternalServerError, "internal", true),
-		{"kimliksiz → 401", "", http.MethodPut, reviewURL, `{"body":"a"}`, nil, http.StatusUnauthorized, "missing_token", false},
+		put("ilk yazım → 201", textDoc("Güzel"), nil, http.StatusCreated, "", true),
+		put("düzenleme → 200", textDoc("Güzel", `"version":1`), nil, http.StatusOK, "", true),
+		put("5000 çok baytlı karakter geçer", textDoc(strings.Repeat("ş", reviews.MaxBodyLen)), nil, http.StatusCreated, "", true),
+		put("yalnız boşluk → 400", textDoc(`  \n `), nil, http.StatusBadRequest, "validation_error", false),
+		put("sürüm 0 → 400", textDoc("a", `"version":0`), nil, http.StatusBadRequest, "validation_error", false),
+		put("bilinmeyen alan (user_id) → 400", textDoc("a", `"user_id":9`), nil, http.StatusBadRequest, "invalid_json", false),
+		put("sürüm uyuşmazlığı → 409", textDoc("a", `"version":2`), reviews.ErrVersionConflict, http.StatusConflict, "version_conflict", true),
+		put("yayında olmayan kitap → 404", textDoc("a"), books.ErrNotFound, http.StatusNotFound, "not_found", true),
+		put("beklenmeyen hata → 500", textDoc("a"), errors.New("db"), http.StatusInternalServerError, "internal", true),
+		{"kimliksiz → 401", "", http.MethodPut, reviewURL, textDoc("a"), nil, http.StatusUnauthorized, "missing_token", false},
 
-		// Faz 17C: belge gövdesi (spec karar 7). Biçimin ayrıntılı ret tablosu internal/richtext'te;
-		// burada uç ile doğrulayıcının bağlandığı sınanır.
-		put("belge: ilk yazım → 201", `{"doc":`+docOf(`{"type":"text","text":"Güzel"}`)+`}`, nil, http.StatusCreated, "", true),
-		put("belge: düzenleme → 200", `{"doc":`+docOf(`{"type":"text","text":"Güzel"}`)+`,"version":1}`, nil, http.StatusOK, "", true),
+		// Biçimin ayrıntılı ret tablosu internal/richtext'te; burada uç ile doğrulayıcının bağlandığı sınanır.
 		put("belge: HTML metindir, geçer", `{"doc":`+docOf(`{"type":"text","text":"<script>alert(1)</script>"}`)+`}`, nil, http.StatusCreated, "", true),
 		put("belge: bilinmeyen düğüm → 400", `{"doc":{"type":"doc","content":[{"type":"heading","content":[{"type":"text","text":"a"}]}]}}`, nil, http.StatusBadRequest, "validation_error", false),
 		put("belge: bağlantı işareti → 400", `{"doc":`+docOf(`{"type":"text","text":"a","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}`)+`}`, nil, http.StatusBadRequest, "validation_error", false),
@@ -136,12 +130,26 @@ func TestSaveReviewRequests(t *testing.T) {
 		put("belge: 5001 karakter → 400", `{"doc":`+docOf(`{"type":"text","text":"`+strings.Repeat("ş", reviews.MaxBodyLen+1)+`"}`)+`}`, nil, http.StatusBadRequest, "validation_error", false),
 		put("belge: NUL → 400 (500 değil)", `{"doc":`+docOf(`{"type":"text","text":"a\u0000b"}`)+`}`, nil, http.StatusBadRequest, "validation_error", false),
 		put("belge: nesne değil (HTML metni) → 400", `{"doc":"<p>merhaba</p>"}`, nil, http.StatusBadRequest, "validation_error", false),
-		put("belge ile body birlikte → 400", `{"doc":`+docOf(`{"type":"text","text":"a"}`)+`,"body":"b"}`, nil, http.StatusBadRequest, "validation_error", false),
-		put("belge ile has_spoiler birlikte → 400", `{"doc":`+docOf(`{"type":"text","text":"a"}`)+`,"has_spoiler":true}`, nil, http.StatusBadRequest, "validation_error", false),
-		put("doc null, body dolu: eski gövde sayılır → 201", `{"doc":null,"body":"Güzel"}`, nil, http.StatusCreated, "", true),
-		put("ikisi de yok → 400", `{}`, nil, http.StatusBadRequest, "validation_error", false),
-		put("eski gövde: 2000'den çok satır → 400 (düğüm sınırı)", `{"body":"`+strings.Repeat(`a\n`, 1200)+`a"}`, nil, http.StatusBadRequest, "validation_error", false),
+		put("belge yok → 400", `{}`, nil, http.StatusBadRequest, "validation_error", false),
+		put("belge null → 400", `{"doc":null}`, nil, http.StatusBadRequest, "validation_error", false),
+		put("belge null, sürümle → 400", `{"doc":null,"version":1}`, nil, http.StatusBadRequest, "validation_error", false),
+
+		// Eski gövde (#141'de kalktı): body ve has_spoiler artık bilinmeyen alan.
+		put("eski gövde (body) → 400", `{"body":"Güzel"}`, nil, http.StatusBadRequest, "invalid_json", false),
+		put("eski gövde (body + has_spoiler) → 400", `{"body":"Güzel","has_spoiler":true}`, nil, http.StatusBadRequest, "invalid_json", false),
+		put("belge ile body birlikte → 400", textDoc("a", `"body":"b"`), nil, http.StatusBadRequest, "invalid_json", false),
+		put("belge ile has_spoiler birlikte → 400", textDoc("a", `"has_spoiler":true`), nil, http.StatusBadRequest, "invalid_json", false),
 	})
+}
+
+// textDoc, tek paragraflı düz metin belgesiyle PUT gövdesi; extra, gövdeye eklenen öteki alanlar
+// (`"version":1`). Metin JSON'a aynen girer: kaçış dizisi (\n, \u0000) yazılabilir.
+func textDoc(text string, extra ...string) string {
+	body := `{"doc":` + docOf(`{"type":"text","text":"`+text+`"}`)
+	for _, e := range extra {
+		body += "," + e
+	}
+	return body + "}"
 }
 
 // docOf, tek paragraflı belge JSON'u; içerik paragrafın content dizisinin içidir.
@@ -197,12 +205,12 @@ func TestModerateReviewRequests(t *testing.T) {
 // sürüm ve spoiler bayrağı olduğu gibi; liste sayfası sorgudan.
 func TestReviewInputsReachService(t *testing.T) {
 	fake := &fakeReviews{}
-	do(t, reviewRouter(fake, "user"), http.MethodPut, reviewURL, `{"body":"  Güzel \n","has_spoiler":true,"version":4}`)
-	if d := fake.gotDraft; fake.gotActor != 7 || fake.gotID != 5 || d == nil || d.Doc.Text() != "Güzel" || !d.Doc.HasSpoiler() || d.Version == nil || *d.Version != 4 {
+	do(t, reviewRouter(fake, "user"), http.MethodPut, reviewURL, textDoc("Güzel", `"version":4`))
+	if d := fake.gotDraft; fake.gotActor != 7 || fake.gotID != 5 || d == nil || d.Doc.Text() != "Güzel" || d.Doc.HasSpoiler() || d.Version == nil || *d.Version != 4 {
 		t.Errorf("servise giden: user %d kitap %d taslak %+v", fake.gotActor, fake.gotID, d)
 	}
 
-	// Yeni gövde: belge doğrulanmış ve kanonik hâliyle gider; spoiler belgeden okunur.
+	// Belge doğrulanmış ve kanonik hâliyle gider; spoiler belgeden okunur.
 	fake = &fakeReviews{}
 	do(t, reviewRouter(fake, "user"), http.MethodPut, reviewURL,
 		`{"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Katil ","marks":[{"type":"spoiler"}]},{"type":"text","text":"uşak","marks":[{"type":"spoiler"}]}]}]},"version":2}`)
@@ -227,8 +235,9 @@ func TestReviewInputsReachService(t *testing.T) {
 // TestReviewContracts: cevapların alanları sabit. Herkese açık listede sürüm, gizleme ve e-posta yok;
 // sahibinin gördüğünde gizleyen yöneticinin kimliği yok.
 func TestReviewContracts(t *testing.T) {
+	listed := json.RawMessage(docOf(`{"type":"text","text":"Metin"}`))
 	fake := &fakeReviews{rows: []db.ListBookReviewsRow{{
-		ID: 3, UserID: 7, AuthorName: "Ali", AuthorScore: ptr(int16(8)), Body: "Metin", CreatedAt: reviewTime,
+		ID: 3, UserID: 7, AuthorName: "Ali", AuthorScore: ptr(int16(8)), Body: "Metin", BodyDoc: listed, CreatedAt: reviewTime,
 	}}}
 	var page struct {
 		Items []map[string]json.RawMessage `json:"items"`
@@ -238,9 +247,9 @@ func TestReviewContracts(t *testing.T) {
 		t.Fatalf("liste öğesi %d", len(page.Items))
 	}
 	checkContract(t, page.Items[0], []string{"id", "author", "author_score", "body", "has_spoiler", "doc", "created_at", "edited_at"})
-	// Belgesi olmayan eski inceleme: doc düz metinden çevrilir, hiçbir zaman null değildir.
-	if got := string(page.Items[0]["doc"]); got != docOf(`{"type":"text","text":"Metin"}`) {
-		t.Errorf("eski incelemenin doc alanı: %s", got)
+	// Saklanan belge cevaba aynen gömülür (yeniden kodlanmaz, base64 olmaz).
+	if got := string(page.Items[0]["doc"]); got != string(listed) {
+		t.Errorf("listedeki doc alanı: %s", got)
 	}
 
 	hiddenAt, admin := reviewTime.Add(time.Hour), int64(1)
@@ -278,9 +287,9 @@ func TestReviewRateLimit(t *testing.T) {
 		method, body string
 		want         int
 	}{
-		{"kimliksiz yazım kotayı yemez", anon, http.MethodPut, `{"body":"a"}`, http.StatusUnauthorized},
-		{"ilk yazım", user, http.MethodPut, `{"body":"a"}`, http.StatusCreated},
-		{"kota doldu", user, http.MethodPut, `{"body":"a","version":1}`, http.StatusTooManyRequests},
+		{"kimliksiz yazım kotayı yemez", anon, http.MethodPut, textDoc("a"), http.StatusUnauthorized},
+		{"ilk yazım", user, http.MethodPut, textDoc("a"), http.StatusCreated},
+		{"kota doldu", user, http.MethodPut, textDoc("a", `"version":1`), http.StatusTooManyRequests},
 		{"okuma sınırsız", user, http.MethodGet, "", http.StatusOK},
 		{"silme sınırsız", user, http.MethodDelete, "", http.StatusNoContent},
 	}

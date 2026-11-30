@@ -47,7 +47,7 @@ export function useMyReview(userId: number | undefined, bookId: number) {
 }
 
 /**
- * Yaz ya da düzenle (tek uç). `mutate({ body, has_spoiler })` ilk yazım; düzenlemede `version` incelemenin
+ * Yaz ya da düzenle (tek uç). `mutate({ doc })` ilk yazım; düzenlemede `version` incelemenin
  * son bilinen sürümü.
  *
  * BAŞARIDA cevap "benim incelemem"e doğrudan yazılır; önce süren bir okuması iptal edilir ki değişiklikten

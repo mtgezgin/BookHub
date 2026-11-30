@@ -99,24 +99,3 @@ export function isAllSpoiler(doc: DocNode): boolean {
   const texts = textNodes(doc);
   return texts.length > 0 && texts.every(isSpoiler);
 }
-
-/**
- * Düz metinden belge: her satır bir paragraf; spoiler ise bütün metin işaretli. Sunucudaki FromPlain
- * ile aynı: satır sonları "\n"e iner, sekme dışındaki denetim karakterleri atılır.
- */
-export function plainToDoc(body: string, spoiler: boolean): DocNode {
-  const marks = spoiler ? [{ type: "spoiler" }] : undefined;
-  const content = body.replace(/\r\n?/g, "\n").split("\n").map((raw): DocNode => {
-    const line = raw.replace(/[^\P{Cc}\t]/gu, "");
-    return line === "" ? { type: "paragraph" } : { type: "paragraph", content: [{ type: "text", text: line, ...(marks && { marks }) }] };
-  });
-  return { type: "doc", content };
-}
-
-/**
- * Bir incelemenin belgesi. Sunucu `doc`'u her zaman gönderir; alan yoksa (yayın sırasında birkaç
- * dakika eski API ile konuşan yeni arayüz) düz metinden çevrilir.
- */
-export function docOf(review: { doc?: DocNode | null; body: string; has_spoiler: boolean }): DocNode {
-  return review.doc ?? plainToDoc(review.body, review.has_spoiler);
-}

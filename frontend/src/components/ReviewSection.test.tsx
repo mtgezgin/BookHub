@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
 import type { Page, PublicReview, Review, ReviewDraft, User } from "../api/types";
 import { type DocNode, docHasSpoiler, docProblem, docText } from "../lib/reviewDoc";
+import { plainDoc } from "../test/plainDoc";
 import { testQueryClient, withQuery } from "../test/render";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -30,11 +31,15 @@ const USER: User = { id: 7, email: "ali@example.com", display_name: "Ali", role:
 const ADMIN: User = { ...USER, id: 1, display_name: "Yönetici", role: "ADMIN" };
 const BOOK = 12;
 
-const publicOf = (id: number, over: Partial<PublicReview> = {}): PublicReview => ({
+/** Sunucunun cevabı gibi: `doc` verilmediyse düz metinden ve spoiler bayrağından kurulur. */
+const withDoc = <T extends { body: string; has_spoiler: boolean; doc?: DocNode }>(r: T): T & { doc: DocNode } => ({
+  ...r, doc: r.doc ?? plainDoc(r.body, r.has_spoiler),
+});
+const publicOf = (id: number, over: Partial<PublicReview> = {}): PublicReview => withDoc({
   id, author: { id: 100 + id, display_name: `Okur ${id}` }, author_score: null, body: `İnceleme ${id}`,
   has_spoiler: false, created_at: "2026-11-20T10:00:00Z", edited_at: null, ...over,
 });
-const mineOf = (over: Partial<Review> = {}): Review => ({
+const mineOf = (over: Partial<Review> = {}): Review => withDoc({
   id: 50, book_id: BOOK, body: "Benim incelemem", has_spoiler: false, version: 2,
   created_at: "2026-11-20T10:00:00Z", edited_at: null, hidden: null, ...over,
 });
@@ -42,7 +47,7 @@ const para = (...content: DocNode[]): DocNode => ({ type: "doc", content: [{ typ
 const plain = (t: string): DocNode => para({ type: "text", text: t });
 /** Sunucunun bir taslağa cevabı: düz metin ve spoiler bayrağı belgeden türer. */
 const saved = (d: ReviewDraft, version: number): Review =>
-  mineOf({ doc: d.doc, body: d.doc ? docText(d.doc) : "", has_spoiler: d.doc ? docHasSpoiler(d.doc) : false, version });
+  mineOf({ doc: d.doc, body: docText(d.doc), has_spoiler: docHasSpoiler(d.doc), version });
 const pageOf = (items: PublicReview[]): Page<PublicReview> => ({ items, total: items.length, limit: 20, offset: 0 });
 const noReview = () => Promise.reject(new ApiError(404, "no_review", "bu kitaba henüz inceleme yazmadın"));
 
