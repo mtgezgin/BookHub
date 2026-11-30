@@ -664,6 +664,17 @@ Adım 6'da "sonra eklenebilir" denen iki ek; kullanıcı 2026-11-28'de onayladı
 - **Not (yoklama):** "yeni sürüm yayında mı" sorusu için ilk yoklama yanlış olumsuz verdi: düzenleyici
   parçası giriş paketinde değil, `ReviewSection` parçasında anılıyor. Sürüm ucu olmadığı sürece bu
   yoklama her seferinde elle kuruluyor.
+- **Canlıda tam doğrulama (2026-11-30, #138, `f4059c7`):** yukarıdaki "canlıda tıklanmadı" ve
+  "uçtan uca denenmedi" maddeleri kapandı. Canlı senaryo genişledi: okur girinti düğmesiyle iç içe
+  liste yazıp kaydediyor, ziyaretçi onu iç içe (`ul ul > li`) görüyor. Live check
+  [46371249149](https://github.com/mtgezgin/BookHub/actions/runs/46371249149) yeşil (24,6 sn; iki
+  geçici hesap silindi). Tetiklemeden önce dört dakika `/health` yoklandı (16/16).
+  - Yerel E2E'ye eklendi: kapalı girinti düğmesi erişilebilirlik ağacında da kapalı (rol sorgusu).
+    Gerçek bir ekran okuyucuyla dinlenmedi; bu makinede otomatiğe alınamıyor.
+  - **Eski test incelemesi silindi** (`/books/1`, id 3): `live-check.sh cleanup`'a tek seferlik, kimlik
+    ve metin eşleşmeli bir `DELETE` eklendi; koşu `silinen eski test incelemesi: 1` dedi. Sonradan
+    herkese açık uçtan bakıldı: `/books/1` 0 inceleme, `/books/54` 1 inceleme (id 1, yerinde).
+    Tek seferlik satır artık etkisiz; daraltma PR'ında kaldırılacak.
 
 ## ⚠️ Önemli noktalar
 
@@ -712,6 +723,6 @@ izin listesiyle doğruladığı bir JSON belgesi olarak saklanıyor.
 
 - **Daraltma (adım 8), ayrı PR:** belgesiz satırların kalıcı çevirisi, `body_doc NOT NULL`, eski gövde
   desteğinin kaldırılması.
-- Canlıdaki test incelemesi (`/books/1`, id 3) yönetici girişinden sonra silinecek.
+- `scripts/live-check.sh`'taki tek seferlik silme satırı daraltma PR'ında kaldırılacak.
 - Ekran okuyucu, Firefox, Safari ve mobil klavyeler denenmedi.
 - Issue [#128](https://github.com/mtgezgin/BookHub/issues/128) kullanıcı onayıyla kapanır.
