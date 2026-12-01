@@ -287,8 +287,8 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 - **Ekran/akış:** Kitap detayı → yorum alanına odaklan (düzenleyici o anda yüklenir) → biçimlendir → gönder → listede biçimli gör. İnceleme düzenleyicisinde yeni düğmeler: başlık, kod, kod bloğu, bağlantı.
 - **İlk kapsam:** Yorumlar belge olarak saklanır (ProseMirror JSON; REV-04'ün biçimi). Yorum şeması incelemeden dardır. İncelemeye başlık (H2/H3), satır içi kod, kod bloğu ve bağlantı eklenir.
 - **İş kuralları:** Markdown ya da HTML saklanmaz; ham HTML basılmaz. Bağlantı yalnız `http`/`https`; sunucu doğrular, çizim `rel="nofollow noopener ugc"` kullanır. Her yeni düğüm üç yerde birlikte tanımlanır (istemci şeması, sunucu izin listesi, çizim). 2000 karakter sınırı belgenin düz metni üzerinden. Geçiş genişlet → yayınla → daralt; `content` türetilmiş alan olarak kalır.
-- **Kabul kriterleri:** Mevcut yorumlar aynı metinle okunur. `javascript:` ve `data:` adresleri reddedilir. Yalnız okuyan ziyaretçiye düzenleyici inmez. Yeni araçlar klavyeyle kullanılır, axe temiz. Düzenleyici parçası gzip'te en çok 10 kB büyür.
-- **Bağımlılıklar:** REV-04 (canlıda). Migration sırası Faz 19 ile çakışmamalı. Spec: [phase-17d](phases/phase-17d-rich-comments.md), issue [#146](https://github.com/mtgezgin/BookHub/issues/146).
+- **Kabul kriterleri:** Mevcut yorumlar aynı metinle okunur. `javascript:` ve `data:` adresleri reddedilir. Yalnız okuyan ziyaretçiye düzenleyici inmez. Yeni araçlar klavyeyle kullanılır, axe temiz. Düzenleyici parçası gzip'te en çok 10 kB büyür. Yorumda en çok 3, incelemede en çok 10 bağlantı. Sunucu yeni düğümleri, onları çizen arayüz canlıya çıkmadan kabul etmez.
+- **Bağımlılıklar:** REV-04 (canlıda). Faz 19A `main`'e girdikten sonra başlar. Spec: [phase-17d](phases/phase-17d-rich-comments.md), issue [#146](https://github.com/mtgezgin/BookHub/issues/146).
 
 ## 9. Kullanıcı katkısı ve moderasyon
 
@@ -578,7 +578,7 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 - 2026-11-23 eklenenler: SOC-01'in kişisel ana sayfa yarısı ("Şu an okuyorum" ve hızlı ilerleme),
   DISC-05, SOC-04, READ-04. Sıra: Faz 17'nin hemen ardından ([ROADMAP](ROADMAP.md)).
 - 2026-11-27 eklenenler: REV-04, CAT-05, DISC-06; üçü de öne alındı ([ROADMAP](ROADMAP.md)).
-- 2026-12-01 eklenen: REV-05 (REV-04'ün devamı); sırası kullanıcı kararını bekliyor.
+- 2026-12-01 eklenen: REV-05 (REV-04'ün devamı); spec onaylandı, 19A'dan sonra başlar.
 - Metadata ve kullanıcı verisi yeterliliği doğrulanır.
 
 ### Paket E — Sosyal ve kişiselleştirilmiş deneyim
