@@ -1,0 +1,205 @@
+# Faz 19 — Yazarlar ve edebiyatlar
+
+> Durum: 📝 **taslak, onay bekliyor** (2026-12-01) ·
+> [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
+> Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
+> [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
+> [phase-16b](phase-16b-search.md) (`search_fold`), [phase-16c](phase-16c-catalog-queries.md) (ölçüm yöntemi)
+>
+> Numara: 18, "Katkı döngüsü ve hesap" için ayrılmış durumda; bu faz 19 adını alır.
+
+## 🎯 Amaç
+
+Yazarı kitabın içindeki bir metin olmaktan çıkarıp **ayrı bir kayıt** yapmak; okurun bir yazarın
+bütün kitaplarını ve bir edebiyatın (Rus, Türk, Fransız…) yazarlarını tek yerde gezebilmesi. Canlı
+veri ve bugünkü API bozulmadan, genişlet → yayınla → daralt sırasıyla.
+
+## 🔍 Başlangıç durumu (2026-12-01'de bakıldı)
+
+- Yazar bugün `books.author` (`text NOT NULL`, [0001](../../backend/migrations/0001_books_genres.sql)).
+  Canlıda 53 kitap, 45 farklı yazar metni var. Üçü ortak yazarlı ve virgülle yazılmış:
+  `Alan Donovan, Brian Kernighan`, `Andrew Hunt, David Thomas`,
+  `Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides`. Yani 45 metin 50 kişiye karşılık geliyor.
+- `books.author`'ı okuyan yerler: arama belgesi (`book_search`, 0014'teki tetikleyici
+  `UPDATE OF title, author…` ile yeniler), `book_view`, kitap JSON'u (`author` alanı), arayüzde kart,
+  detay, kitaplık, moderasyon ve öneri formu (10 dosya).
+- Yazarı yazan yerler: okurun önerisi (`POST /api/books/suggestions`, serbest metin), yöneticinin
+  kitap eklemesi ve düzeltmesi (`POST` / `PATCH /api/admin/books`).
+- Yazar ya da edebiyat sayfası, yönetim ekranı yok. Yönetim arayüzünde yalnız moderasyon sayfası var;
+  tür ve baskı yönetimi yalnız API ile yapılıyor.
+
+## 🧠 Yeni kavramlar
+
+- **Varlık çıkarma (bir metni tabloya taşımak):** aynı değer birçok satırda tekrar ediyorsa ve
+  onun hakkında söylenecek başka şeyler varsa (biyografi, edebiyat), o değer kendi tablosunu ister.
+  Bedeli: her okuma bir birleştirme, her yazma bir eşleme sorusu ("bu metin hangi kayıt?").
+- **Çoka çok ilişki ve sıra:** bir kitabın birden çok yazarı, bir yazarın birden çok kitabı olur;
+  aradaki tablo (`book_authors`) ilişkinin kendi bilgisini de taşır (kapaktaki yazar sırası).
+- **Türetilmiş kopya (denormalizasyon):** `books.author` metni silinmez; yazar kayıtlarından
+  üretilen bir kopya olarak kalır. Okuması bedava, tutarlılığı tek bir yazma yolunun sorumluluğu.
+  17C'de `reviews.body` için verilen kararın aynısı.
+- **Takma ad / yazım çeşidi:** "Dostoyevski", "Dostoyevsky", "Dostoevsky" aynı kişidir. Kimlik
+  kayıtta, yazımlar ayrı bir tabloda durur; eşleme `search_fold` üzerinden yapılır.
+
+## 🎨 Kararlar (öneri; onay bekliyor)
+
+Onayına ihtiyacım olan dört karar **K1–K4**; gerisi onlardan çıkıyor.
+
+| # | Konu | Öneri | Neden | Öteki yol |
+| --- | --- | --- | --- | --- |
+| **K1** | Edebiyat neye bağlanır | **Yazara**, yazar başına en çok bir edebiyat (boş olabilir) | 50 yazarın hepsinde tek cevap var; teknik kitap yazarlarında boş kalır. Kitap düzeyinde bağlamak her kitap için ayrı veri girişi demek. | Kitaba da bağlamak (iki dilde yazan yazarlar: Nabokov, Beckett). Kapsam dışına aldım; şema sonradan `books.literature_id` eklemeye engel değil. |
+| **K2** | `books.author` metni | **Kalır**, yazar kayıtlarından üretilir (adlar sırayla, `, ` ile) | Arama belgesi, `book_view`, kart ve kitaplık hiç değişmez; daraltmada kolon silinmez. Yazar adı düzeltilince kitaplarının metni aynı işlemde yeniden yazılır. | Kolonu silip her okumada birleştirmek: arama tetikleyicisi, görünüm ve bütün liste sorguları yeniden yazılır; kazancı yok. |
+| **K3** | Okurun önerdiği yazar adı | Öneri serbest metin kalır. Sunucu metni virgülden böler ve her adı kayıtlı adlarla/yazımlarla `search_fold` üzerinden **tam** eşler. Eşleşmeyen ad varsa kitap **onaylanamaz**: yönetici önce var olan bir yazarı seçer ya da yenisini açar. | "Yayındaki her kitap en az bir yazara bağlı" kriterini korur; okuru yazar aramaya zorlamaz. Benzerlik (bulanık) eşlemesi yanlış kişiye bağlayabilir, o yüzden yok. | Öneri formunda yazar seçtirmek: okur için fazla adım, olmayan yazarı yine yazması gerekir. |
+| **K4** | Yazar ve edebiyat süzgeci nerede | Yazarın kitapları **yazar sayfasında**, edebiyatın kitapları ve yazarları **edebiyat sayfasında** listelenir. Katalogda (`/api/books`) yazar ve edebiyat süzgeci **yok**. | Katalog sorguları tür × sıra için ayrı ayrı yazılı (16c, ölçülerek). İki süzgeç daha eklemek sorgu sayısını dörde katlar. DISC-05'in "katalogda yazar süzgeci" kapsamı yazar sayfasıyla karşılanır. | Katalog süzgeci: tür + edebiyat birlikte süzmek gerçekten istenirse ayrı iş. |
+| 5 | Yazımlar | `author_names (author_id, name, name_fold UNIQUE)`; yazarın asıl adı da burada bir satır | Eşleme tek tabloda, tek index'te. `name_fold` benzersiz: aynı yazım iki kişiye ait olamaz. | — |
+| 6 | Yazar birleştirme (iki kayıt aynı kişi çıkarsa) | İlk kapsamda **yok** | Yazarı yalnız yönetici açar ve açmadan önce eşleme yapılır; çift kayıt ancak yönetici hatasıyla oluşur. | Gerekirse ayrı iş. |
+| 7 | Arama | Bugünkü gibi `books.author` üzerinden; yazımlar (takma adlar) arama belgesine **girmez** | Kabul kriteri "arama yazar adını eskisi gibi bulur". Yazımları aramaya katmak arama belgesinin tetikleyicisini değiştirir; ayrı iş. | — |
+| 8 | Herkese açık JSON | `author` alanı kalır; kitap JSON'una `authors: [{id, name, slug}]` eklenir | Eski arayüz yayın sırasında bozulmaz (API ve web ayrı yayınlanıyor). | — |
+| 9 | Kim yönetir | Yazar ve edebiyat kayıtlarını yalnız yönetici, API ile; yönetim ekranı yalnız moderasyondaki yazar eşleme adımı için | Tür ve baskıda da ekran yok; demo verisi migration ile gelir. | Tam yönetim ekranı: ayrı iş. |
+| 10 | Demo verisi | Edebiyatlar ve yazar–edebiyat atamaları, kısa biyografiler migration ile (0009 ve 0012'deki gibi; ad eşleşirse uygulanır) | Canlı veritabanına başka yoldan veri giremiyor. | — |
+
+## 🚫 Kapsam dışı
+
+- Kitap düzeyinde edebiyat; bir yazara birden çok edebiyat.
+- Yazar birleştirme aracı; yazar fotoğrafı; doğum/ölüm tarihi.
+- Katalogda yazar ya da edebiyat süzgeci; yazımların aramaya katılması.
+- Yazar ve edebiyat yönetim ekranları (moderasyondaki eşleme adımı dışında).
+- Okurun yazar önermesi ya da yazar bilgisini düzeltmesi.
+
+## 🗺️ Bölümler
+
+Üç yayın; her biri öncekinin canlıda doğrulanmasından sonra.
+
+- **19A — Yazar kaydı (genişletme).** Tablolar, mevcut kitapların taşınması, okuma API'si, yazar
+  sayfası, kitap detayında yazar bağlantıları ve "Yazarın diğer kitapları" şeridi, yönetici uçları,
+  moderasyonda yazar eşleme.
+- **19B — Edebiyatlar.** Tablo, `authors.literature_id`, demo verisi, edebiyatlar listesi ve
+  edebiyat sayfası, yazar ve kitap sayfasından bağlantı.
+- **19C — Daraltma.** Yönetici kitap eklerken ve düzeltirken serbest `author` metni kabul edilmez,
+  yalnız yazar kimlikleri; "yazarsız yayında kitap" veritabanında da engellenir.
+
+## 🪜 19A — adımlar
+
+### 1. Şema ve taşıma (migration `0021`)
+
+```sql
+CREATE TABLE authors (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name       text NOT NULL,
+    slug       text NOT NULL UNIQUE,
+    bio        text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE author_names (
+    author_id bigint NOT NULL REFERENCES authors (id) ON DELETE CASCADE,
+    name      text NOT NULL,
+    name_fold text NOT NULL UNIQUE          -- search_fold(name)
+);
+CREATE TABLE book_authors (
+    book_id   bigint NOT NULL REFERENCES books (id) ON DELETE CASCADE,
+    author_id bigint NOT NULL REFERENCES authors (id) ON DELETE RESTRICT,
+    position  smallint NOT NULL,            -- kapaktaki sıra, 1'den
+    PRIMARY KEY (book_id, author_id),
+    UNIQUE (book_id, position)
+);
+CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
+```
+
+- **Taşıma:** her kitabın `author` metni `, ` ile bölünür; her parça için `search_fold` aynıysa tek
+  yazar açılır (bütün statülerdeki kitaplar için). `books.author`'a **dokunulmaz**.
+- **Slug:** `search_fold(name)`'in boşlukları tire olmuş hâli (`fyodor-dostoyevski`). Çakışırsa
+  sonuna sayı. Kuralın Go'daki karşılığıyla aynı sonucu verdiği testte karşılaştırılır (0020'deki
+  yöntem).
+- **Geriye uyum:** yalnız yeni tablolar; canlıdaki kod onları bilmez ve çalışmaya devam eder.
+  Taşıma ile yeni kodun yayını arasındaki birkaç dakikada eski kodla eklenen kitap yazarsız kalır:
+  bekleyen öneriyse onay kuralı (adım 3) yakalar; yöneticinin doğrudan eklediği kitap için taşıma
+  daraltma migration'ında bir kez daha koşar (19C adım 1).
+- **Bölme riski:** adında virgül olan tek kişi ("Brooks, Frederick P.") iki kişiye bölünür.
+  Canlıdaki 45 metinde böyle bir yazım yok (bakıldı); test bu durumu belgeler, taşıma onu çözmez.
+
+### 2. `internal/authors` ve okuma uçları
+
+- `GET /api/authors/{slug}` → `{id, name, slug, bio, book_count}`; yoksa 404.
+- `GET /api/authors/{slug}/books?limit&offset` → kitap sayfası (yalnız yayındakiler; en yeni önce,
+  `id` ikincil anahtar). Sorgu 16c'deki "önce kimlik, sonra görünüm" kalıbında.
+- Kitap JSON'una `authors` (liste ve detay). Liste uçlarında tek sorguda toplanır (türlerdeki gibi).
+- Yayında kitabı olmayan yazarın sayfası 404 (onaylanmamış önerinin yazarı sızmasın).
+
+### 3. Yazma yolu: tek yerden
+
+- `books.SetAuthors(ctx, tx, bookID, authorIDs)`: `book_authors`'ı yazar ve `books.author` metnini
+  **aynı transaction'da** yeniden üretir. Kitap–yazar ilişkisine dokunan başka kod olmaz.
+- Öneri (`POST /api/books/suggestions`): metin kalır; eşleşen adlar hemen bağlanır (K3).
+- Onay (`POST /api/admin/books/{id}/approve`): kitaba hiç yazar bağlı değilse ya da metindeki
+  adlardan biri bile bağlanmamışsa 409 `authors_required`.
+- Yönetici uçları: `POST /api/admin/authors`, `PATCH /api/admin/authors/{id}` (ad, biyografi, slug,
+  yazımlar), `PUT /api/admin/books/{id}/authors {author_ids}`. Ad değişince o yazarın kitaplarının
+  `author` metni aynı işlemde yenilenir (arama belgesi tetikleyiciyle kendiliğinden güncellenir).
+- `POST` / `PATCH /api/admin/books`: `author` metni bu yayında hâlâ kabul edilir ve K3'teki gibi
+  eşlenir; `author_ids` de kabul edilir. İkisi birlikte 400.
+
+### 4. Arayüz
+
+- `/authors/:slug`: ad, biyografi, kitapları (kart ızgarası, sayfalı).
+- Kitap detayı: her yazar adı kendi sayfasına bağlantı; "Yazarın diğer kitapları" şeridi (en çok 6,
+  bu kitap hariç; tek yazarlıysa "tümü" bağlantısı yazar sayfasına). Kartlarda ad bağlantı olmaz
+  (kartın tamamı zaten kitaba bağlantı; iç içe bağlantı erişilebilirlik hatası).
+- Moderasyon: bekleyen öneride eşleşmeyen adlar görünür; her biri için "var olan yazarı seç" ya da
+  "yeni yazar aç". Hepsi çözülmeden "Onayla" kapalı.
+
+### 5. Testler ve ölçüm
+
+- Migration testi (0019 ve 0020 kalıbı): ortak yazarlı kitap, aynı yazarın iki kitabı, yalnız büyük
+  harf farkı olan iki yazım, slug çakışması; canlıdaki kodun kitap ekleme sorgusu 0021'den sonra
+  çalışır.
+- Servis: `SetAuthors` metni ve ilişkiyi birlikte yazar; ad değişimi kitaplara yansır; onay kuralı.
+- E2E: öneri → moderasyonda yazar eşleme → onay → yazar sayfası → kitap.
+- Canlı kontrol senaryosuna yazar sayfası eklenir (salt okunur; kendi verisini silme kuralı bozulmaz).
+- **Ölçüm:** yazarın kitapları sorgusu 500 bin kitaplık deney verisinde, index kullandığı planla
+  birlikte (16c yöntemi).
+
+## 🪜 19B — adımlar (özet; 19A canlıya çıkınca ayrıntılanır)
+
+1. Migration: `literatures (id, name, slug UNIQUE, description)`, `authors.literature_id`
+   (`REFERENCES literatures ON DELETE SET NULL`, index'li).
+2. Demo verisi migration'ı: edebiyatlar, yazar atamaları, kısa biyografiler.
+3. `GET /api/literatures`, `GET /api/literatures/{slug}`, `…/authors`, `…/books` (sayfalı, kararlı
+   sıra); yönetici uçları.
+4. Arayüz: `/literatures`, `/literatures/:slug`; ana sayfadan bağlantı; yazar ve kitap sayfasında
+   edebiyat bağlantısı.
+5. Ölçüm: edebiyatın kitapları sorgusu (yazar üzerinden birleştirme) 500 bin kitapta.
+
+## 🪜 19C — adımlar (daraltma, özet)
+
+1. Migration: yazarsız kalmış yayındaki kitaplar için taşıma bir kez daha; ardından "yayındaki
+   kitabın yazarı var" kuralı için veritabanı güvencesi (ertelenmiş kısıt tetikleyicisi; ayrıntısı o
+   gün karşılaştırılarak).
+2. Yönetici kitap uçları yalnız `author_ids` kabul eder.
+
+## ⚠️ Önemli noktalar
+
+- `books.author` ile `book_authors` ayrışırsa arama ile yazar sayfası farklı şeyler gösterir. Tek
+  yazma yolu (adım 3) ve ikisini karşılaştıran bir test bunun güvencesi; `make` hedefi olarak bir
+  tutarlılık sorgusu da eklenir.
+- Yazar silme: kitabı olan yazar silinemez (`ON DELETE RESTRICT`).
+- Yazar sayfası onaylanmamış kitabı ve yalnız onaylanmamış kitabı olan yazarı göstermez.
+- Yazar biyografisi düz metindir; React öğesi olarak çizilir (ham HTML yasağı, CLAUDE.md).
+
+## 🧪 Doğrulama (başarı ölçütleri)
+
+1. Yayındaki her kitap en az bir yazar kaydına bağlı (canlıda sayımla doğrulanır: yazar sayfalarındaki
+   kitap toplamı ile katalog toplamı, ortak yazarlılar hesaba katılarak).
+2. Ortak yazarlı kitap her yazarının sayfasında görünür; adlar kapaktaki sırayla yazılır.
+3. Yazar sayfası yayında olmayan kitabı göstermez.
+4. Arama yazar adını eskisi gibi bulur ("dostoyevski", "orhan kemal").
+5. Okur var olan bir yazarı farklı büyük/küçük harfle önerirse aynı kayda bağlanır; olmayan yazar
+   yönetici çözmeden onaylanamaz.
+6. Edebiyat sayfası yazarları ve kitapları kararlı sayfalamayla listeler; paylaşılan adres aynı
+   sayfayı açar.
+7. Yazar ve edebiyat sorguları 500 bin kitapta index kullanır; süreler spec'e yazılır.
+8. Yeni sayfalarda axe ihlali yok; klavyeyle gezilebilir.
+
+## ✅ Tamamlanma
+
+(Yayınlardan sonra doldurulur.)
