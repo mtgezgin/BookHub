@@ -20,8 +20,9 @@ import (
 // (istemciyi kıran değişiklik) kırılır. `status` bilerek yok: public uçlar yalnızca
 // APPROVED döndürdüğü için bilgi taşımaz.
 func TestGetBookResponseContract(t *testing.T) {
-	// Detay = liste öğesinin alanları + editions (Faz 16; liste uçları baskı taşımaz).
-	allowedFields := append(append([]string{}, publicBookFields...), "editions")
+	// Detay = liste öğesinin alanları + editions (Faz 16) + authors (Faz 19A); liste uçları ikisini de
+	// taşımaz.
+	allowedFields := append(append([]string{}, publicBookFields...), "editions", "authors")
 
 	year := int32(2008)
 	pages := int32(464)

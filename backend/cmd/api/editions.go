@@ -60,11 +60,13 @@ func toEditionResponses(list []db.Edition) []editionResponse {
 	return out
 }
 
-// bookDetailResponse, GET /api/books/{id}: kitabın public hâli + baskıları. Liste uçları ve
-// kitaplık öğesi bookResponse'ta kalır (baskılar yalnız detayda).
+// bookDetailResponse, GET /api/books/{id}: kitabın public hâli + baskıları + yazar kayıtları. Liste
+// uçları ve kitaplık öğesi bookResponse'ta kalır (baskılar ve yazar kayıtları yalnız detayda).
+// `author` metni yerinde: Authors onun yanında gelir; yazar kaydına bağlanmamış kitapta boş dizidir.
 type bookDetailResponse struct {
 	bookResponse
 	Editions []editionResponse `json:"editions"`
+	Authors  []authorRef       `json:"authors"`
 }
 
 // adminBookDetailResponse, tek kitap dönen admin uçları: admin DTO'su + baskılar.

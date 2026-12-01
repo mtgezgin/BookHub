@@ -29,6 +29,9 @@ type fakeBooks struct {
 	// Faz 16: detay uçlarının baskı listesi.
 	editions    []db.Edition
 	editionsErr error
+	// Faz 19A: detayın yazar kayıtları.
+	authors    []books.AuthorRef
+	authorsErr error
 }
 
 func (f fakeBooks) Get(context.Context, int64) (db.BookView, error) { return f.book, f.err }
@@ -59,6 +62,9 @@ func (f fakeBooks) GenresForBooks(context.Context, []int64) (map[int64][]db.Genr
 func (f fakeBooks) SetGenres(context.Context, int64, []int64) error { return f.setErr }
 func (f fakeBooks) Editions(context.Context, int64) ([]db.Edition, error) {
 	return f.editions, f.editionsErr
+}
+func (f fakeBooks) Authors(context.Context, int64) ([]books.AuthorRef, error) {
+	return f.authors, f.authorsErr
 }
 
 func do(t *testing.T, h http.Handler, method, url, body string) *httptest.ResponseRecorder {

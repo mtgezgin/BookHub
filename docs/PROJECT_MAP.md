@@ -119,6 +119,7 @@ repository/servis HTTP'yi tanımaz; hatalar domain hatasına çevrilip HTTP'ye t
 | `editions.go` | baskılar (Faz 16): `editionService`, `editionResponse`, detay DTO'ları (`bookDetailResponse`, `adminBookDetailResponse`: + `editions`), admin uçları (ekle / PATCH / sil / varsayılan yap), ISBN temizleme |
 | `community.go` | yorum + puan + top-rated uçları |
 | `reviews.go` | inceleme uçları (Faz 17B): `GET /api/books/{id}/reviews` (herkese açık), `GET/PUT/DELETE /api/books/{id}/review` (benim incelemem; yeni 201, düzenleme 200, `no_review`, 409 `version_conflict`), `POST /api/admin/reviews/{id}/hide\|unhide`; PUT'ta IP başına `review` kovası. Faz 17C: PUT yalnız `doc` kabul eder (eski `body` + `has_spoiler` gövdesi #141'de kalktı → 400), belgeyi `internal/richtext` doğrular; cevaplar `doc` alanını da taşır (her zaman dolu; 0020) |
+| `authors.go` | yazar uçları (Faz 19A): `GET /api/authors/{slug}` ve `…/books` (herkese açık; yayında kitabı olmayan yazar 404; liste katalogla aynı zarf); kitap detayındaki `authors` öğesi (`authorRef`) |
 | `library.go` | kişisel kitaplık uçları (`/api/me/library…`, Faz 15): `libraryStore` arayüzü (yalnız okuma), toplu durum (`parseBookIDs`, en çok 100), süzülen liste (`parseLibraryFilter`; okurken `unit`/`progress`/`total_pages`); eski PUT {status} ve DELETE artık raf servisinin komutları (Faz 17A-1) |
 | `shelf.go` | raf uçları (Faz 17A-1): `shelfService` arayüzü, `GET/POST /api/me/books/{id}/shelf…` (komutlar tek üreticiden: `handleShelfCommand`), `PATCH …/shelf/reading` (sürümlü, 409), `PATCH/DELETE /api/me/reading-log/{id}`; `writeShelfError` hata haritası, günler `YYYY-AA-GG` |
 | `genres.go` | tür uçları |
@@ -162,6 +163,7 @@ bağlanmaz, sır kullanmaz; adres `BOOKHUB_API_URL` (varsayılan `http://localho
 | `cache` | `Cache` arayüzü: Redis / Noop |
 | `ratelimit` | sabit pencere: Memory / Redis / Unlimited |
 | `richtext` | inceleme belgesinin doğrulayıcısı (Faz 17C): izin listesiyle `Parse` (bilinmeyen tür, işaret, öznitelik, alan → hata), kanonik JSON, düz metin ve spoiler türetimi, `Equal`, `FromPlain`. Sınırlar: 5000 karakter, 128 KiB, 2000 düğüm, 12 kat. HTML saklanmaz. Tablo, fuzz ve benchmark testleri; örnekler `testdata/vectors.json` (arayüz testi de okur) |
+| `authors` | yazar kayıtlarının okuma katmanı (Faz 19A): `Get` (sayfa adresiyle; yalnız yayındaki kitaplar sayılır), `Books` (sayfalı). Kitap ↔ yazar ilişkisinin okuması `books.Repository.Authors`'ta, yazımı kitap tarafında tek yolda (adım 3) |
 | `slug` | NFD ile Türkçe/aksanlı → URL slug'ı, `Truncate` |
 | `reqstats` | bir isteğin veritabanında ve Redis'te geçirdiği süreyi toplar; erişim logunda `db_ms`, `redis_ms` (F32) |
 | `telemetry` | OpenTelemetry kurulumu (iz + metrik, OTLP); `OTEL_EXPORTER_OTLP_ENDPOINT` boşsa kapalı; veritabanı ve Redis donatması tek yerde, istek verisi taşımaz |

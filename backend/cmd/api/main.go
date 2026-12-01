@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtgezgin/bookhub/backend/internal/auth"
+	"github.com/mtgezgin/bookhub/backend/internal/authors"
 	"github.com/mtgezgin/bookhub/backend/internal/books"
 	"github.com/mtgezgin/bookhub/backend/internal/cache"
 	"github.com/mtgezgin/bookhub/backend/internal/comments"
@@ -161,6 +162,7 @@ func run() int {
 	d := deps{
 		books:      bookRepo,
 		genres:     genres.NewRepository(pool),
+		authors:    authors.NewRepository(pool),
 		moderation: moderationSvc,
 		editions:   editionSvc,
 		comments:   comments.NewService(pool),

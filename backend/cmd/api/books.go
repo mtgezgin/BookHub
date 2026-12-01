@@ -31,6 +31,7 @@ type bookStore interface {
 	GenresForBooks(ctx context.Context, bookIDs []int64) (map[int64][]db.Genre, error)
 	SetGenres(ctx context.Context, bookID int64, genreIDs []int64) error
 	Editions(ctx context.Context, bookID int64) ([]db.Edition, error)
+	Authors(ctx context.Context, bookID int64) ([]books.AuthorRef, error)
 }
 
 // bookResponse, kitabın HERKESE AÇIK temsili (response DTO).
@@ -124,7 +125,15 @@ func handleGetBook(store bookStore) http.HandlerFunc {
 			writeInternalError(w, "Editions", err)
 			return
 		}
-		writeJSON(w, http.StatusOK, bookDetailResponse{bookResponse: toBookResponse(book, genreList), Editions: toEditionResponses(eds)})
+		// 6) Yazar kayıtları (Faz 19A) yalnız detayda: kartlarda yazar adı bağlantı değildir.
+		authorList, err := store.Authors(r.Context(), book.ID)
+		if err != nil {
+			writeInternalError(w, "Authors", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, bookDetailResponse{
+			bookResponse: toBookResponse(book, genreList), Editions: toEditionResponses(eds), Authors: toAuthorRefs(authorList),
+		})
 	}
 }
 

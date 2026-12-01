@@ -159,6 +159,20 @@ func (r *Repository) Create(ctx context.Context, p CreateParams) (db.BookView, e
 	return book, err
 }
 
+// AuthorRef, bir kitabın yazarı: kimliği, adı ve sayfa adresi.
+type AuthorRef = db.ListAuthorsForBookRow
+
+// Authors, kitabın yazar kayıtları, kapaktaki sırayla (Faz 19A). Düz okuma; kitabın görünürlüğünü
+// çağıran denetler (Editions'taki gibi). Yazar kaydına bağlanmamış kitapta boş liste döner: kitabın
+// `author` metni yine de doludur.
+func (r *Repository) Authors(ctx context.Context, bookID int64) ([]AuthorRef, error) {
+	list, err := r.q.ListAuthorsForBook(ctx, bookID)
+	if err != nil {
+		return nil, fmt.Errorf("kitabın yazarları okunamadı (kitap=%d): %w", bookID, err)
+	}
+	return list, nil
+}
+
 // Editions, kitabın baskıları (Faz 16): varsayılan önce, sonra dil, yıl (bilinmeyen sonda), id.
 // Düz okuma; kitabın görünürlüğünü çağıran denetler (public uç önce Get ile onaylı kitabı okur).
 // Baskı YAZIMLARI kurallı olduğu için internal/editions servisinde.

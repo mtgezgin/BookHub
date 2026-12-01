@@ -93,7 +93,8 @@ Kubernetes (yerel kind kümesi): `make k8s-up` → `make k8s-port` → http://lo
 
 | Uç | Kim |
 |---|---|
-| `GET /api/books` · `/api/books/{id}` (baskılarıyla) · `/api/books/top-rated` · `/api/genres` | herkes |
+| `GET /api/books` · `/api/books/{id}` (baskıları ve yazarlarıyla) · `/api/books/top-rated` · `/api/genres` | herkes |
+| `GET /api/authors/{slug}` · `/api/authors/{slug}/books` | herkes |
 | `GET /api/books/{id}/comments` · `/ratings/summary` | herkes |
 | `POST /api/auth/register\|login\|refresh\|logout` · `GET /api/auth/me` | — / giriş |
 | `POST /api/auth/password` (parola değiştir; diğer tüm oturumları kapatır) | giriş |

@@ -19,6 +19,21 @@ type AuditLog struct {
 	CreatedAt  time.Time       `json:"created_at"`
 }
 
+type Author struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Slug      string    `json:"slug"`
+	Bio       string    `json:"bio"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type AuthorName struct {
+	NameFold string `json:"name_fold"`
+	AuthorID int64  `json:"author_id"`
+	Name     string `json:"name"`
+}
+
 type Book struct {
 	ID              int64      `json:"id"`
 	Title           string     `json:"title"`
@@ -36,6 +51,12 @@ type Book struct {
 	ModeratedAt     *time.Time `json:"moderated_at"`
 	AverageRating   *float64   `json:"average_rating"`
 	RatingCount     int32      `json:"rating_count"`
+}
+
+type BookAuthor struct {
+	BookID   int64 `json:"book_id"`
+	AuthorID int64 `json:"author_id"`
+	Position int16 `json:"position"`
 }
 
 type BookGenre struct {

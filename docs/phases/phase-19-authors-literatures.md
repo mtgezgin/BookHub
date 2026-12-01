@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1 yazıldı) ·
+> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1 commit'li, adım 2 yazıldı) ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -54,7 +54,7 @@ Dört ana karar **K1–K4**; gerisi onlardan çıkıyor.
 | 5 | Yazımlar | `author_names (author_id, name, name_fold UNIQUE)`; yazarın asıl adı da burada bir satır | Eşleme tek tabloda, tek index'te. `name_fold` benzersiz: aynı yazım iki kişiye ait olamaz. | — |
 | 6 | Yazar birleştirme (iki kayıt aynı kişi çıkarsa) | İlk kapsamda **yok** | Yazarı yalnız yönetici açar ve açmadan önce eşleme yapılır; çift kayıt ancak yönetici hatasıyla oluşur. | Gerekirse ayrı iş. |
 | 7 | Arama | Bugünkü gibi `books.author` üzerinden; yazımlar (takma adlar) arama belgesine **girmez** | Kabul kriteri "arama yazar adını eskisi gibi bulur". Yazımları aramaya katmak arama belgesinin tetikleyicisini değiştirir; ayrı iş. | — |
-| 8 | Herkese açık JSON | `author` alanı kalır; kitap JSON'una `authors: [{id, name, slug}]` eklenir | Eski arayüz yayın sırasında bozulmaz (API ve web ayrı yayınlanıyor). | — |
+| 8 | Herkese açık JSON | `author` alanı kalır; kitap **detayına** `authors: [{id, name, slug}]` eklenir (liste uçlarına değil; adım 2 kaydı) | Eski arayüz yayın sırasında bozulmaz (API ve web ayrı yayınlanıyor). | — |
 | 9 | Kim yönetir | Yazar ve edebiyat kayıtlarını yalnız yönetici, API ile; yönetim ekranı yalnız moderasyondaki yazar eşleme adımı için | Tür ve baskıda da ekran yok; demo verisi migration ile gelir. | Tam yönetim ekranı: ayrı iş. |
 | 10 | Demo verisi | Edebiyatlar ve yazar–edebiyat atamaları, kısa biyografiler migration ile (0009 ve 0012'deki gibi; ad eşleşirse uygulanır) | Canlı veritabanına başka yoldan veri giremiyor. | — |
 
@@ -152,8 +152,34 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 - `GET /api/authors/{slug}` → `{id, name, slug, bio, book_count}`; yoksa 404.
 - `GET /api/authors/{slug}/books?limit&offset` → kitap sayfası (yalnız yayındakiler; en yeni önce,
   `id` ikincil anahtar). Sorgu 16c'deki "önce kimlik, sonra görünüm" kalıbında.
-- Kitap JSON'una `authors` (liste ve detay). Liste uçlarında tek sorguda toplanır (türlerdeki gibi).
+- Kitap detayına `authors` (kapaktaki sırayla).
 - Yayında kitabı olmayan yazarın sayfası 404 (onaylanmamış önerinin yazarı sızmasın).
+
+#### Adım 2 — kayıt (2026-12-01)
+
+- **Yazıldı:** `backend/sql/queries/authors.sql` (üç sorgu), `internal/authors` (yalnız okuma;
+  service katmanı yok), `cmd/api/authors.go`, `books.Repository.Authors`, kitap detayında `authors`.
+- **Taslaktan sapma:** `authors` yalnız **detayda**, liste uçlarında yok. Kartlarda yazar adı bağlantı
+  değil (karar: iç içe bağlantı olmaz), yani listede kimse okumayacaktı; baskılardaki kuralın aynısı
+  ("liste uçları şişmesin"). Katalog, arama, kitaplık ve en iyi puanlılar cevapları hiç değişmedi.
+- **Davranış:**
+  - `GET /api/authors/{slug}`: yazar ve `book_count` (yalnız yayındaki kitaplar). Yayında kitabı
+    olmayan yazar, olmayan adres ve kalıba uymayan adres aynı cevabı alır: 404 `not_found`.
+  - `GET /api/authors/{slug}/books`: katalogla aynı zarf (`items`, `total`, `limit`, `offset`); toplam
+    ayrıca sayılmaz, yazarın `book_count`'udur. En yeni önce, `id` ikincil anahtar.
+  - Yazar kaydına bağlanmamış kitabın detayında `authors` boş dizidir; `author` metni yine doludur.
+- **Sınandı:**
+  - Birim (sahte depo): 200 ve alan sözleşmesi, 404'ün üç yolu (kalıba uymayan adres sorguya
+    gitmeden), 500'de ham hatanın sızmaması, sayfa parametrelerinin depoya gidişi, boş sayfada `[]`,
+    geçersiz `limit` 400. Detay sözleşme testine `authors` eklendi.
+  - Entegrasyon (gerçek Postgres): yalnız yayındaki kitaplar sayılır ve listelenir (bekleyen ve
+    arşivdeki değil), sıra ve sayfalama, yalnız bekleyen kitabı olan yazar "yok"; kitabın yazarları
+    ada ya da kimliğe göre değil kapak sırasıyla.
+  - Backend testleri 23 pakette yeşil, lint temiz; sqlc CI ile aynı sürümle üretildi (1.31.1).
+  - Yerelde API demo verisiyle çalıştırıldı (0021 gerçekten uygulandı: 50 yazar, 76 bağ):
+    `/api/authors/oguz-atay` 2 kitap; Dostoyevski'nin kitapları sayfalı; dört yazarlı kitabın
+    detayında dört yazar kapak sırasıyla; olmayan ve kalıba uymayan adres 404; `limit=0` 400.
+- **Sınanmadı / sonraya kalan:** 500 bin kitapta ölçüm (adım 5); arayüz (adım 4).
 
 ### 3. Yazma yolu: tek yerden
 
