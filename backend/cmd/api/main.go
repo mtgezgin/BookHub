@@ -160,16 +160,18 @@ func run() int {
 	editionSvc := editions.NewService(pool, ratingSvc.InvalidateTopRated)
 
 	d := deps{
-		books:      bookRepo,
-		genres:     genres.NewRepository(pool),
-		authors:    authors.NewRepository(pool),
-		moderation: moderationSvc,
-		editions:   editionSvc,
-		comments:   comments.NewService(pool),
-		reviews:    reviews.NewService(pool),
-		ratings:    ratingSvc,
-		library:    library.NewRepository(pool),
-		shelf:      library.NewService(pool),
+		books:   bookRepo,
+		genres:  genres.NewRepository(pool),
+		authors: authors.NewRepository(pool),
+		// Yazar adı kitap kartlarında ve en iyi puanlılar önbelleğinde görünür: ad değişince önbellek düşer.
+		authorAdmin: authors.NewService(pool, ratingSvc.InvalidateTopRated),
+		moderation:  moderationSvc,
+		editions:    editionSvc,
+		comments:    comments.NewService(pool),
+		reviews:     reviews.NewService(pool),
+		ratings:     ratingSvc,
+		library:     library.NewRepository(pool),
+		shelf:       library.NewService(pool),
 		// Katalogun ?sort=rating sırası top-rated ile aynı m'yi kullanır.
 		ratingMinVotes: int64(cfg.RatingMinVotes),
 		auth:           auth.NewService(auth.NewRepository(pool), tokens, cfg.RefreshTokenTTL, cfg.SessionMaxAge),

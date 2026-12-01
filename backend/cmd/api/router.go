@@ -20,16 +20,17 @@ import (
 // Struct ile testler yalnızca ihtiyaç duydukları alanı doldurur: deps{books: fake}.
 // Yine de elle DI: grafın tamamı main.go'da tek yerde kuruluyor (GO_CONVENTIONS §3).
 type deps struct {
-	books      bookStore
-	genres     genreStore
-	authors    authorStore
-	moderation moderationService
-	editions   editionService
-	comments   commentService
-	ratings    ratingService
-	library    libraryStore
-	shelf      shelfService
-	reviews    reviewService
+	books       bookStore
+	genres      genreStore
+	authors     authorStore
+	authorAdmin authorAdmin
+	moderation  moderationService
+	editions    editionService
+	comments    commentService
+	ratings     ratingService
+	library     libraryStore
+	shelf       shelfService
+	reviews     reviewService
 	// ratingMinVotes: ağırlıklı puandaki m (RATING_MIN_VOTES); katalogun ?sort=rating sırası için.
 	ratingMinVotes int64
 	auth           authService
@@ -179,6 +180,11 @@ func newRouter(d deps) http.Handler {
 		r.Post("/books/{id}/restore", handleTransition("RestoreBook", d.moderation, moderationService.Restore, d.books))
 		r.Get("/books/{id}/audit", handleBookHistory(d.moderation))
 		r.Put("/books/{id}/genres", handleSetBookGenres(d.books))
+		// Yazar kayıtları (Faz 19A): açma, düzenleme, arama ve kitabın yazarlarını seçme.
+		r.Put("/books/{id}/authors", handleSetBookAuthors(d.moderation, d.books))
+		r.Get("/authors", handleAdminSearchAuthors(d.authorAdmin))
+		r.Post("/authors", handleCreateAuthor(d.authorAdmin))
+		r.Patch("/authors/{id}", handleUpdateAuthor(d.authorAdmin))
 
 		// Baskılar (Faz 16): her yazım kitabın denetim kaydına düşer; varsayılan baskı silinemez.
 		r.Post("/books/{id}/editions", handleCreateEdition(d.editions))

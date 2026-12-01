@@ -69,10 +69,13 @@ type bookDetailResponse struct {
 	Authors  []authorRef       `json:"authors"`
 }
 
-// adminBookDetailResponse, tek kitap dönen admin uçları: admin DTO'su + baskılar.
+// adminBookDetailResponse, tek kitap dönen admin uçları: admin DTO'su + baskılar + yazar kayıtları
+// ve (bağsız kitapta) yazar metnindeki kayıtlı olmayan adlar.
 type adminBookDetailResponse struct {
 	adminBookResponse
-	Editions []editionResponse `json:"editions"`
+	Editions         []editionResponse `json:"editions"`
+	Authors          []authorRef       `json:"authors"`
+	UnmatchedAuthors []string          `json:"unmatched_authors"`
 }
 
 // isbnPattern: tire ve boşluk temizlendikten sonra ISBN-10 (son hane X olabilir) ya da ISBN-13.

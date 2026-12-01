@@ -9,6 +9,108 @@ import (
 	"context"
 )
 
+const addAuthorName = `-- name: AddAuthorName :exec
+INSERT INTO author_names (name_fold, author_id, name)
+VALUES (search_fold($1::text), $2, $1)
+`
+
+type AddAuthorNameParams struct {
+	Name     string `json:"name"`
+	AuthorID int64  `json:"author_id"`
+}
+
+// Yazım satırı; name_fold sunucuda hesaplanır (tek tanım: search_fold). Aynı katlanmış ad başka
+// bir satırda varsa birincil anahtar ihlali (23505).
+func (q *Queries) AddAuthorName(ctx context.Context, arg AddAuthorNameParams) error {
+	_, err := q.db.Exec(ctx, addAuthorName, arg.Name, arg.AuthorID)
+	return err
+}
+
+const addBookAuthors = `-- name: AddBookAuthors :exec
+INSERT INTO book_authors (book_id, author_id, position)
+SELECT $1::bigint, t.author_id, t.ord::smallint
+FROM unnest($2::bigint[]) WITH ORDINALITY AS t(author_id, ord)
+`
+
+type AddBookAuthorsParams struct {
+	BookID    int64   `json:"book_id"`
+	AuthorIds []int64 `json:"author_ids"`
+}
+
+// Sıra dizideki yerdir (WITH ORDINALITY 1'den sayar). Olmayan yazar kimliği FK ihlalidir (23503).
+func (q *Queries) AddBookAuthors(ctx context.Context, arg AddBookAuthorsParams) error {
+	_, err := q.db.Exec(ctx, addBookAuthors, arg.BookID, arg.AuthorIds)
+	return err
+}
+
+const authorIDByName = `-- name: AuthorIDByName :one
+SELECT author_id FROM author_names WHERE name_fold = search_fold($1::text)
+`
+
+// Bir yazımın sahibi (yoksa satır dönmez).
+func (q *Queries) AuthorIDByName(ctx context.Context, name string) (int64, error) {
+	row := q.db.QueryRow(ctx, authorIDByName, name)
+	var author_id int64
+	err := row.Scan(&author_id)
+	return author_id, err
+}
+
+const authorSlugExists = `-- name: AuthorSlugExists :one
+SELECT EXISTS (SELECT 1 FROM authors WHERE slug = $1)
+`
+
+func (q *Queries) AuthorSlugExists(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, authorSlugExists, slug)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const clearBookAuthors = `-- name: ClearBookAuthors :exec
+DELETE FROM book_authors WHERE book_id = $1
+`
+
+func (q *Queries) ClearBookAuthors(ctx context.Context, bookID int64) error {
+	_, err := q.db.Exec(ctx, clearBookAuthors, bookID)
+	return err
+}
+
+const countBookAuthors = `-- name: CountBookAuthors :one
+SELECT count(*) FROM book_authors WHERE book_id = $1
+`
+
+func (q *Queries) CountBookAuthors(ctx context.Context, bookID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countBookAuthors, bookID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createAuthor = `-- name: CreateAuthor :one
+INSERT INTO authors (name, slug, bio) VALUES ($1, $2, $3)
+RETURNING id, name, slug, bio, created_at, updated_at
+`
+
+type CreateAuthorParams struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+	Bio  string `json:"bio"`
+}
+
+func (q *Queries) CreateAuthor(ctx context.Context, arg CreateAuthorParams) (Author, error) {
+	row := q.db.QueryRow(ctx, createAuthor, arg.Name, arg.Slug, arg.Bio)
+	var i Author
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Bio,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getPublicAuthor = `-- name: GetPublicAuthor :one
 
 SELECT a.id, a.name, a.slug, a.bio, c.book_count
@@ -149,4 +251,187 @@ func (q *Queries) ListBooksByAuthor(ctx context.Context, arg ListBooksByAuthorPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAuthor = `-- name: LockAuthor :one
+SELECT id, name, slug, bio, created_at, updated_at FROM authors WHERE id = $1 FOR UPDATE
+`
+
+// Yönetici okuması ve düzenleme kilidi: yayında kitabı olsun olmasın.
+func (q *Queries) LockAuthor(ctx context.Context, id int64) (Author, error) {
+	row := q.db.QueryRow(ctx, lockAuthor, id)
+	var i Author
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Bio,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const matchAuthorNames = `-- name: MatchAuthorNames :many
+
+SELECT p.ord::int AS ord, btrim(p.raw)::text AS name, an.author_id
+FROM regexp_split_to_table($1::text, ',') WITH ORDINALITY AS p(raw, ord)
+LEFT JOIN author_names an ON an.name_fold = search_fold(p.raw)
+WHERE length(search_fold(p.raw)) > 0
+ORDER BY p.ord
+`
+
+type MatchAuthorNamesRow struct {
+	Ord      int32  `json:"ord"`
+	Name     string `json:"name"`
+	AuthorID *int64 `json:"author_id"`
+}
+
+// ---------------------------------------------------------------------------------------------
+// YAZMA YOLU (adım 3). Kitap ↔ yazar ilişkisine dokunan her şey internal/authors'taki
+// fonksiyonlardan geçer ve books.author metnini AYNI işlemde yeniden üretir (spec K2).
+// ---------------------------------------------------------------------------------------------
+// Bir yazar metnini adlara böler ve her adı kayıtlı yazımlarla eşler (spec K3). Kural 0021'deki
+// taşımanın aynısı: virgülden böl, baştaki ve sondaki boşluğu at, katlanınca boş kalan parçayı
+// atla, search_fold'u aynı olan yazım aynı yazardır. Eşleşmeyen adda author_id NULL döner.
+// Benzerlik (bulanık) eşlemesi BİLEREK yok: yanlış kişiye bağlamak, bağlamamaktan kötüdür.
+func (q *Queries) MatchAuthorNames(ctx context.Context, author string) ([]MatchAuthorNamesRow, error) {
+	rows, err := q.db.Query(ctx, matchAuthorNames, author)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MatchAuthorNamesRow
+	for rows.Next() {
+		var i MatchAuthorNamesRow
+		if err := rows.Scan(&i.Ord, &i.Name, &i.AuthorID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchAuthors = `-- name: SearchAuthors :many
+SELECT a.id, a.name, a.slug
+FROM authors a
+WHERE EXISTS (
+    SELECT 1 FROM author_names n
+    WHERE n.author_id = a.id AND n.name_fold LIKE '%' || search_fold($1::text) || '%'
+)
+ORDER BY a.name, a.id
+LIMIT $2
+`
+
+type SearchAuthorsParams struct {
+	Query string `json:"query"`
+	Limit int32  `json:"limit"`
+}
+
+type SearchAuthorsRow struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+// Yönetici araması (moderasyonda "var olan yazarı seç"): katlanmış adın içinde geçen metin; yazım
+// çeşitleri de aranır. Katlanmış metinde % ve _ kalmaz (noktalama boşluğa döner), joker olamaz.
+// Sıra taraması: yazar tablosu küçük ve bu uç yalnız yöneticiye açık.
+func (q *Queries) SearchAuthors(ctx context.Context, arg SearchAuthorsParams) ([]SearchAuthorsRow, error) {
+	rows, err := q.db.Query(ctx, searchAuthors, arg.Query, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchAuthorsRow
+	for rows.Next() {
+		var i SearchAuthorsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Slug); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const syncAuthorTextForAuthor = `-- name: SyncAuthorTextForAuthor :exec
+UPDATE books b
+SET author = x.names, updated_at = now()
+FROM (
+    SELECT ba.book_id, string_agg(a.name, ', ' ORDER BY ba.position) AS names
+    FROM book_authors ba
+    JOIN authors a ON a.id = ba.author_id
+    WHERE ba.book_id IN (SELECT o.book_id FROM book_authors o WHERE o.author_id = $1)
+    GROUP BY ba.book_id
+) x
+WHERE b.id = x.book_id AND b.author IS DISTINCT FROM x.names
+`
+
+// Bir yazarın adı değişince: o yazarın geçtiği BÜTÜN kitapların metni (ortak yazarlılar dahil).
+func (q *Queries) SyncAuthorTextForAuthor(ctx context.Context, authorID int64) error {
+	_, err := q.db.Exec(ctx, syncAuthorTextForAuthor, authorID)
+	return err
+}
+
+const syncBookAuthorText = `-- name: SyncBookAuthorText :exec
+UPDATE books b
+SET author = x.names, updated_at = now()
+FROM (
+    SELECT string_agg(a.name, ', ' ORDER BY ba.position) AS names
+    FROM book_authors ba
+    JOIN authors a ON a.id = ba.author_id
+    WHERE ba.book_id = $1
+) x
+WHERE b.id = $1 AND x.names IS NOT NULL AND b.author IS DISTINCT FROM x.names
+`
+
+// Kitabın author metnini yazar kayıtlarından yeniden üretir: adlar kapak sırasıyla, ", " ile.
+// Metin zaten aynıysa satıra dokunmaz (arama belgesinin tetikleyicisi boşuna çalışmasın).
+// Yazarı olmayan kitapta hiçbir şey yapmaz: metin okurun yazdığı hâliyle kalır.
+func (q *Queries) SyncBookAuthorText(ctx context.Context, bookID int64) error {
+	_, err := q.db.Exec(ctx, syncBookAuthorText, bookID)
+	return err
+}
+
+const updateAuthor = `-- name: UpdateAuthor :one
+UPDATE authors
+SET name       = COALESCE($1, name),
+    slug       = COALESCE($2, slug),
+    bio        = COALESCE($3, bio),
+    updated_at = now()
+WHERE id = $4
+RETURNING id, name, slug, bio, created_at, updated_at
+`
+
+type UpdateAuthorParams struct {
+	Name *string `json:"name"`
+	Slug *string `json:"slug"`
+	Bio  *string `json:"bio"`
+	ID   int64   `json:"id"`
+}
+
+// Kısmi güncelleme: NULL = dokunma (UpdateBookDetails'teki desen).
+func (q *Queries) UpdateAuthor(ctx context.Context, arg UpdateAuthorParams) (Author, error) {
+	row := q.db.QueryRow(ctx, updateAuthor,
+		arg.Name,
+		arg.Slug,
+		arg.Bio,
+		arg.ID,
+	)
+	var i Author
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Bio,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

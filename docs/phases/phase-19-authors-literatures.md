@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1 commit'li, adım 2 yazıldı) ·
+> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1 ve 2 commit'li, adım 3 yazıldı) ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -185,7 +185,8 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 
 - `books.SetAuthors(ctx, tx, bookID, authorIDs)`: `book_authors`'ı yazar ve `books.author` metnini
   **aynı transaction'da** yeniden üretir. Kitap–yazar ilişkisine dokunan başka kod olmaz.
-- Öneri (`POST /api/books/suggestions`): metin kalır; eşleşen adlar hemen bağlanır (K3).
+- Öneri (`POST /api/books/suggestions`): metin kalır; adların hepsi kayıtlıysa kitap hemen bağlanır
+  (K3; kısmi bağlama yok, adım 3 kaydı).
 - Onay (`POST /api/admin/books/{id}/approve`): kitaba hiç yazar bağlı değilse ya da metindeki
   adlardan biri bile bağlanmamışsa 409 `authors_required`.
 - Yönetici uçları: `POST /api/admin/authors`, `PATCH /api/admin/authors/{id}` (ad, biyografi, slug,
@@ -193,6 +194,59 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
   `author` metni aynı işlemde yenilenir (arama belgesi tetikleyiciyle kendiliğinden güncellenir).
 - `POST` / `PATCH /api/admin/books`: `author` metni bu yayında hâlâ kabul edilir ve K3'teki gibi
   eşlenir; `author_ids` de kabul edilir. İkisi birlikte 400.
+
+#### Adım 3 — kayıt (2026-12-02)
+
+- **Yazıldı:** `internal/authors/write.go` (eşleme, bağlama, yazar açma), `internal/authors/service.go`
+  (yönetici yazımları), `moderation.Service`'te öneri, ekleme, düzeltme ve onayın yazar bağlantısı,
+  `cmd/api/authors_admin.go` (dört uç), `authors.sql`'e yazma sorguları.
+- **Kural tek cümleyle:** okurun yazdığı addan yazar doğmaz; yöneticinin yazdığı addan doğar.
+  - **Okur önerisi:** metindeki adların **hepsi** kayıtlıysa kitap hemen bağlanır ve metin
+    kayıtlardaki yazıma döner ("ORHAN KEMAL" → "Orhan Kemal"). Biri bile kayıtlı değilse **hiçbiri**
+    bağlanmaz, metin okurun yazdığı hâliyle kalır.
+  - **Onay ve arşivden dönüş:** kitap bağsızsa metin bir kez daha eşlenir (yönetici arada yazarı
+    açmış olabilir); hâlâ kayıtlı olmayan ad varsa 409 `authors_required`, hiçbir şey değişmez.
+  - **Yöneticinin doğrudan eklemesi ve yazar metnini düzeltmesi:** kayıtlı olmayan her ad için yazar
+    açılır, kitap hepsine bağlanır; açılan yazarlar denetim kaydında (`authors_created`).
+  - **Yazar adı değişince:** yazarın geçtiği bütün kitapların metni aynı işlemde yenilenir; eski
+    yazım yazarda kalır (eski adla gelen öneri yine onunla eşleşir).
+- **Taslaktan sapmalar:**
+  - **Kısmi bağlama yok** (taslak: "eşleşen adlar hemen bağlanır"). Metin "A, B" derken kayıtlar
+    yalnız A'yı gösterseydi metin ile kayıtlar ayrışırdı; K2'nin sözü tutulamazdı.
+  - **Yönetici yazar metni yazınca yazar açılır** (taslakta yalnız "eşlenir" yazıyordu). Aksi hâlde
+    yöneticinin yeni yazarlı bir kitap eklemesi iki istek isterdi ve yayına yazarsız kitap girebilirdi.
+    Yönetici metni yazarak ada kefil olmuş sayılır.
+  - **Yazar adında virgül yasak** (400). Virgül yazar metninde adları ayırır; virgüllü ad metne
+    yazılıp geri okununca iki kişiye bölünürdü.
+  - **Yazım (takma ad) ekleme ucu yok.** Bir yazara ikinci yazım, adı değiştirince (eskisi kalır)
+    eklenir; ayrı bir "yazım ekle" ucu gerekirse 19B'de.
+  - **`author` ile `author_ids` birlikte** kitap ekleme ve düzeltme gövdesine eklenmedi: kitabın
+    yazarlarını seçmek ayrı uçtur (`PUT …/authors`). Daraltmada (19C) kitap gövdesi buna göre değişir.
+- **Yeni uçlar (hepsi yalnız yönetici):**
+  - `POST /api/admin/authors` `{name, slug?, bio?}` → 201. Aynı ad (yalnız yazımı farklı olsa da) 409
+    `author_exists`. Adres verilmezse addan türetilir, doluysa numaralanır; verilirse çakışma 409.
+  - `PATCH /api/admin/authors/{id}`, `GET /api/admin/authors?q=` (en çok 20 yazar; yazım
+    çeşitlerinde de arar), `PUT /api/admin/books/{id}/authors {author_ids}` (sıra = kapak sırası).
+  - Kitabın yönetici görünümüne `authors` ve `unmatched_authors` (bağsız kitabın metnindeki kayıtlı
+    olmayan adlar) eklendi; moderasyon ekranı bunu kullanacak.
+- **Sınandı:**
+  - Entegrasyon (gerçek Postgres): öneri → onay 409 → yazar açılınca onay; farklı yazımla eşleşme;
+    kısmi eşleşmede bağsız kalma; yönetici eklemesinde ve düzeltmesinde yazar açma ve yeniden
+    bağlama; yazarları elle seçme (sıra, yinelenen kimlik, olmayan yazar, boş liste, olmayan kitap);
+    arşivden dönüş; yazar açma (ad çakışması, adres numaralama, geçersiz adlar); ad değişimi (tek ve
+    ortak yazarlı kitabın metni, eski yazımın kalması, kanca); arama.
+  - Birim (sahte servis): dört ucun doğrulaması, hata haritası, yetki (okur 403, girişsiz 401); yeni
+    rotalar "korunan yönetici rotaları" listesine eklendi.
+  - **Mutasyon:** yazma yoluna bilerek konan 14 hatanın 14'ü yakalandı (kısmi bağlama, onayın yazar
+    istememesi, okur önerisinin yazar açması, metnin üretilmemesi, ad değişiminin kitaplara
+    yansımaması, başkasının adının alınabilmesi, virgüllü ad, kancanın çağrılmaması…).
+  - Backend testleri bütün paketlerde yeşil, lint temiz. Yeni onay kuralı iki eski testi kırdı
+    (yazarı kayıtlı olmayan öneriyi onaylıyorlardı); yazarı önce açacak şekilde güncellendi.
+- **Bu adım tek başına yayınlanamaz:** moderasyon ekranı henüz yazar çözmeyi bilmiyor. Yeni yazarlı
+  bir öneride "Onayla" 409 alır ve ekran bunu genel bir hata olarak gösterir; E2E'deki
+  `moderation.spec.ts` da bu yüzden kırılır (koşulmadı; adım 4 ekranı ve senaryoyu birlikte getirir).
+- **Sınanmadı:** tarayıcıda akış (adım 4); iki yöneticinin aynı anda aynı adı açması (kod kısıt
+  ihlalini 409'a çeviriyor, yarışın kendisi sınanmadı).
 
 ### 4. Arayüz
 

@@ -30,6 +30,19 @@ type fakeModeration struct {
 	gotReason string
 	gotStatus string
 	gotLimit  int32
+	// Faz 19A.
+	gotAuthorIDs []int64
+	unmatched    []string
+}
+
+func (f *fakeModeration) SetAuthors(_ context.Context, actor, id int64, authorIDs []int64) (db.BookView, error) {
+	f.rec("SetAuthors", actor, id)
+	f.gotAuthorIDs = authorIDs
+	return f.book, f.err
+}
+
+func (f *fakeModeration) UnmatchedAuthors(context.Context, db.BookView) ([]string, error) {
+	return f.unmatched, nil
 }
 
 func (f *fakeModeration) rec(call string, actor, id int64) {

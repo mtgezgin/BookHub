@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mtgezgin/bookhub/backend/internal/authors"
 	"github.com/mtgezgin/bookhub/backend/internal/books"
 	"github.com/mtgezgin/bookhub/backend/internal/db"
 	"github.com/mtgezgin/bookhub/backend/internal/moderation"
@@ -26,6 +27,9 @@ type moderationService interface {
 	Get(ctx context.Context, bookID int64) (db.BookView, error)
 	List(ctx context.Context, status string, limit, offset int32) ([]db.BookView, int64, error)
 	History(ctx context.Context, bookID int64) ([]db.AuditLog, error)
+	// Faz 19A: kitabın yazarlarını seçme ve bağsız kitabın kayıtlı olmayan yazar adları.
+	SetAuthors(ctx context.Context, actorID, bookID int64, authorIDs []int64) (db.BookView, error)
+	UnmatchedAuthors(ctx context.Context, book db.BookView) ([]string, error)
 }
 
 // adminBookResponse, kitabın ADMIN temsili: public DTO + moderasyon alanları.
@@ -106,6 +110,16 @@ func writeBookWriteError(w http.ResponseWriter, op string, err error) {
 		writeError(w, http.StatusNotFound, "not_found", "kitap bulunamadı")
 	case errors.Is(err, books.ErrDuplicateSlug):
 		writeError(w, http.StatusConflict, "slug_conflict", "bu slug zaten kullanılıyor")
+	case errors.Is(err, authors.ErrRequired):
+		// Kitap yayına girecek ama yazar metnindeki adlardan biri kayıtlı değil (Faz 19A, spec K3).
+		// Yönetici ya yazarı açar (POST /api/admin/authors) ya da kitabın yazarlarını seçer
+		// (PUT /api/admin/books/{id}/authors); kayıtlı olmayan adlar kitabın yönetici görünümünde.
+		writeError(w, http.StatusConflict, "authors_required", "kitabın yazarı kayıtlı değil: önce yazarı aç ya da kitabın yazarlarını seç")
+	case errors.Is(err, authors.ErrUnknown):
+		writeError(w, http.StatusBadRequest, "unknown_author", "author_ids içinde var olmayan bir yazar var")
+	case errors.Is(err, authors.ErrNameTaken), errors.Is(err, authors.ErrDuplicateSlug):
+		// Yazar metninden yazar açılırken başka bir istek aynı adı ya da adresi aldı (yarış).
+		writeError(w, http.StatusConflict, "author_conflict", "yazar kaydı bu sırada değişti; yeniden dene")
 	case errors.Is(err, moderation.ErrInvalidTransition):
 		// 409: istek biçimce doğru ama kaynağın ŞU ANKİ durumuyla çelişiyor. Mesaj iç
 		// detay taşımıyor (yalnızca statü ve işlem adı) → istemciye gösterilebilir.
@@ -188,8 +202,10 @@ func handleAdminListBooks(svc moderationService, store bookStore) http.HandlerFu
 	}
 }
 
-// writeAdminBook, tek kitabı türleri ve baskılarıyla admin DTO'su olarak yazar.
-func writeAdminBook(w http.ResponseWriter, r *http.Request, store bookStore, b db.BookView) {
+// writeAdminBook, tek kitabı türleri, baskıları ve yazar kayıtlarıyla admin DTO'su olarak yazar.
+// unmatched_authors: bağsız kitabın yazar metninde kayıtlı olmayan adlar (moderasyon ekranı onları
+// gösterir; boşsa onay yazar yüzünden takılmaz).
+func writeAdminBook(w http.ResponseWriter, r *http.Request, store bookStore, svc moderationService, b db.BookView) {
 	genreList, err := store.GenresForBook(r.Context(), b.ID)
 	if err != nil {
 		writeInternalError(w, "GenresForBook", err)
@@ -200,7 +216,23 @@ func writeAdminBook(w http.ResponseWriter, r *http.Request, store bookStore, b d
 		writeInternalError(w, "Editions", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, adminBookDetailResponse{adminBookResponse: toAdminBookResponse(b, genreList), Editions: toEditionResponses(eds)})
+	authorList, err := store.Authors(r.Context(), b.ID)
+	if err != nil {
+		writeInternalError(w, "Authors", err)
+		return
+	}
+	unmatched, err := svc.UnmatchedAuthors(r.Context(), b)
+	if err != nil {
+		writeInternalError(w, "UnmatchedAuthors", err)
+		return
+	}
+	if unmatched == nil {
+		unmatched = []string{}
+	}
+	writeJSON(w, http.StatusOK, adminBookDetailResponse{
+		adminBookResponse: toAdminBookResponse(b, genreList), Editions: toEditionResponses(eds),
+		Authors: toAuthorRefs(authorList), UnmatchedAuthors: unmatched,
+	})
 }
 
 // handleAdminGetBook, GET /api/admin/books/{id} — statüden bağımsız.
@@ -215,7 +247,7 @@ func handleAdminGetBook(svc moderationService, store bookStore) http.HandlerFunc
 			writeBookWriteError(w, "AdminGetBook", err)
 			return
 		}
-		writeAdminBook(w, r, store, b)
+		writeAdminBook(w, r, store, svc, b)
 	}
 }
 
@@ -305,7 +337,7 @@ func handleAdminUpdateBook(svc moderationService, store bookStore) http.HandlerF
 			writeBookWriteError(w, "AdminUpdateBook", err)
 			return
 		}
-		writeAdminBook(w, r, store, b)
+		writeAdminBook(w, r, store, svc, b)
 	}
 }
 
@@ -335,7 +367,7 @@ func handleTransition(op string, svc moderationService, fn transitionFunc, store
 			writeBookWriteError(w, op, err)
 			return
 		}
-		writeAdminBook(w, r, store, b)
+		writeAdminBook(w, r, store, svc, b)
 	}
 }
 
@@ -377,7 +409,7 @@ func handleRejectBook(svc moderationService, store bookStore) http.HandlerFunc {
 			writeBookWriteError(w, "RejectBook", err)
 			return
 		}
-		writeAdminBook(w, r, store, b)
+		writeAdminBook(w, r, store, svc, b)
 	}
 }
 
