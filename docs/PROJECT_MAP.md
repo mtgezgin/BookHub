@@ -191,6 +191,7 @@ bağlanmaz, sır kullanmaz; adres `BOOKHUB_API_URL` (varsayılan `http://localho
 | `0018` | incelemeler (Faz 17B): `reviews` (kullanıcı başına kitapta tek, metin 1–5000, `version`, yönetici gizlemesi; gerekçe kuralı iki yönlü, en çok 500). Yalnız yeni tablo. Test: `internal/database/migrate_0018_integration_test.go` |
 | `0019` | inceleme belgesi, genişletme (Faz 17C): `reviews.body_doc jsonb`, boş olabilir; doluysa JSON nesnesi (JSON null ret). `body` ve `has_spoiler` kalır. Test: `internal/database/migrate_0019_integration_test.go` (canlıdaki kodun sorgu metniyle) ([phase-17c](phases/phase-17c-rich-reviews.md)) |
 | `0020` | inceleme belgesi, daraltma (Faz 17C adım 8, #141): belgesiz satırlar SQL'de çevrilir (okurken yapılan çevirinin aynısı), `body_doc NOT NULL`. Test: `internal/database/migrate_0020_integration_test.go` (çeviri `richtext.FromPlain`'e karşı; canlıdaki 17C kodunun sorgu metniyle) |
+| `0021` | yazar kaydı, genişletme (Faz 19A, #144): `authors`, `author_names` (eşleme anahtarı `search_fold`), `book_authors` (sıralı); yayına girmiş kitapların yazar metni taşınır, `books.author` değişmez. Test: `internal/database/migrate_0021_integration_test.go` (slug `internal/slug.Make`'e karşı) |
 
 `sql/queries/*.sql` = sqlc girdisi (el yazması SQL); `migrations/embed.go` migration'ları binary'ye gömer.
 

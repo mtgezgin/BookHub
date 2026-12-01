@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: 📝 **taslak, onay bekliyor** (2026-12-01) ·
+> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1 yazıldı) ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -41,9 +41,9 @@ veri ve bugünkü API bozulmadan, genişlet → yayınla → daralt sırasıyla.
 - **Takma ad / yazım çeşidi:** "Dostoyevski", "Dostoyevsky", "Dostoevsky" aynı kişidir. Kimlik
   kayıtta, yazımlar ayrı bir tabloda durur; eşleme `search_fold` üzerinden yapılır.
 
-## 🎨 Kararlar (öneri; onay bekliyor)
+## 🎨 Kararlar (onaylandı, 2026-12-01)
 
-Onayına ihtiyacım olan dört karar **K1–K4**; gerisi onlardan çıkıyor.
+Dört ana karar **K1–K4**; gerisi onlardan çıkıyor.
 
 | # | Konu | Öneri | Neden | Öteki yol |
 | --- | --- | --- | --- | --- |
@@ -106,8 +106,8 @@ CREATE TABLE book_authors (
 CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 ```
 
-- **Taşıma:** her kitabın `author` metni `, ` ile bölünür; her parça için `search_fold` aynıysa tek
-  yazar açılır (bütün statülerdeki kitaplar için). `books.author`'a **dokunulmaz**.
+- **Taşıma:** yayına girmiş her kitabın (`APPROVED`, `ARCHIVED`) `author` metni virgülden bölünür;
+  `search_fold`'u aynı olan adlar tek yazardır. `books.author`'a **dokunulmaz**.
 - **Slug:** `search_fold(name)`'in boşlukları tire olmuş hâli (`fyodor-dostoyevski`). Çakışırsa
   sonuna sayı. Kuralın Go'daki karşılığıyla aynı sonucu verdiği testte karşılaştırılır (0020'deki
   yöntem).
@@ -117,6 +117,35 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
   daraltma migration'ında bir kez daha koşar (19C adım 1).
 - **Bölme riski:** adında virgül olan tek kişi ("Brooks, Frederick P.") iki kişiye bölünür.
   Canlıdaki 45 metinde böyle bir yazım yok (bakıldı); test bu durumu belgeler, taşıma onu çözmez.
+
+#### Adım 1 — kayıt (2026-12-01)
+
+- **Yazıldı:** `backend/migrations/0021_authors.sql`,
+  `backend/internal/database/migrate_0021_integration_test.go`.
+- **Taslaktan sapmalar:**
+  - **Yalnız yayına girmiş kitaplar taşınır**, bütün statüler değil. Bekleyen ve reddedilen
+    önerilerdeki yazar metni kimsenin bakmadığı okur metnidir; ondan kayıt açılsaydı sonraki
+    öneriler o kayıtlarla eşleşirdi (K3'ü delerdi). Arşivdeki kitaplar taşınır: yayına girmişlerdi ve
+    geri alınınca doğrudan yayına dönerler.
+  - `author_names`'in birincil anahtarı `name_fold` (taslakta ayrı `UNIQUE`'ti); `author_id` index'li.
+  - Slug SQL'de `lower()` kullanmaz: Türkçe yerel ayarlı veritabanında `lower('I')` `ı` verirdi.
+    Büyük harfler `translate` ile iner.
+  - Slug çakışması için döngü gerekti (bir yazarın adresi öncekilere bağlı), o yüzden taşıma bir
+    `DO` bloğunda (PL/pgSQL); goose'ta `StatementBegin` / `StatementEnd` ile.
+- **Sınandı:**
+  - `TestMigration0021Authors`: 14 kitap (ortak yazarlı, aynı yazarın iki kitabı, yalnız büyük harf
+    farkı, aynı kitapta iki kez geçen ad, boş parçalar, slug çakışması, Latin olmayan ad, arşiv,
+    bekleyen, reddedilen). Slug `slug.Make` ile karşılaştırılıyor. Canlıdaki kodun kitap ekleme
+    sorgusu 0021'den sonra çalışıyor. Kısıtlar ve Down.
+  - Mutasyon: sekiz bilerek konmuş hatanın sekizi de yakalandı (arşiv taşınmaz, bekleyen taşınır,
+    yazım son kitaptan, `ł` haritada yok, birleşik işaret atılmaz, sıra ters, `ß` → `s`, yedek ad).
+  - Yerel demo verisinde (94 kitap, 71'i yayında; yazar metinleri canlıdakiyle aynı 45 metin) taşıma
+    bir işlem içinde koşulup geri alındı: 50 yazar, 76 bağ, yazarsız yayında kitap 0, yazar
+    kayıtlarından yeniden üretilen metin her kitapta `books.author` ile aynı, sayı almış slug yok.
+  - `internal/database` paketi yeşil; lint temiz.
+- **Belgelenen sınır:** adında virgül olan tek kişi ikiye bölünür (testte `Brooks, Frederick P.`).
+- **Sınanmadı:** canlı veritabanında taşıma (yayında görülecek: 50 yazar bekleniyor; okuma uçları
+  adım 2'de geldiği için bu adım tek başına yayınlanırsa dışarıdan yalnız Deploy günlüğü görülür).
 
 ### 2. `internal/authors` ve okuma uçları
 
