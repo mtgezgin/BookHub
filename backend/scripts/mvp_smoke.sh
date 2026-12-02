@@ -84,13 +84,19 @@ req POST /api/admin/genres "$USER_TOKEN" '{"name":"Yetkisiz"}'
 check "USER tür açamaz → 403" "$CODE" 403
 
 echo "4) Kullanıcılar kitap önerebilir"
-req POST /api/books/suggestions "$USER_TOKEN" "{\"title\":\"Smoke Kitabı $TS\",\"author\":\"Smoke Yazar\"}"
+req POST /api/books/suggestions "$USER_TOKEN" "{\"title\":\"Smoke Kitabı $TS\",\"author\":\"Smoke Yazar $TS\"}"
 BOOK_ID="$(field 'd["id"]')"
 check "öneri → 201" "$CODE" 201
 req GET "/api/books/$BOOK_ID"
 check "onay öncesi public'te yok → 404" "$CODE" 404
 
 echo "5-6) Admin onaylar/reddeder; onaylı kitap herkese açık"
+# Faz 19A: okurun yazdığı addan yazar doğmaz. Yazarı kayıtlı olmayan öneri onaylanamaz; yönetici
+# yazarı açar, sonra onaylar (ad koşuya özel: önceki koşunun yazarıyla eşleşmesin).
+req POST "/api/admin/books/$BOOK_ID/approve" "$ADMIN_TOKEN"
+check "yazarı kayıtlı olmayan öneri onaylanamaz → 409" "$CODE" 409
+req POST /api/admin/authors "$ADMIN_TOKEN" "{\"name\":\"Smoke Yazar $TS\"}"
+check "admin yazarı açar → 201" "$CODE" 201
 req POST "/api/admin/books/$BOOK_ID/approve" "$ADMIN_TOKEN"
 check "onay → 200" "$CODE" 200
 req PUT "/api/admin/books/$BOOK_ID/genres" "$ADMIN_TOKEN" "{\"genre_ids\":[$GENRE_ID]}"

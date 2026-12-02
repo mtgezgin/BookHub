@@ -427,4 +427,125 @@ describe("Moderation", () => {
     await flush();
     expect(button(el, "Arşivle")!.disabled).toBe(false);
   });
+
+  describe("yazar çözme (Faz 19A)", () => {
+    const required = () => Promise.reject(new ApiError(409, "authors_required", "kitabın yazarı kayıtlı değil"));
+    const detail = (unmatched: string[], authors: { id: number; name: string; slug: string }[] = []) =>
+      ({ ...book(1, "PENDING"), author: "Yeni Yazar, Eski Yazr", editions: [], authors, unmatched_authors: unmatched });
+    const dialogText = () => dialog()?.textContent ?? "";
+    const dialogButtons = (text: string) => Array.from(dialog()!.querySelectorAll("button")).filter((b) => b.textContent === text);
+
+    it("onay \"yazar kayıtlı değil\" derse hata kutusu değil diyalog açılır; kayıtlı olmayan adlar listelenir", async () => {
+      stub({ approve: required, adminBook: async () => detail(["Yeni Yazar", "Eski Yazr"]) });
+      const el = await render();
+      await act(async () => button(el, "Onayla")!.click());
+      await flush();
+      expect(alertText(el)).toBeNull();
+      expect(dialogText()).toContain("yazar kayıtlı değil");
+      expect(Array.from(dialog()!.querySelectorAll('ul[aria-label="Kayıtlı olmayan yazar adları"] li span')).map((s) => s.textContent)).toEqual(["Yeni Yazar", "Eski Yazr"]);
+      expect(dialogButton("Onayla").disabled).toBe(true);
+      expect(button(el, "Onayla")!.disabled).toBe(false); // satır işlenmiş sayılmaz
+      expect(el.querySelector('[aria-label="Bildirimler"]')!.textContent).not.toContain("yayına alındı");
+    });
+
+    it("\"Yeni yazar olarak aç\": ad açılır, liste kısalır; hepsi hazır olunca diyalogdaki \"Onayla\" kitabı onaylar", async () => {
+      let unmatched = ["Yeni Yazar"];
+      let approvals = 0;
+      stub({
+        approve: () => (approvals++ === 0 ? required() : Promise.resolve(book(1, "APPROVED"))),
+        adminBook: async () => detail(unmatched),
+        createAuthor: async (name: string) => {
+          unmatched = [];
+          return { id: 9, name, slug: "yeni-yazar", bio: "" };
+        },
+      });
+      const el = await render();
+      await act(async () => button(el, "Onayla")!.click());
+      await flush();
+      await act(async () => dialogButtons("Yeni yazar olarak aç")[0].click());
+      await flush();
+      expect(calls.createAuthor).toEqual([["Yeni Yazar"]]);
+      expect(dialogText()).toContain("Yazarlar hazır");
+      expect(dialogButton("Onayla").disabled).toBe(false);
+      await act(async () => dialogButton("Onayla").click());
+      await flush();
+      expect(dialog()).toBeNull();
+      expect(calls.approve).toHaveLength(2);
+      expect(el.querySelector('[aria-label="Bildirimler"]')!.textContent).toContain("“Kitap 1” yayına alındı");
+    });
+
+    it("var olan yazarları seçme: arama, sırayla seçim, çıkarma ve kaydetme", async () => {
+      let saved = false;
+      stub({
+        approve: required,
+        adminBook: async () => detail(saved ? [] : ["Eski Yazr"]),
+        searchAuthors: async () => ({ items: [{ id: 4, name: "Eski Yazar", slug: "eski-yazar" }, { id: 6, name: "Eski Yazıcı", slug: "eski-yazici" }] }),
+        setBookAuthors: async (_id: number, ids: number[]) => {
+          saved = true;
+          return detail([], ids.map((id) => ({ id, name: `Yazar ${id}`, slug: `yazar-${id}` })));
+        },
+      });
+      const el = await render();
+      await act(async () => button(el, "Onayla")!.click());
+      await flush();
+      const input = dialog()!.querySelector<HTMLInputElement>('input[aria-label="Yazar ara"]')!;
+      const type = async (value: string) => {
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await flush();
+      };
+      await type("e");
+      expect(calls.searchAuthors).toBeUndefined(); // tek harfle arama yapılmaz
+      await type("eski");
+      expect(calls.searchAuthors.at(-1)).toEqual(["eski"]);
+      const pick = (name: string) => dialog()!.querySelector<HTMLButtonElement>(`button[aria-label="Seç: ${name}"]`)!;
+      await act(async () => pick("Eski Yazıcı").click());
+      await act(async () => pick("Eski Yazar").click());
+      expect(dialog()!.querySelector(`button[aria-label="Seç: Eski Yazar"]`)).toBeNull(); // seçilen sonuçlardan düşer
+      await act(async () => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Çıkar: Eski Yazıcı"]')!.click());
+      await act(async () => pick("Eski Yazıcı").click());
+      expect(Array.from(dialog()!.querySelectorAll('ol[aria-label="Seçilen yazarlar"] li')).map((li) => li.textContent)).toEqual(["Eski YazarÇıkar", "Eski YazıcıÇıkar"]);
+
+      await act(async () => dialogButton("Seçilenleri kitabın yazarları yap").click());
+      await flush();
+      expect(calls.setBookAuthors).toEqual([[1, [4, 6]]]);
+      expect(dialogText()).toContain("Yazarlar hazır");
+      expect(dialogButton("Onayla").disabled).toBe(false);
+    });
+
+    it("yazar açılamazsa (ör. ad başkasının) hata diyaloğun içinde görünür; diyalog açık kalır", async () => {
+      stub({
+        approve: required,
+        adminBook: async () => detail(["Yeni Yazar"]),
+        createAuthor: () => Promise.reject(new ApiError(409, "author_exists", "bu adla bir yazar zaten var")),
+      });
+      const el = await render();
+      await act(async () => button(el, "Onayla")!.click());
+      await flush();
+      await act(async () => dialogButtons("Yeni yazar olarak aç")[0].click());
+      await flush();
+      expect(dialog()!.querySelector("[role=alert]")!.textContent).toBe("bu adla bir yazar zaten var");
+      expect(alertText(el)).toBeNull();
+    });
+
+    it("\"Kapat\" hiçbir şey değiştirmez; arşivden dönüşte de aynı diyalog açılır", async () => {
+      stub({
+        adminBooks: async (status: BookStatus) => pageOf([book(1, status)]),
+        restoreBook: required,
+        adminBook: async () => ({ ...detail(["Yeni Yazar"]), status: "ARCHIVED" }),
+      });
+      const el = await render();
+      await act(async () => button(el, "Arşiv")!.click());
+      await flush();
+      await act(async () => button(el, "Geri yayınla")!.click());
+      await flush();
+      expect(dialogText()).toContain("yazar kayıtlı değil");
+      await act(async () => dialogButton("Kapat").click());
+      expect(dialog()).toBeNull();
+      expect(calls.createAuthor).toBeUndefined();
+      expect(calls.setBookAuthors).toBeUndefined();
+    });
+  });
 });

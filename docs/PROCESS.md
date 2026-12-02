@@ -173,11 +173,11 @@ Yalnız okuma yapan kontroller. `make smoke` ve `make e2e` canlıya karşı **ç
 - [ ] `https://<site>/health` → `{"status":"ok"}`
 - [ ] Ana sayfa açılıyor; katalog ve "En iyiler" geliyor.
 - [ ] Değişen akış canlıda bir kez denendi (ör. giriş + F5'te oturumun kalması).
-- [ ] İnceleme akışına dokunan yayınlarda **Live check** yeşil: yeni sürümün yayında olduğu görüldükten
+- [ ] İnceleme akışına ya da yazar sayfalarına dokunan yayınlarda **Live check** yeşil: yeni sürümün yayında olduğu görüldükten
       sonra `gh workflow run live-check.yml`, sonuç `gh run watch`. Kurulum gerektirmez: her koşu
       rastgele parolalı geçici bir okur ve yönetici açar, inceleme yazar, ziyaretçi olarak spoiler
       parçasına bakar, gizler, geri açar, siler ve iki hesabı da siler; geriye yalnız audit satırı
-      kalır. Deploy'un ardından kendiliğinden koşmaz: Northflank derlemesi bitmeden koşarsa eski
+      kalır. Ayrıca ziyaretçi olarak bir kitaptan yazar sayfasına gidip döner (salt okunur). Deploy'un ardından kendiliğinden koşmaz: Northflank derlemesi bitmeden koşarsa eski
       sürümü sınar.
 - [ ] `api` loglarında yayından sonra yeni `ERROR` satırı yok (Northflank → api → Logs).
 - [ ] Sonuç issue'ya yazıldı (doğrulanamayan bir şey varsa nedeni ve takibiyle) ve issue elle

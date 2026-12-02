@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: 📝 **taslak, onay bekliyor** (2026-12-01) ·
+> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1–4 commit'li, adım 5 yazıldı) ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -41,9 +41,9 @@ veri ve bugünkü API bozulmadan, genişlet → yayınla → daralt sırasıyla.
 - **Takma ad / yazım çeşidi:** "Dostoyevski", "Dostoyevsky", "Dostoevsky" aynı kişidir. Kimlik
   kayıtta, yazımlar ayrı bir tabloda durur; eşleme `search_fold` üzerinden yapılır.
 
-## 🎨 Kararlar (öneri; onay bekliyor)
+## 🎨 Kararlar (onaylandı, 2026-12-01)
 
-Onayına ihtiyacım olan dört karar **K1–K4**; gerisi onlardan çıkıyor.
+Dört ana karar **K1–K4**; gerisi onlardan çıkıyor.
 
 | # | Konu | Öneri | Neden | Öteki yol |
 | --- | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ Onayına ihtiyacım olan dört karar **K1–K4**; gerisi onlardan çıkıyor.
 | 5 | Yazımlar | `author_names (author_id, name, name_fold UNIQUE)`; yazarın asıl adı da burada bir satır | Eşleme tek tabloda, tek index'te. `name_fold` benzersiz: aynı yazım iki kişiye ait olamaz. | — |
 | 6 | Yazar birleştirme (iki kayıt aynı kişi çıkarsa) | İlk kapsamda **yok** | Yazarı yalnız yönetici açar ve açmadan önce eşleme yapılır; çift kayıt ancak yönetici hatasıyla oluşur. | Gerekirse ayrı iş. |
 | 7 | Arama | Bugünkü gibi `books.author` üzerinden; yazımlar (takma adlar) arama belgesine **girmez** | Kabul kriteri "arama yazar adını eskisi gibi bulur". Yazımları aramaya katmak arama belgesinin tetikleyicisini değiştirir; ayrı iş. | — |
-| 8 | Herkese açık JSON | `author` alanı kalır; kitap JSON'una `authors: [{id, name, slug}]` eklenir | Eski arayüz yayın sırasında bozulmaz (API ve web ayrı yayınlanıyor). | — |
+| 8 | Herkese açık JSON | `author` alanı kalır; kitap **detayına** `authors: [{id, name, slug}]` eklenir (liste uçlarına değil; adım 2 kaydı) | Eski arayüz yayın sırasında bozulmaz (API ve web ayrı yayınlanıyor). | — |
 | 9 | Kim yönetir | Yazar ve edebiyat kayıtlarını yalnız yönetici, API ile; yönetim ekranı yalnız moderasyondaki yazar eşleme adımı için | Tür ve baskıda da ekran yok; demo verisi migration ile gelir. | Tam yönetim ekranı: ayrı iş. |
 | 10 | Demo verisi | Edebiyatlar ve yazar–edebiyat atamaları, kısa biyografiler migration ile (0009 ve 0012'deki gibi; ad eşleşirse uygulanır) | Canlı veritabanına başka yoldan veri giremiyor. | — |
 
@@ -106,8 +106,9 @@ CREATE TABLE book_authors (
 CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 ```
 
-- **Taşıma:** her kitabın `author` metni `, ` ile bölünür; her parça için `search_fold` aynıysa tek
-  yazar açılır (bütün statülerdeki kitaplar için). `books.author`'a **dokunulmaz**.
+- **Taşıma:** yayına girmiş her kitabın (`APPROVED`, `ARCHIVED`) `author` metni virgülden bölünür;
+  `search_fold`'u aynı olan adlar tek yazardır. `books.author`'a **dokunulmaz**. Taşıma yeniden
+  çağrılabilir bir fonksiyondur (`backfill_book_authors()`; adım 4 kaydı).
 - **Slug:** `search_fold(name)`'in boşlukları tire olmuş hâli (`fyodor-dostoyevski`). Çakışırsa
   sonuna sayı. Kuralın Go'daki karşılığıyla aynı sonucu verdiği testte karşılaştırılır (0020'deki
   yöntem).
@@ -118,19 +119,75 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 - **Bölme riski:** adında virgül olan tek kişi ("Brooks, Frederick P.") iki kişiye bölünür.
   Canlıdaki 45 metinde böyle bir yazım yok (bakıldı); test bu durumu belgeler, taşıma onu çözmez.
 
+#### Adım 1 — kayıt (2026-12-01)
+
+- **Yazıldı:** `backend/migrations/0021_authors.sql`,
+  `backend/internal/database/migrate_0021_integration_test.go`.
+- **Taslaktan sapmalar:**
+  - **Yalnız yayına girmiş kitaplar taşınır**, bütün statüler değil. Bekleyen ve reddedilen
+    önerilerdeki yazar metni kimsenin bakmadığı okur metnidir; ondan kayıt açılsaydı sonraki
+    öneriler o kayıtlarla eşleşirdi (K3'ü delerdi). Arşivdeki kitaplar taşınır: yayına girmişlerdi ve
+    geri alınınca doğrudan yayına dönerler.
+  - `author_names`'in birincil anahtarı `name_fold` (taslakta ayrı `UNIQUE`'ti); `author_id` index'li.
+  - Slug SQL'de `lower()` kullanmaz: Türkçe yerel ayarlı veritabanında `lower('I')` `ı` verirdi.
+    Büyük harfler `translate` ile iner.
+  - Slug çakışması için döngü gerekti (bir yazarın adresi öncekilere bağlı), o yüzden taşıma bir
+    `DO` bloğunda (PL/pgSQL); goose'ta `StatementBegin` / `StatementEnd` ile.
+- **Sınandı:**
+  - `TestMigration0021Authors`: 14 kitap (ortak yazarlı, aynı yazarın iki kitabı, yalnız büyük harf
+    farkı, aynı kitapta iki kez geçen ad, boş parçalar, slug çakışması, Latin olmayan ad, arşiv,
+    bekleyen, reddedilen). Slug `slug.Make` ile karşılaştırılıyor. Canlıdaki kodun kitap ekleme
+    sorgusu 0021'den sonra çalışıyor. Kısıtlar ve Down.
+  - Mutasyon: sekiz bilerek konmuş hatanın sekizi de yakalandı (arşiv taşınmaz, bekleyen taşınır,
+    yazım son kitaptan, `ł` haritada yok, birleşik işaret atılmaz, sıra ters, `ß` → `s`, yedek ad).
+  - Yerel demo verisinde (94 kitap, 71'i yayında; yazar metinleri canlıdakiyle aynı 45 metin) taşıma
+    bir işlem içinde koşulup geri alındı: 50 yazar, 76 bağ, yazarsız yayında kitap 0, yazar
+    kayıtlarından yeniden üretilen metin her kitapta `books.author` ile aynı, sayı almış slug yok.
+  - `internal/database` paketi yeşil; lint temiz.
+- **Belgelenen sınır:** adında virgül olan tek kişi ikiye bölünür (testte `Brooks, Frederick P.`).
+- **Sınanmadı:** canlı veritabanında taşıma (yayında görülecek: 50 yazar bekleniyor; okuma uçları
+  adım 2'de geldiği için bu adım tek başına yayınlanırsa dışarıdan yalnız Deploy günlüğü görülür).
+
 ### 2. `internal/authors` ve okuma uçları
 
 - `GET /api/authors/{slug}` → `{id, name, slug, bio, book_count}`; yoksa 404.
 - `GET /api/authors/{slug}/books?limit&offset` → kitap sayfası (yalnız yayındakiler; en yeni önce,
   `id` ikincil anahtar). Sorgu 16c'deki "önce kimlik, sonra görünüm" kalıbında.
-- Kitap JSON'una `authors` (liste ve detay). Liste uçlarında tek sorguda toplanır (türlerdeki gibi).
+- Kitap detayına `authors` (kapaktaki sırayla).
 - Yayında kitabı olmayan yazarın sayfası 404 (onaylanmamış önerinin yazarı sızmasın).
+
+#### Adım 2 — kayıt (2026-12-01)
+
+- **Yazıldı:** `backend/sql/queries/authors.sql` (üç sorgu), `internal/authors` (yalnız okuma;
+  service katmanı yok), `cmd/api/authors.go`, `books.Repository.Authors`, kitap detayında `authors`.
+- **Taslaktan sapma:** `authors` yalnız **detayda**, liste uçlarında yok. Kartlarda yazar adı bağlantı
+  değil (karar: iç içe bağlantı olmaz), yani listede kimse okumayacaktı; baskılardaki kuralın aynısı
+  ("liste uçları şişmesin"). Katalog, arama, kitaplık ve en iyi puanlılar cevapları hiç değişmedi.
+- **Davranış:**
+  - `GET /api/authors/{slug}`: yazar ve `book_count` (yalnız yayındaki kitaplar). Yayında kitabı
+    olmayan yazar, olmayan adres ve kalıba uymayan adres aynı cevabı alır: 404 `not_found`.
+  - `GET /api/authors/{slug}/books`: katalogla aynı zarf (`items`, `total`, `limit`, `offset`); toplam
+    ayrıca sayılmaz, yazarın `book_count`'udur. En yeni önce, `id` ikincil anahtar.
+  - Yazar kaydına bağlanmamış kitabın detayında `authors` boş dizidir; `author` metni yine doludur.
+- **Sınandı:**
+  - Birim (sahte depo): 200 ve alan sözleşmesi, 404'ün üç yolu (kalıba uymayan adres sorguya
+    gitmeden), 500'de ham hatanın sızmaması, sayfa parametrelerinin depoya gidişi, boş sayfada `[]`,
+    geçersiz `limit` 400. Detay sözleşme testine `authors` eklendi.
+  - Entegrasyon (gerçek Postgres): yalnız yayındaki kitaplar sayılır ve listelenir (bekleyen ve
+    arşivdeki değil), sıra ve sayfalama, yalnız bekleyen kitabı olan yazar "yok"; kitabın yazarları
+    ada ya da kimliğe göre değil kapak sırasıyla.
+  - Backend testleri 23 pakette yeşil, lint temiz; sqlc CI ile aynı sürümle üretildi (1.31.1).
+  - Yerelde API demo verisiyle çalıştırıldı (0021 gerçekten uygulandı: 50 yazar, 76 bağ):
+    `/api/authors/oguz-atay` 2 kitap; Dostoyevski'nin kitapları sayfalı; dört yazarlı kitabın
+    detayında dört yazar kapak sırasıyla; olmayan ve kalıba uymayan adres 404; `limit=0` 400.
+- **Sınanmadı / sonraya kalan:** 500 bin kitapta ölçüm (adım 5); arayüz (adım 4).
 
 ### 3. Yazma yolu: tek yerden
 
 - `books.SetAuthors(ctx, tx, bookID, authorIDs)`: `book_authors`'ı yazar ve `books.author` metnini
   **aynı transaction'da** yeniden üretir. Kitap–yazar ilişkisine dokunan başka kod olmaz.
-- Öneri (`POST /api/books/suggestions`): metin kalır; eşleşen adlar hemen bağlanır (K3).
+- Öneri (`POST /api/books/suggestions`): metin kalır; adların hepsi kayıtlıysa kitap hemen bağlanır
+  (K3; kısmi bağlama yok, adım 3 kaydı).
 - Onay (`POST /api/admin/books/{id}/approve`): kitaba hiç yazar bağlı değilse ya da metindeki
   adlardan biri bile bağlanmamışsa 409 `authors_required`.
 - Yönetici uçları: `POST /api/admin/authors`, `PATCH /api/admin/authors/{id}` (ad, biyografi, slug,
@@ -138,6 +195,59 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
   `author` metni aynı işlemde yenilenir (arama belgesi tetikleyiciyle kendiliğinden güncellenir).
 - `POST` / `PATCH /api/admin/books`: `author` metni bu yayında hâlâ kabul edilir ve K3'teki gibi
   eşlenir; `author_ids` de kabul edilir. İkisi birlikte 400.
+
+#### Adım 3 — kayıt (2026-12-02)
+
+- **Yazıldı:** `internal/authors/write.go` (eşleme, bağlama, yazar açma), `internal/authors/service.go`
+  (yönetici yazımları), `moderation.Service`'te öneri, ekleme, düzeltme ve onayın yazar bağlantısı,
+  `cmd/api/authors_admin.go` (dört uç), `authors.sql`'e yazma sorguları.
+- **Kural tek cümleyle:** okurun yazdığı addan yazar doğmaz; yöneticinin yazdığı addan doğar.
+  - **Okur önerisi:** metindeki adların **hepsi** kayıtlıysa kitap hemen bağlanır ve metin
+    kayıtlardaki yazıma döner ("ORHAN KEMAL" → "Orhan Kemal"). Biri bile kayıtlı değilse **hiçbiri**
+    bağlanmaz, metin okurun yazdığı hâliyle kalır.
+  - **Onay ve arşivden dönüş:** kitap bağsızsa metin bir kez daha eşlenir (yönetici arada yazarı
+    açmış olabilir); hâlâ kayıtlı olmayan ad varsa 409 `authors_required`, hiçbir şey değişmez.
+  - **Yöneticinin doğrudan eklemesi ve yazar metnini düzeltmesi:** kayıtlı olmayan her ad için yazar
+    açılır, kitap hepsine bağlanır; açılan yazarlar denetim kaydında (`authors_created`).
+  - **Yazar adı değişince:** yazarın geçtiği bütün kitapların metni aynı işlemde yenilenir; eski
+    yazım yazarda kalır (eski adla gelen öneri yine onunla eşleşir).
+- **Taslaktan sapmalar:**
+  - **Kısmi bağlama yok** (taslak: "eşleşen adlar hemen bağlanır"). Metin "A, B" derken kayıtlar
+    yalnız A'yı gösterseydi metin ile kayıtlar ayrışırdı; K2'nin sözü tutulamazdı.
+  - **Yönetici yazar metni yazınca yazar açılır** (taslakta yalnız "eşlenir" yazıyordu). Aksi hâlde
+    yöneticinin yeni yazarlı bir kitap eklemesi iki istek isterdi ve yayına yazarsız kitap girebilirdi.
+    Yönetici metni yazarak ada kefil olmuş sayılır.
+  - **Yazar adında virgül yasak** (400). Virgül yazar metninde adları ayırır; virgüllü ad metne
+    yazılıp geri okununca iki kişiye bölünürdü.
+  - **Yazım (takma ad) ekleme ucu yok.** Bir yazara ikinci yazım, adı değiştirince (eskisi kalır)
+    eklenir; ayrı bir "yazım ekle" ucu gerekirse 19B'de.
+  - **`author` ile `author_ids` birlikte** kitap ekleme ve düzeltme gövdesine eklenmedi: kitabın
+    yazarlarını seçmek ayrı uçtur (`PUT …/authors`). Daraltmada (19C) kitap gövdesi buna göre değişir.
+- **Yeni uçlar (hepsi yalnız yönetici):**
+  - `POST /api/admin/authors` `{name, slug?, bio?}` → 201. Aynı ad (yalnız yazımı farklı olsa da) 409
+    `author_exists`. Adres verilmezse addan türetilir, doluysa numaralanır; verilirse çakışma 409.
+  - `PATCH /api/admin/authors/{id}`, `GET /api/admin/authors?q=` (en çok 20 yazar; yazım
+    çeşitlerinde de arar), `PUT /api/admin/books/{id}/authors {author_ids}` (sıra = kapak sırası).
+  - Kitabın yönetici görünümüne `authors` ve `unmatched_authors` (bağsız kitabın metnindeki kayıtlı
+    olmayan adlar) eklendi; moderasyon ekranı bunu kullanacak.
+- **Sınandı:**
+  - Entegrasyon (gerçek Postgres): öneri → onay 409 → yazar açılınca onay; farklı yazımla eşleşme;
+    kısmi eşleşmede bağsız kalma; yönetici eklemesinde ve düzeltmesinde yazar açma ve yeniden
+    bağlama; yazarları elle seçme (sıra, yinelenen kimlik, olmayan yazar, boş liste, olmayan kitap);
+    arşivden dönüş; yazar açma (ad çakışması, adres numaralama, geçersiz adlar); ad değişimi (tek ve
+    ortak yazarlı kitabın metni, eski yazımın kalması, kanca); arama.
+  - Birim (sahte servis): dört ucun doğrulaması, hata haritası, yetki (okur 403, girişsiz 401); yeni
+    rotalar "korunan yönetici rotaları" listesine eklendi.
+  - **Mutasyon:** yazma yoluna bilerek konan 14 hatanın 14'ü yakalandı (kısmi bağlama, onayın yazar
+    istememesi, okur önerisinin yazar açması, metnin üretilmemesi, ad değişiminin kitaplara
+    yansımaması, başkasının adının alınabilmesi, virgüllü ad, kancanın çağrılmaması…).
+  - Backend testleri bütün paketlerde yeşil, lint temiz. Yeni onay kuralı iki eski testi kırdı
+    (yazarı kayıtlı olmayan öneriyi onaylıyorlardı); yazarı önce açacak şekilde güncellendi.
+- **Bu adım tek başına yayınlanamaz:** moderasyon ekranı henüz yazar çözmeyi bilmiyor. Yeni yazarlı
+  bir öneride "Onayla" 409 alır ve ekran bunu genel bir hata olarak gösterir; E2E'deki
+  `moderation.spec.ts` da bu yüzden kırılır (koşulmadı; adım 4 ekranı ve senaryoyu birlikte getirir).
+- **Sınanmadı:** tarayıcıda akış (adım 4); iki yöneticinin aynı anda aynı adı açması (kod kısıt
+  ihlalini 409'a çeviriyor, yarışın kendisi sınanmadı).
 
 ### 4. Arayüz
 
@@ -147,6 +257,53 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
   (kartın tamamı zaten kitaba bağlantı; iç içe bağlantı erişilebilirlik hatası).
 - Moderasyon: bekleyen öneride eşleşmeyen adlar görünür; her biri için "var olan yazarı seç" ya da
   "yeni yazar aç". Hepsi çözülmeden "Onayla" kapalı.
+
+#### Adım 4 — kayıt (2026-12-02)
+
+- **Yazıldı:** `pages/Author.tsx` (`/authors/:slug`), `components/AuthorLinks.tsx` (yazar bağlantıları
+  ve "Yazarın diğer kitapları" şeridi), `pages/admin/AuthorResolver.tsx` (yazar çözme diyaloğu),
+  veri katmanı (`types.ts`, `client.ts`, `queries.ts`, `adminQueries.ts`), `e2e/moderation.spec.ts`.
+- **Davranış:**
+  - **Yazar sayfası:** ad, kitap sayısı, biyografi (düz metin olarak basılır), kitaplar 24'erli
+    sayfalarla. Olmayan yazar "Yazar bulunamadı" ekranı. Adres paylaşılabilir.
+  - **Kitap sayfası:** her yazar adı kendi sayfasına bağlantı, kapaktaki sırayla. Yazar kaydı yoksa
+    (ya da yayın sırasında eski API alanı göndermiyorsa) yazar metni bağlantısız yazılır.
+  - **"Yazarın diğer kitapları":** bu kitap hariç en çok altı kitap ve yazar sayfasına bağlantı.
+    Ortak yazarlı kitapta şerit ilk yazar içindir ve başlık adını taşır. Yazarın başka kitabı yoksa
+    ya da sorgu başarısızsa bölüm çizilmez (yardımcı içerik; "aynı türden kitaplar"daki kural).
+  - **Moderasyon:** onay (ve arşivden dönüş) 409 `authors_required` alırsa hata kutusu yerine diyalog
+    açılır. Kayıtlı olmayan adlar listelenir; her biri "Yeni yazar olarak aç" ile açılır ya da
+    yönetici var olan yazarları arayıp sırayla seçer. Adlar hazır olunca diyalogdaki "Onayla" çalışır.
+    Diyalog ancak onay geri çevrilince açılır: kuyrukta her satır için ayrı istek atılmaz.
+- **Bulunan ve düzeltilen boşluk — demo verisi yazarsız kalıyordu.** `make demo-seed` kitapları
+  migration'lardan **sonra** ekliyor; CI'ın E2E işinde ve taze yerel kurulumda 0021'in taşıması onları
+  görmüyordu (canlıda sorun yok: orada kitaplar migration'dan önce var).
+  - 0021'deki taşıma bir **fonksiyona** çevrildi: `backfill_book_authors()`. Yazar kaydına bağlı
+    olmayan, yayına girmiş kitapları bağlar ve bağlanan kitap sayısını döner; yeniden çağrılabilir,
+    bağlı kitaba ve var olan yazara dokunmaz.
+  - Üç çağıran: migration'ın kendisi, `make demo-seed`, ve daraltma migration'ı (19C; ardından
+    fonksiyonu siler). Uygulama kodu çağırmaz.
+  - **0021 değişti** (senin okuduğun hâlinden sonra): kurallar aynı, `DO` bloğu `CREATE FUNCTION` +
+    `SELECT` oldu; "yalnız bağsız kitaplar" ve "yazar yoksa aç" koşulları eklendi. Migration henüz
+    yayına çıkmadı. Teste "ikinci çağrı hiçbir şey yapmaz; sonradan eklenen kitap var olan yazarla
+    eşleşir" eklendi; sekiz mutasyon yine yakalandı.
+- **Sınandı:**
+  - Arayüz birim testleri: 34 dosyada 565 test yeşil (17 yeni: yazar sayfası 7, kitap sayfası 5,
+    moderasyon diyaloğu 5); typecheck temiz.
+  - Backend: 23 pakette yeşil (gerçek Postgres ve Redis), lint temiz.
+  - **Yerel E2E 22/22** (tam yığın, gerçek tarayıcı). Güncellenen moderasyon senaryosu: okur kayıtlı
+    olmayan bir yazarla öneriyor → yönetici "Onayla" → diyalog → "Yeni yazar olarak aç" → "Onayla" →
+    ziyaretçi kitabı buluyor → yazar bağlantısı → yazar sayfası (1 kitap; aynı yazarla önerilip
+    reddedilen kitap sayılmıyor) → sayfayı yeniliyor → kitaba dönüyor → olmayan yazar adresi.
+    Diyalogda ve yazar sayfasında axe (WCAG 2.1 A/AA) ihlalsiz.
+  - Yerel yığında demo verisi: 51 yazar, yayında yazarsız kitap 0, yazar kayıtlarından üretilen metin
+    her kitapta `books.author` ile aynı. Tarayıcıda gözle: kitap sayfasında yazar bağlantısı, yazar
+    sayfası, "Yazarın diğer kitapları" şeridi; konsolda hata yok.
+- **Paket boyutu (gzip):** giriş paketi 109,07 → 109,88 kB (+0,81; yazar sayfası ve şerit), moderasyon
+  parçası 2,29 → 3,45 kB (+1,16; diyalog). Düzenleyici parçası değişmedi.
+- **Sınanmadı:** ekran okuyucuyla gerçek kullanım (erişilebilirlik ağacı ve axe sınandı); diyalogdaki
+  "var olan yazarı seç" yolu gerçek tarayıcıda (birim testinde sınandı, E2E "yeni yazar" yolunu
+  izliyor); 500 bin kitapta ölçüm ve canlı kontrol senaryosu (adım 5).
 
 ### 5. Testler ve ölçüm
 
@@ -158,6 +315,105 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 - Canlı kontrol senaryosuna yazar sayfası eklenir (salt okunur; kendi verisini silme kuralı bozulmaz).
 - **Ölçüm:** yazarın kitapları sorgusu 500 bin kitaplık deney verisinde, index kullandığı planla
   birlikte (16c yöntemi).
+
+#### Adım 5 — kayıt (2026-12-02)
+
+- **Yazıldı:** `frontend/e2e-live/author.spec.ts` (canlı kontrol senaryosu), `make authors-check`
+  (tutarlılık sorgusu); ölçümün bulduğu iki sorgu düzeltmesi (`authors.sql`: `MatchAuthorNames`,
+  `ListBooksByAuthor`; sqlc yeniden üretildi, Go kodu değişmedi).
+- **Ölçüm verisi:** 500 bin kitaplık deney veritabanının kopyası (`bookhub_authors_lab`; yerel Postgres
+  16), `0014`–`0021` uygulanarak. 500.033 kitap, 460.041'i yayında; 51.980 farklı yazar metni, ortak
+  yazarlı kitap yok. Yazar başına kitap: ortanca 6, yüzde 99'luk 53, en çok 3.113.
+- **Taşıma (`backfill_book_authors()`), 500 bin kitapta:** 17,4 sn; 51.856 yazar, 470.148 bağ; yayına
+  girmiş yazarsız kitap 0; ikinci çağrı 0 kitap bağladı. Tablolar: `book_authors` 23 MB, üç index'i
+  14 + 14 + 19 MB. Canlıda 53 kitap var; süre orada ölçülemeyecek kadar kısa olur.
+  - **183 kitapta üretilen metin `books.author`'dan farklı** (124 yazım çifti; örnek: "Mehmet Cıcek" ile
+    "Mehmet Çiçek" tek yazar oldu, kayda geçen ad küçük kimlikli kitaptaki yazım). Tasarım gereği:
+    `search_fold`'u aynı olan adlar tek yazardır ve taşıma metne dokunmaz. Canlıdaki 45 metinde böyle
+    çift yok (45 metin 50 kişiye bölündü, birleşen olmadı). `make authors-check` bu kitapları sayar.
+- **Süreler** (ms; hazırlanmış deyim, 8 çalıştırmanın ilki atılıp 7'sinin ortancası; "özel plan"
+  uygulamanın ayarı, `plan_cache_mode = force_custom_plan`):
+
+  | Sorgu | Durum | Özel plan | Genel plan |
+  | --- | --- | --- | --- |
+  | Yazar (`GetPublicAuthor`) | 3.113 kitaplı | 7,4 | 6,8 |
+  | | 21 kitaplı | 0,06 | 0,09 |
+  | | olmayan adres | 0,02 | 0,03 |
+  | Yazarın kitapları (`ListBooksByAuthor`) | 3.113 kitaplı, ilk sayfa | 11,5 | 9,2 |
+  | | 3.113 kitaplı, son sayfa | 11,2 | 7,6 |
+  | | 1.155 kitaplı, ilk sayfa | 5,9 | 3,1 |
+  | | 865 kitaplı, ilk sayfa | 1,9 | 1,9 |
+  | | 294 kitaplı, ilk sayfa | 0,74 | 0,70 |
+  | | 50 kitaplı (yüzde 99'luk), ilk sayfa | 0,23 | 0,26 |
+  | | 21 kitaplı | 0,15 | 0,17 |
+  | Kitabın yazarları (`ListAuthorsForBook`) | | 0,01 | 0,03 |
+  | Ad eşleme (`MatchAuthorNames`) | üç ad, biri kayıtsız | 0,12 | 0,08 |
+  | Yönetici araması (`SearchAuthors`) | "kemal" (508 eşleşme) | 9,0 | 97 |
+
+  Planlama ayrıca 0,2–0,6 ms. Yazar, kitapları, kitabın yazarları ve ad eşleme index kullanıyor
+  (`authors_slug_key`, `book_authors_author_idx`, `books_pkey`, `book_authors_pkey`,
+  `author_names_pkey`).
+- **Bulgu 1 — ad eşleme index kullanmıyordu.** `regexp_split_to_table` kaç satır döneceğini
+  planlayıcıya söylemez (1000 varsayılır); `author_names`'in tamamı okunup karma birleştirme
+  kuruluyordu: 52 bin yazarda 12,6 ms, yazar sayısıyla doğru orantılı. Bu sorgu her öneride ve her
+  onayda çalışır. `unnest(string_to_array(…))` ile her ad birincil anahtardan aranıyor: **0,1 ms**
+  (iki plan kipinde de). Parçalar aynı (boş parça ve sondaki virgül dahil, yan yana koşularak bakıldı).
+- **Bulgu 2 — yazarın kitapları, orta boy yazarda yanlış plan.** Sıralama ve `LIMIT` yazarın
+  kitaplarıyla aynı düzeydeyken planlayıcı, kitabı çok ama katalogun küçük parçası olan yazarda "en
+  yeniler" index'inde yürüyüp her kitapta yazarı arıyordu (16c'deki "nadir tür" tuzağı):
+
+  | Yazar | Önce: ilk sayfa | Önce: şerit | Sonra: ilk sayfa | Sonra: şerit |
+  | --- | --- | --- | --- | --- |
+  | 3.113 kitap | 4,2 | 0,55 | 11,5 | 9,9 |
+  | 1.155 kitap | 30,0 | 8,9 | 5,9 | 6,2 |
+  | 865 kitap | 33,5 | 12,8 | 1,9 | 1,9 |
+  | 294 kitap ve altı | 0,8 ve altı | 0,9 ve altı | aynı | aynı |
+
+  Yazarın kitapları artık önce ayrı bir adımda okunuyor (`WITH mine AS MATERIALIZED`); maliyet
+  yazarın kitap sayısıyla sınırlı. **Bedeli:** en çok kitaplı tek yazarda ilk sayfa 4 → 11 ms, şerit
+  0,6 → 10 ms. En kötü durum 34 → 12 ms. Sonuçlar aynı (entegrasyon testleri ve E2E yeşil).
+- **Bilinen sınırlar (düzeltilmedi):**
+  - En çok kitaplı yazarın sayfası 7 + 11 ms (sayım + liste); maliyet kitap sayısıyla büyür. 10 bin
+    kitaplı bir yazar çıkarsa sayımı saklamak gerekir; bugün ölçülmüş bir sorun değil.
+  - Yönetici araması sıra taraması (9 ms, 52 bin yazar); yalnız yöneticiye açık, bilerek index'siz.
+  - **Yazar adı değişimi** kitaplarının metnini aynı işlemde yeniler: 21 kitaplı yazarda 16 ms, 3.113
+    kitaplı yazarda **2,7 sn** (1,9 sn'si arama belgesinin tetikleyicisi). Tek seferlik yönetici işi.
+  - Genel plan sütunu yalnız bilgi için: uygulama her bağlantıyı özel planla açar (16c).
+- **Canlı kontrol:** `e2e-live/author.spec.ts`, ziyaretçi olarak (oturumsuz, salt okunur; canlıya hiçbir
+  şey bırakmaz): demo kitabın sayfasında yazar bağlantısı var → yazar sayfası (başlık, kitap listede,
+  kitap sayısı listeyle tutarlı) → sayfa yenilenince aynı → kitaba dönüş → olmayan yazar adresi.
+  Yerel yığına karşı geçti; kitabın yazar bağı silinince "kitap bir yazar kaydına bağlı olmalı" diye
+  düştüğü görüldü. Live check iş akışı iki senaryoyu birlikte koşar (iş akışı dosyası değişmedi,
+  yalnız açıklaması).
+- **`make authors-check`:** yayında yazarsız kitap ve metni kayıtlardan farklı kitap sayısı; `0|0`
+  değilse hata koduyla çıkar. Yerel demo verisinde `0|0`, deney verisinde `0|183` (yukarıdaki yazım
+  çiftleri). Canlıya karşı koşmaz (yerel konteynere bağlanır); canlıdaki sayım yayın doğrulamasında
+  API üzerinden yapılır.
+- **Sınandı:** backend 23 pakette yeşil (gerçek Postgres ve Redis), lint temiz; arayüz typecheck
+  temiz, 565 birim testi yeşil; yerel E2E 22/22 yeni sorgularla.
+- **Sınanmadı:** canlı kontrol canlıda (19A yayınlanınca); süreler Supabase'te (yerel ölçüm; canlıda
+  her sorguya ağ gidiş-dönüşü eklenir); soğuk önbellek (ölçümler ısınmış tamponla); ortak yazarlı
+  kitapların 500 bin ölçeğinde davranışı (deney verisinde yok; demo verisinde ve testlerde var).
+
+#### PR'da çıkanlar (PR #149, 2026-12-02)
+
+- **CI'da E2E işi kırmızı: `mvp_smoke.sh` güncellenmemişti.** Betik, yazarı kayıtlı olmayan bir
+  öneriyi onaylıyor ve yeni kural gereği 409 alıyordu. Yerelde koşulmamıştı (adım 3 ve 4'te yalnız
+  Playwright senaryoları koşuldu); CI yakaladı. Betik artık kuralı da sınıyor: onay 409 → yönetici
+  yazarı açar (201) → onay 200. Yazar adı koşuya özel. Kontrol sayısı 25 → 27; yerelde 27/27.
+- **Sonar 13 bulgu yazdı** (kalite kapısı geçti):
+  - **Düzeltildi (10):** sekiz test işlevinde bilişsel karmaşıklık (alt testler adlı işlevlere
+    taşındı; davranış aynı), `handleSetBookGenres` (doğrulama `validateGenreIDs`'e çıktı; bu PR'ın
+    dokunmadığı eski kod, dosya değiştiği için raporlandı), yazar çözme diyaloğunda `role="status"`
+    yerine `<output>`.
+  - **Düzeltilmedi, gerekçesiyle (3):**
+    - `authors.sql`'de "sabit üç kez tekrar ediyor" (iki bulgu): tekrar eden şey değer değil, sqlc
+      parametre adı (`sqlc.arg('book_id')`, `sqlc.arg('author_id')`), ayrı sorgularda. SQL'de sabit
+      tanımı yok; konumlu parametreye (`$1`) dönmek okunurluğu düşürür.
+    - `Author.tsx`'te yükleniyor iskeletinde `role="status"`: `<output>` yalnız satır içi öğe
+      taşıyabilir, iskelet blokları `div`. Kitap, ana sayfa ve kitaplık iskeletlerindeki kalıbın aynısı.
+  - Düzeltmelerden sonra: backend 23 pakette yeşil, lint temiz, vitest 565, moderasyon E2E senaryosu
+    gerçek tarayıcıda yeşil (diyalogdaki `<output>` ve axe dahil).
 
 ## 🪜 19B — adımlar (özet; 19A canlıya çıkınca ayrıntılanır)
 

@@ -33,8 +33,9 @@ gerçek bir problem doğunca eklendi; kodun içi Türkçe "neden böyle" yorumla
 cp .env.example .env            # bir kez
 make app-up                     # her şey konteynerde → http://localhost:3000
 make demo-seed                  # örnek katalog
+make authors-check              # yazar kayıtları ile books.author tutarlı mı (0|0 beklenir)
 make admin EMAIL=sen@ornek.com  # ilk admin (parola gizli sorulur)
-make smoke                      # MVP tanımını uçtan uca doğrula (25 kontrol)
+make smoke                      # MVP tanımını uçtan uca doğrula (27 kontrol)
 make e2e                        # gerçek tarayıcı (Playwright): yığını kendisi kaldırır
 make scan                       # yayınlanan imajları Trivy ile tara
 make help                       # tüm hedefler
@@ -119,6 +120,8 @@ repository/servis HTTP'yi tanımaz; hatalar domain hatasına çevrilip HTTP'ye t
 | `editions.go` | baskılar (Faz 16): `editionService`, `editionResponse`, detay DTO'ları (`bookDetailResponse`, `adminBookDetailResponse`: + `editions`), admin uçları (ekle / PATCH / sil / varsayılan yap), ISBN temizleme |
 | `community.go` | yorum + puan + top-rated uçları |
 | `reviews.go` | inceleme uçları (Faz 17B): `GET /api/books/{id}/reviews` (herkese açık), `GET/PUT/DELETE /api/books/{id}/review` (benim incelemem; yeni 201, düzenleme 200, `no_review`, 409 `version_conflict`), `POST /api/admin/reviews/{id}/hide\|unhide`; PUT'ta IP başına `review` kovası. Faz 17C: PUT yalnız `doc` kabul eder (eski `body` + `has_spoiler` gövdesi #141'de kalktı → 400), belgeyi `internal/richtext` doğrular; cevaplar `doc` alanını da taşır (her zaman dolu; 0020) |
+| `authors.go` | yazar uçları (Faz 19A): `GET /api/authors/{slug}` ve `…/books` (herkese açık; yayında kitabı olmayan yazar 404; liste katalogla aynı zarf); kitap detayındaki `authors` öğesi (`authorRef`) |
+| `authors_admin.go` | yazar kayıtlarının yönetici uçları (Faz 19A): `POST` / `PATCH /api/admin/authors`, `GET /api/admin/authors?q=`, `PUT /api/admin/books/{id}/authors`; hata haritası (`author_exists`, `slug_conflict`). Onaydaki `authors_required` `moderation.go`'da |
 | `library.go` | kişisel kitaplık uçları (`/api/me/library…`, Faz 15): `libraryStore` arayüzü (yalnız okuma), toplu durum (`parseBookIDs`, en çok 100), süzülen liste (`parseLibraryFilter`; okurken `unit`/`progress`/`total_pages`); eski PUT {status} ve DELETE artık raf servisinin komutları (Faz 17A-1) |
 | `shelf.go` | raf uçları (Faz 17A-1): `shelfService` arayüzü, `GET/POST /api/me/books/{id}/shelf…` (komutlar tek üreticiden: `handleShelfCommand`), `PATCH …/shelf/reading` (sürümlü, 409), `PATCH/DELETE /api/me/reading-log/{id}`; `writeShelfError` hata haritası, günler `YYYY-AA-GG` |
 | `genres.go` | tür uçları |
@@ -162,6 +165,7 @@ bağlanmaz, sır kullanmaz; adres `BOOKHUB_API_URL` (varsayılan `http://localho
 | `cache` | `Cache` arayüzü: Redis / Noop |
 | `ratelimit` | sabit pencere: Memory / Redis / Unlimited |
 | `richtext` | inceleme belgesinin doğrulayıcısı (Faz 17C): izin listesiyle `Parse` (bilinmeyen tür, işaret, öznitelik, alan → hata), kanonik JSON, düz metin ve spoiler türetimi, `Equal`, `FromPlain`. Sınırlar: 5000 karakter, 128 KiB, 2000 düğüm, 12 kat. HTML saklanmaz. Tablo, fuzz ve benchmark testleri; örnekler `testdata/vectors.json` (arayüz testi de okur) |
+| `authors` | yazar kayıtlarının okuma katmanı (Faz 19A): `Get` (sayfa adresiyle; yalnız yayındaki kitaplar sayılır), `Books` (sayfalı). Yazma yolu `write.go`'da ve TEK: `Resolve` (metni adlara böl, kayıtlarla eşle), `SetBookAuthors` (bağla + `books.author` metnini üret), `LinkKnown` (okur metni: hepsi kayıtlıysa bağla), `LinkOrCreate` (yönetici metni: eksik yazarı aç). `Service`: yöneticinin yazar açması, düzenlemesi (ad değişince kitap metinleri yenilenir), araması. Kitabın yazarlarının okuması `books.Repository.Authors`'ta |
 | `slug` | NFD ile Türkçe/aksanlı → URL slug'ı, `Truncate` |
 | `reqstats` | bir isteğin veritabanında ve Redis'te geçirdiği süreyi toplar; erişim logunda `db_ms`, `redis_ms` (F32) |
 | `telemetry` | OpenTelemetry kurulumu (iz + metrik, OTLP); `OTEL_EXPORTER_OTLP_ENDPOINT` boşsa kapalı; veritabanı ve Redis donatması tek yerde, istek verisi taşımaz |
@@ -191,6 +195,7 @@ bağlanmaz, sır kullanmaz; adres `BOOKHUB_API_URL` (varsayılan `http://localho
 | `0018` | incelemeler (Faz 17B): `reviews` (kullanıcı başına kitapta tek, metin 1–5000, `version`, yönetici gizlemesi; gerekçe kuralı iki yönlü, en çok 500). Yalnız yeni tablo. Test: `internal/database/migrate_0018_integration_test.go` |
 | `0019` | inceleme belgesi, genişletme (Faz 17C): `reviews.body_doc jsonb`, boş olabilir; doluysa JSON nesnesi (JSON null ret). `body` ve `has_spoiler` kalır. Test: `internal/database/migrate_0019_integration_test.go` (canlıdaki kodun sorgu metniyle) ([phase-17c](phases/phase-17c-rich-reviews.md)) |
 | `0020` | inceleme belgesi, daraltma (Faz 17C adım 8, #141): belgesiz satırlar SQL'de çevrilir (okurken yapılan çevirinin aynısı), `body_doc NOT NULL`. Test: `internal/database/migrate_0020_integration_test.go` (çeviri `richtext.FromPlain`'e karşı; canlıdaki 17C kodunun sorgu metniyle) |
+| `0021` | yazar kaydı, genişletme (Faz 19A, #144): `authors`, `author_names` (eşleme anahtarı `search_fold`), `book_authors` (sıralı); yayına girmiş kitapların yazar metni taşınır, `books.author` değişmez. Taşıma `backfill_book_authors()` fonksiyonunda: `make demo-seed` de çağırır (seed kitapları migration'dan sonra ekler); daraltma (19C) son kez çağırıp siler. Test: `internal/database/migrate_0021_integration_test.go` (slug `internal/slug.Make`'e karşı) |
 
 `sql/queries/*.sql` = sqlc girdisi (el yazması SQL); `migrations/embed.go` migration'ları binary'ye gömer.
 
@@ -209,7 +214,7 @@ LOCKED`) · `LockUserPasswordForChange` (`FOR NO KEY UPDATE`) · `LockUserPasswo
 
 ### `backend/scripts/`
 
-`mvp_smoke.sh` (MVP tanımı, 25 kontrol) · `demo_seed.sql` (örnek katalog) · `perf_seed.sql` (20k kitap / 209k oy, ayrı DB).
+`mvp_smoke.sh` (MVP tanımı, 27 kontrol) · `demo_seed.sql` (örnek katalog) · `perf_seed.sql` (20k kitap / 209k oy, ayrı DB).
 
 ### `frontend/`
 
@@ -226,6 +231,7 @@ LOCKED`) · `LockUserPasswordForChange` (`FOR NO KEY UPDATE`) · `LockUserPasswo
 | `src/components/ui/` | shadcn/ui yaklaşımıyla repoya kopyalanmış temel bileşenler (Button, Input, Card, Badge, Alert, Skeleton, Label, Dialog) |
 | `src/components/` | `BookCover` (üretilmiş kapak, başlıktan sabit renk), `EditionStrip` + `PrimaryEditionNote` (Faz 16: "Diğer baskılar" şeridi, kapak altı baskı notu), `BookCard`, `EmptyState`, `NotFound`, `ErrorBoundary` (yakalanmayan hata tek sayfayı düşürür, uygulamayı değil; F34), `common.tsx` (ErrorBox, Rating, PageTitle), `usePaged.tsx` (`usePageView`: sayfalı sorgunun sonucunu ekrana hazırlar, boş sayfada son dolu sayfaya döner; `Pager`: 10.000 sınırında "Sonraki" kapanır), `LibraryButton` (kitap sayfasındaki kontrol; giriş yoksa bağlantı) + `ShelfControl` (Faz 17, tembel parça: tek raf kontrolü — durumdan yapılabilecek komutlar, onaylar, ilerleme çubuğu) + `ShelfForms` (ilerleme ve "Okumayı düzenle"; 409 akışı) + `ReadingHistory` (kapanmış okumalar, günleri düzelt / sil), `ReviewSection` (Faz 17B, tembel parça: İncelemeler bölümü, yöneticinin gizlemesi ve "Geri aç") + `MyReview` (kendi incelemen: yaz/düzenle, 409 notu, silme onayı) + `ReviewDoc` (Faz 17C: inceleme belgesini React öğelerine çevirir, HTML basmaz; spoiler parçası açılana kadar DOM'da yok, tamamı spoiler olan inceleme tek düğmeyle açılır) + `review-editor/` (Faz 17C, ayrı tembel parça: Tiptap düzenleyicisi, şema, araç çubuğu; yalnız "İnceleme yaz" ya da "Düzenle" denince iner), `ReadingProgress` (ilerleme çubuğu + metin; raf kontrolü ve Kitaplığım kartları), `LibraryBadge` + `useLibraryStatuses` (kart rozeti, tek toplu istek; bir sorgu, rafa eklemek onu geçersiz kılar), `filters.tsx` (katalog ve Kitaplığım'ın ortak `Chip`, `GRID`, `useParamUpdater`; adresten okunan süzgeçleri sunucunun sınırlarıyla temizleyen `asGenre`/`asQuery`/`asOffset`), `ui/dropdown-menu.tsx` (Radix menüsü), `toast.tsx` (bildirimler), `PasswordField`, `UserMenu`, `ThemeToggle` |
 | `src/lib/` | `cn()` (sınıf birleştirme), `format.ts` (Türkçe puan, dil adı, göreli zaman, baş harf), `shelf.ts` (raf metinleri: ilerleme `42 / 310 sayfa`, durum satırları, baskı adı; sayıya ek gelmeyecek biçimde), `day.ts` (takvim günü: yerel "bugün" ve `YYYY-AA-GG` gösterimi; `toISOString()` ve `new Date("…")` UTC tuzakları), `theme.ts` (açık/koyu tema), `chunkReload.ts` (yayından sonra eski parça yüklenemezse bir kez yeniden yükleme; `main.tsx`'teki `vite:preloadError` dinleyicisi); `reviewDoc.ts` (Faz 17C: inceleme belgesi tipi, düz metin ve kod noktası sayacı, `docProblem`, `plainToDoc`; kurallar sunucudaki `internal/richtext` ile aynı ve ortak örneklerle sınanır) |
+| `src/pages/Author.tsx`, `src/components/AuthorLinks.tsx`, `src/pages/admin/AuthorResolver.tsx` | yazarlar (Faz 19A): yazar sayfası (`/authors/:slug`); kitap sayfasındaki yazar bağlantıları ve "Yazarın diğer kitapları" şeridi; moderasyonda onay 409 `authors_required` alınca açılan yazar çözme diyaloğu (yeni yazar aç ya da var olanları seç) |
 | `public/theme-init.js` | temayı ilk boyamadan önce uygular (CSP satır içi betiğe izin vermediği için ayrı dosya) |
 | `e2e/` | Playwright senaryoları (`catalog`, `library` (kitaplık + okuma; iki sekmede 409, tek giriş), `auth-flow`, `reuse`, `tabs`, `cross-origin`, `rating-comment`, `moderation`, `resilience`, `cache-headers`, `theme`) + `env.ts`, `helpers.ts` (**rate limit bütçesi tablosu**), `global-setup.ts` |
 | `playwright.config.ts` | yalnız chromium, `baseURL` = `E2E_BASE_URL`, `trace: retain-on-failure`, CI'da 1 yeniden deneme |

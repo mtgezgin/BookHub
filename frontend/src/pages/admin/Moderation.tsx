@@ -1,6 +1,7 @@
 import { Inbox } from "lucide-react";
 import { useRef, useState } from "react";
 import { type ModerationAction, useAdminBooks, useCreateGenre, useModerateBook } from "../../api/adminQueries";
+import { ApiError } from "../../api/client";
 import type { AdminBook, BookStatus } from "../../api/types";
 import { ErrorBox, formatDate, PageTitle } from "../../components/common";
 import { EmptyState } from "../../components/EmptyState";
@@ -11,6 +12,7 @@ import { Input, Textarea } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { useToast } from "../../components/toast";
 import { Pager, usePageView } from "../../components/usePaged";
+import { AuthorResolver } from "./AuthorResolver";
 
 const TABS: { status: BookStatus; label: string }[] = [
   { status: "PENDING", label: "Bekleyen" },
@@ -18,6 +20,9 @@ const TABS: { status: BookStatus; label: string }[] = [
   { status: "REJECTED", label: "Reddedilen" },
   { status: "ARCHIVED", label: "Arşiv" },
 ];
+
+/** Onayın "yazar kayıtlı değil" diye geri çevrildiğini taşır: hata kutusuna değil diyaloğa gider. */
+class AuthorsRequired extends Error {}
 
 /** Admin moderasyon ekranı: statüye göre kuyruk + durum makinesindeki geçişler. */
 export function Moderation() {
@@ -28,6 +33,8 @@ export function Moderation() {
   // ve "Vazgeç" açıkça bir düğme (prompt'ta İptal = null'u ayırt etmek gerekiyordu).
   const [rejecting, setRejecting] = useState<AdminBook | null>(null);
   const [reason, setReason] = useState("");
+  // Onayı "yazar kayıtlı değil" diye geri çevrilen kitap (yazar çözme diyaloğu açık; Faz 19A).
+  const [resolving, setResolving] = useState<AdminBook | null>(null);
 
   // Kuyruk bir sorgu (Faz 16d adım 6): sekme ve sayfa anahtarın parçası. Eskiden burada usePaged, tıklama
   // anındaki reload'u tutan bir ref ve onu güncelleyen bir etki vardı; işlemden sonra hangi listenin
@@ -70,12 +77,24 @@ export function Moderation() {
       if (key !== undefined) setSettled((s) => new Set(s).add(key));
       toast(done);
     } catch (e) {
-      setError(e); // ör. 409 invalid_transition: başka bir admin önce davrandı
+      if (!(e instanceof AuthorsRequired)) setError(e); // ör. 409 invalid_transition: başka bir admin önce davrandı
     } finally {
       inFlight.current = false;
     }
   };
   const moderateBook = (a: ModerationAction, done: string) => act(() => moderate.mutateAsync(a), done, settledKey(a.id));
+  // Onay ve arşivden dönüş kitabı yayına sokar; yazar metnindeki bir ad kayıtlı değilse sunucu 409
+  // authors_required der. Bu bir hata kutusu değil, yöneticinin çözeceği bir iş: diyalog açılır.
+  const publish = (kind: "approve" | "restore", b: AdminBook, done: string) =>
+    act(async () => {
+      try {
+        await moderate.mutateAsync({ kind, id: b.id });
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "authors_required")) throw e;
+        setResolving(b);
+        throw new AuthorsRequired();
+      }
+    }, done, settledKey(b.id));
 
   return (
     <div className="flex flex-col gap-10">
@@ -112,12 +131,12 @@ export function Moderation() {
                 <div className="flex shrink-0 gap-2">
                   {b.status === "PENDING" && (
                     <>
-                      <Button size="sm" disabled={rowsLocked || settled.has(settledKey(b.id))} onClick={() => void moderateBook({ kind: "approve", id: b.id }, `“${b.title}” yayına alındı`)}>Onayla</Button>
+                      <Button size="sm" disabled={rowsLocked || settled.has(settledKey(b.id))} onClick={() => void publish("approve", b, `“${b.title}” yayına alındı`)}>Onayla</Button>
                       <Button size="sm" variant="destructive" disabled={rowsLocked || settled.has(settledKey(b.id))} onClick={() => { setReason(""); setRejecting(b); }}>Reddet</Button>
                     </>
                   )}
                   {b.status === "APPROVED" && <Button size="sm" variant="outline" disabled={rowsLocked || settled.has(settledKey(b.id))} onClick={() => void moderateBook({ kind: "archive", id: b.id }, `“${b.title}” arşivlendi`)}>Arşivle</Button>}
-                  {b.status === "ARCHIVED" && <Button size="sm" variant="outline" disabled={rowsLocked || settled.has(settledKey(b.id))} onClick={() => void moderateBook({ kind: "restore", id: b.id }, `“${b.title}” yeniden yayında`)}>Geri yayınla</Button>}
+                  {b.status === "ARCHIVED" && <Button size="sm" variant="outline" disabled={rowsLocked || settled.has(settledKey(b.id))} onClick={() => void publish("restore", b, `“${b.title}” yeniden yayında`)}>Geri yayınla</Button>}
                 </div>
               </Card>
             </li>
@@ -151,6 +170,15 @@ export function Moderation() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AuthorResolver
+        book={resolving}
+        onClose={() => setResolving(null)}
+        onApprove={(b) => {
+          setResolving(null);
+          void publish(b.status === "ARCHIVED" ? "restore" : "approve", b, b.status === "ARCHIVED" ? `“${b.title}” yeniden yayında` : `“${b.title}” yayına alındı`);
+        }}
+      />
 
       <section aria-labelledby="genre-heading">
         <h2 id="genre-heading" className="text-xl font-semibold">Yeni tür</h2>

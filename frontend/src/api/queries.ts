@@ -21,6 +21,10 @@ export const queryKeys = {
   books: (params: BookListParams) => ["books", "list", params] as const,
   topRated: (limit: number) => ["books", "top-rated", limit] as const,
   book: (id: number) => ["books", "detail", id] as const,
+  // Yazar sayfası ve yazarın kitapları (Faz 19A) ["books"] kökünde: bir kitap onaylanınca ya da
+  // arşivlenince (moderasyon ["books"]'u eskitir) yazarın kitap sayısı ve listesi de tazelenir.
+  author: (slug: string) => ["books", "author", slug] as const,
+  authorBooks: (slug: string, params: { limit?: number; offset?: number }) => ["books", "author", slug, "list", params] as const,
   ratingSummary: (bookId: number) => ["ratings", "summary", bookId] as const,
   // Kullanıcıya özel veri "me" altında ve KULLANICI KİMLİĞİYLE: aynı tarayıcıda başka biri giriş yaparsa
   // anahtar farklıdır, öncekinin puanı önbellekten görünmez. Çıkışta "me" kayıtları ayrıca silinecek (adım 8).
@@ -106,6 +110,24 @@ export function useTopRated(limit: number) {
 }
 
 /** Kitap sayfasının kendisi (baskılarıyla). */
+/** Yazar sayfası (Faz 19A). 404 = böyle bir yazar yok ya da yayında kitabı yok. */
+export function useAuthor(slug: string) {
+  return useQuery({ queryKey: queryKeys.author(slug), queryFn: () => api.author(slug) });
+}
+
+/**
+ * Yazarın yayındaki kitapları, sayfalı. Hem yazar sayfası hem kitap sayfasındaki "Yazarın diğer
+ * kitapları" şeridi kullanır; şerit yardımcı içeriktir, yazar kaydı yokken sorgu çalışmaz (enabled).
+ */
+export function useAuthorBooks(slug: string, params: { limit?: number; offset?: number }, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.authorBooks(slug, params),
+    queryFn: () => api.authorBooks(slug, params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
 export function useBook(id: number) {
   return useQuery({ queryKey: queryKeys.book(id), queryFn: () => api.book(id) });
 }

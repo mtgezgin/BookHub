@@ -8,7 +8,7 @@ SHELL := /bin/bash
 ENV := set -a; . ./.env; set +a
 GO := go -C backend
 
-.PHONY: help up down app-up app-down obs-up obs-down logs run mcp test test-db lint fmt sqlc migrate-status admin demo-seed smoke perf-seed docker-build scan web web-test e2e k8s-up k8s-port k8s-status k8s-down
+.PHONY: help up down app-up app-down obs-up obs-down logs run mcp test test-db lint fmt sqlc migrate-status admin demo-seed authors-check smoke perf-seed docker-build scan web web-test e2e k8s-up k8s-port k8s-status k8s-down
 
 help: ## Hedefleri listele
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -75,10 +75,22 @@ demo-seed: ## Arayüz için örnek katalog (türler, klasikler, puanlar, yorumla
 	@# 0009 artık çalıştırılmaz: yazdığı books.cover_url'ü 0013 sildi, kapakları 0012 taşıyor. Kapak ya
 	@# da baskı için yeni bir veri migration'ı gelirse o da buraya eklenir.
 	docker exec -i bookhub-postgres psql -U bookhub -d bookhub -v ON_ERROR_STOP=1 -q < backend/migrations/0012_demo_editions.sql
+	@# Yazar kayıtları (Faz 19A): seed kitapları migration'lardan SONRA ekler, 0021'in taşıması onları
+	@# görmemiştir. Aynı taşıma fonksiyonu yeniden çağrılır (tek kaynak; bağlı kitaba dokunmaz).
+	docker exec bookhub-postgres psql -U bookhub -d bookhub -v ON_ERROR_STOP=1 -qAtc "SELECT backfill_book_authors()" >/dev/null
 	@# Seed uygulamayı atlayıp DB'ye doğrudan yazdı → top-rated cache'i bayat; sil (TTL'i beklemeden).
 	@# Desenle siliyoruz (ratings.TopRatedCacheKey'in sürüm eki v1→v2 olsa da çalışsın).
 	@# "|| true": Redis kapalıysa seed yine de tamamlansın (cache 60 sn'de kendiliğinden tazelenir).
 	docker exec bookhub-redis sh -c "redis-cli --scan --pattern 'books:top-rated:*' | xargs -r redis-cli del" >/dev/null || true
+
+# books.author, yazar kayıtlarından üretilen bir kopyadır (Faz 19 K2); arama onu, yazar sayfası kayıtları
+# okur. İkisi ayrışırsa aynı kitap aramada bir adla, yazar sayfasında başka adla görünür. Uygulamada
+# tek yazma yolu (internal/authors) bunu korur; bu hedef elle yapılan bir veri işinden sonra bakmak için.
+# Taşıma (0021) metne dokunmaz: yalnız yazımı farklı iki metin ("ORHAN KEMAL" / "Orhan Kemal") tek
+# yazara bağlanır ve ikinci sayı o kitapları da sayar; yazarın adı yönetici ucundan kaydedilince düzelir.
+authors-check: ## Yazar kayıtları tutarlı mı: yayında yazarsız kitap | metni kayıtlardan farklı kitap (0|0 beklenir; DB=... ile başka veritabanı)
+	@out=$$(docker exec bookhub-postgres psql -U bookhub -d $(or $(DB),bookhub) -v ON_ERROR_STOP=1 -Atc "SELECT (SELECT count(*) FROM books b WHERE b.status = 'APPROVED' AND NOT EXISTS (SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id)), (SELECT count(*) FROM books b JOIN (SELECT ba.book_id, string_agg(a.name, ', ' ORDER BY ba.position) AS names FROM book_authors ba JOIN authors a ON a.id = ba.author_id GROUP BY ba.book_id) x ON x.book_id = b.id WHERE x.names IS DISTINCT FROM b.author)") || exit 1; \
+	echo "yayında yazarsız kitap | metni kayıtlardan farklı kitap: $$out"; [ "$$out" = "0|0" ]
 
 smoke: ## MVP Definition of Done'ı çalışan API'ye karşı doğrula (API=... ile değiştirilebilir)
 	$(ENV); API=$${API:-http://localhost:8080} backend/scripts/mvp_smoke.sh

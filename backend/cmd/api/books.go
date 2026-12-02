@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ type bookStore interface {
 	GenresForBooks(ctx context.Context, bookIDs []int64) (map[int64][]db.Genre, error)
 	SetGenres(ctx context.Context, bookID int64, genreIDs []int64) error
 	Editions(ctx context.Context, bookID int64) ([]db.Edition, error)
+	Authors(ctx context.Context, bookID int64) ([]books.AuthorRef, error)
 }
 
 // bookResponse, kitabın HERKESE AÇIK temsili (response DTO).
@@ -124,7 +126,15 @@ func handleGetBook(store bookStore) http.HandlerFunc {
 			writeInternalError(w, "Editions", err)
 			return
 		}
-		writeJSON(w, http.StatusOK, bookDetailResponse{bookResponse: toBookResponse(book, genreList), Editions: toEditionResponses(eds)})
+		// 6) Yazar kayıtları (Faz 19A) yalnız detayda: kartlarda yazar adı bağlantı değildir.
+		authorList, err := store.Authors(r.Context(), book.ID)
+		if err != nil {
+			writeInternalError(w, "Authors", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, bookDetailResponse{
+			bookResponse: toBookResponse(book, genreList), Editions: toEditionResponses(eds), Authors: toAuthorRefs(authorList),
+		})
 	}
 }
 
@@ -443,19 +453,7 @@ func handleSetBookGenres(store bookStore) http.HandlerFunc {
 			return
 		}
 
-		var v validator
-		if req.GenreIDs == nil {
-			v.add("genre_ids zorunlu (tüm türleri kaldırmak için boş dizi gönder)")
-		} else {
-			v.check(len(*req.GenreIDs) <= books.MaxGenresPerBook, "en fazla %d tür atanabilir", books.MaxGenresPerBook)
-			for _, gid := range *req.GenreIDs {
-				if gid < 1 {
-					v.add("genre_ids yalnızca pozitif id içerebilir")
-					break
-				}
-			}
-		}
-		if err := v.err(); err != nil {
+		if err := validateGenreIDs(req.GenreIDs); err != nil {
 			writeRequestError(w, err)
 			return
 		}
@@ -479,6 +477,18 @@ func handleSetBookGenres(store bookStore) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, toGenreResponses(genreList))
 	}
+}
+
+// validateGenreIDs, tür listesi kurallarını denetler: alan zorunlu, sayı sınırlı, kimlikler pozitif.
+func validateGenreIDs(ids *[]int64) error {
+	var v validator
+	if ids == nil {
+		v.add("genre_ids zorunlu (tüm türleri kaldırmak için boş dizi gönder)")
+		return v.err()
+	}
+	v.check(len(*ids) <= books.MaxGenresPerBook, "en fazla %d tür atanabilir", books.MaxGenresPerBook)
+	v.check(!slices.ContainsFunc(*ids, func(id int64) bool { return id < 1 }), "genre_ids yalnızca pozitif id içerebilir")
+	return v.err()
 }
 
 // parseID, URL'deki {id} parametresini pozitif int64 olarak okur; geçersizse 400 yazar

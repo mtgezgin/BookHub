@@ -49,6 +49,10 @@ var adminRoutes = []struct{ method, path string }{
 	{http.MethodPatch, "/api/admin/editions/1"},
 	{http.MethodDelete, "/api/admin/editions/1"},
 	{http.MethodPost, "/api/admin/editions/1/primary"},
+	{http.MethodPut, "/api/admin/books/1/authors"},
+	{http.MethodGet, "/api/admin/authors"},
+	{http.MethodPost, "/api/admin/authors"},
+	{http.MethodPatch, "/api/admin/authors/1"},
 }
 
 // TestAdminRoutesAreGuarded: her admin rotası token'sız 401, USER token'ıyla 403 döner.

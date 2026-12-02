@@ -547,4 +547,68 @@ describe("BookDetail — yorum deneyimi", () => {
     const avatar = el.querySelector('[aria-label="Yorumlar"] li [aria-hidden="true"]')!;
     expect(avatar.textContent).toBe("A");
   });
+
+  describe("yazar kayıtları (Faz 19A)", () => {
+    const AUTHORS = [{ id: 3, name: "Alan Donovan", slug: "alan-donovan" }, { id: 2, name: "Brian Kernighan", slug: "brian-kernighan" }];
+    const other = (id: number) => ({ ...bookOf(id), editions: undefined, title: `Öteki ${id}` });
+    const metaLinks = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLAnchorElement>("header p a"));
+
+    it("her yazar kendi sayfasına bağlantı, kapaktaki sırayla; meta satırının kalanı düz metin", async () => {
+      stub({
+        book: async (id: number) => ({ ...bookOf(id), author: "Alan Donovan, Brian Kernighan", authors: AUTHORS, publication_year: 2015 }),
+        authorBooks: async () => ({ items: [], total: 0, limit: 7, offset: 0 }),
+      });
+      const { el } = await render();
+      expect(metaLinks(el).map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+        ["Alan Donovan", "/authors/alan-donovan"], ["Brian Kernighan", "/authors/brian-kernighan"],
+      ]);
+      expect(el.querySelector("header p")!.textContent).toBe("Alan Donovan, Brian Kernighan · 2015 · Türkçe");
+    });
+
+    it("yazar kaydı yoksa (boş dizi ya da alan hiç gelmemiş) yazar metni bağlantısız yazılır; şerit istenmez", async () => {
+      for (const authors of [[], undefined]) {
+        stub({ book: async (id: number) => ({ ...bookOf(id), authors }) });
+        const { el } = await render();
+        expect(metaLinks(el)).toHaveLength(0);
+        expect(el.querySelector("header p")!.textContent).toBe("Yazar · Türkçe");
+        expect(el.querySelector("#author-strip-heading")).toBeNull();
+      }
+      expect(calls.authorBooks).toBeUndefined();
+    });
+
+    it("\"Yazarın diğer kitapları\": bu kitap hariç en çok altı kitap ve yazar sayfasına bağlantı", async () => {
+      stub({
+        book: async (id: number) => ({ ...bookOf(id), authors: [AUTHORS[0]] }),
+        authorBooks: async () => ({ items: [1, 2, 3, 4, 5, 6, 7].map(other), total: 9, limit: 7, offset: 0 }),
+      });
+      const { el } = await render();
+      const strip = el.querySelector('section[aria-labelledby="author-strip-heading"]')!;
+      expect(strip.querySelector("h2")!.textContent).toBe("Yazarın diğer kitapları");
+      expect(Array.from(strip.querySelectorAll("h3")).map((h) => h.textContent)).toEqual(["Öteki 2", "Öteki 3", "Öteki 4", "Öteki 5", "Öteki 6", "Öteki 7"]);
+      expect(strip.querySelector('a[href="/authors/alan-donovan"]')!.textContent).toBe("Alan Donovan: bütün kitapları");
+      expect(calls.authorBooks[0]).toEqual(["alan-donovan", { limit: 7 }]);
+    });
+
+    it("ortak yazarlı kitapta şerit ilk yazar içindir ve başlık adını taşır", async () => {
+      stub({
+        book: async (id: number) => ({ ...bookOf(id), authors: AUTHORS }),
+        authorBooks: async () => ({ items: [other(2)], total: 2, limit: 7, offset: 0 }),
+      });
+      const { el } = await render();
+      expect(el.querySelector("#author-strip-heading")!.textContent).toBe("Alan Donovan: diğer kitapları");
+      expect(calls.authorBooks.every((c) => c[0] === "alan-donovan")).toBe(true);
+    });
+
+    it("yazarın başka kitabı yoksa ya da sorgu başarısızsa şerit çizilmez ve hata gösterilmez", async () => {
+      for (const authorBooks of [
+        async () => ({ items: [other(1)], total: 1, limit: 7, offset: 0 }),
+        () => Promise.reject(new ApiError(500, "internal", "beklenmeyen bir hata oluştu")),
+      ]) {
+        stub({ book: async (id: number) => ({ ...bookOf(id), authors: [AUTHORS[0]] }), authorBooks });
+        const { el } = await render();
+        expect(el.querySelector("#author-strip-heading")).toBeNull();
+        expect(alertText(el)).toBeNull();
+      }
+    });
+  });
 });

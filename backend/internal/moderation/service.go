@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtgezgin/bookhub/backend/internal/audit"
+	"github.com/mtgezgin/bookhub/backend/internal/authors"
 	"github.com/mtgezgin/bookhub/backend/internal/books"
 	"github.com/mtgezgin/bookhub/backend/internal/database"
 	"github.com/mtgezgin/bookhub/backend/internal/db"
@@ -70,7 +71,7 @@ func (s *Service) Suggest(ctx context.Context, userID int64, p books.CreateParam
 		if n > 1 {
 			p.Slug = slug.Numbered(base, n)
 		}
-		book, err := s.create(ctx, userID, "book.suggest", p)
+		book, err := s.create(ctx, userID, "book.suggest", p, false)
 		if !errors.Is(err, books.ErrDuplicateSlug) || n == maxSlugAttempts {
 			return book, err
 		}
@@ -81,14 +82,19 @@ func (s *Service) Suggest(ctx context.Context, userID int64, p books.CreateParam
 // transaction'dır; sınır, aynı başlığın yüzlerce kopyasında sonsuza kadar denemeyi önler.
 const maxSlugAttempts = 20
 
-// CreateApproved, admin'in doğrudan eklediği kitabı yayında (APPROVED) başlatır.
+// CreateApproved, admin'in doğrudan eklediği kitabı yayında (APPROVED) başlatır. Yazar metnindeki
+// kayıtlı olmayan adlar için yazar açılır (Faz 19A): yayındaki her kitabın yazar kaydı olur.
 func (s *Service) CreateApproved(ctx context.Context, actorID int64, p books.CreateParams) (db.BookView, error) {
 	p.Status = books.StatusApproved
 	p.SubmittedBy = &actorID
-	return s.create(ctx, actorID, "book.create", p)
+	return s.create(ctx, actorID, "book.create", p, true)
 }
 
-func (s *Service) create(ctx context.Context, actorID int64, action string, p books.CreateParams) (db.BookView, error) {
+// create, kitabı açar ve yazar metnini yazar kayıtlarına bağlar (Faz 19A, spec K3):
+//   - byAdmin: yöneticinin yazdığı metin. Kayıtlı olmayan ad için yazar AÇILIR; yönetici ada kefildir.
+//   - okurun önerisi: adların HEPSİ kayıtlıysa bağlanır; değilse kitap bağsız kalır ve onay
+//     sırasında yöneticinin önünde çözülür (transition). Okurun yazdığı addan yazar doğmaz.
+func (s *Service) create(ctx context.Context, actorID int64, action string, p books.CreateParams, byAdmin bool) (db.BookView, error) {
 	var book db.BookView
 	err := database.WithTx(ctx, s.conn, func(tx pgx.Tx) error {
 		// books.Repository'yi tx ÜZERİNDE kuruyoruz: slug çakışması → ErrDuplicateSlug
@@ -98,8 +104,24 @@ func (s *Service) create(ctx context.Context, actorID int64, action string, p bo
 		if err != nil {
 			return err
 		}
-		book = b
-		return audit.Write(ctx, db.New(tx), actorID, action, audit.EntityBook, b.ID, map[string]any{"status": b.Status})
+		q := db.New(tx)
+		details := map[string]any{"status": b.Status}
+		if byAdmin {
+			created, err := authors.LinkOrCreate(ctx, q, b.ID, b.Author)
+			if err != nil {
+				return err
+			}
+			if len(created) > 0 {
+				details["authors_created"] = created
+			}
+		} else if _, err := authors.LinkKnown(ctx, q, b.ID, b.Author); err != nil {
+			return err
+		}
+		// Bağlama yazar metnini kayıtlardaki yazıma çevirmiş olabilir ("ORHAN KEMAL" → "Orhan Kemal").
+		if book, err = q.GetBook(ctx, b.ID); err != nil {
+			return fmt.Errorf("eklenen kitap okunamadı (id=%d): %w", b.ID, err)
+		}
+		return audit.Write(ctx, q, actorID, action, audit.EntityBook, b.ID, details)
 	})
 	return book, err
 }
@@ -148,6 +170,11 @@ func (s *Service) transition(ctx context.Context, actorID, bookID int64, a Actio
 		if err != nil {
 			return err
 		}
+		if next == books.StatusApproved {
+			if err := requireAuthors(ctx, q, bookID); err != nil {
+				return err
+			}
+		}
 
 		if err := q.SetBookStatus(ctx, db.SetBookStatusParams{
 			ID:              bookID,
@@ -172,9 +199,78 @@ func (s *Service) transition(ctx context.Context, actorID, bookID int64, a Actio
 	return book, err
 }
 
+// requireAuthors, yayına girecek kitabın yazar kaydına bağlı olduğunu garanti eder (Faz 19A,
+// kabul kriteri 1). Kitap bağsızsa yazar metni bir kez daha eşlenir: öneriden sonra yönetici eksik
+// yazarı açmış olabilir. Hâlâ kayıtlı olmayan ad varsa authors.ErrRequired (handler 409 der);
+// yönetici ya yazarı açar ya da kitabın yazarlarını elle seçer (SetAuthors).
+func requireAuthors(ctx context.Context, q *db.Queries, bookID int64) error {
+	n, err := q.CountBookAuthors(ctx, bookID)
+	if err != nil {
+		return fmt.Errorf("kitabın yazarları sayılamadı (id=%d): %w", bookID, err)
+	}
+	if n > 0 {
+		return nil
+	}
+	b, err := q.GetBook(ctx, bookID)
+	if err != nil {
+		return fmt.Errorf("kitap okunamadı (id=%d): %w", bookID, err)
+	}
+	linked, err := authors.LinkKnown(ctx, q, bookID, b.Author)
+	if err != nil {
+		return err
+	}
+	if !linked {
+		return authors.ErrRequired
+	}
+	return nil
+}
+
+// SetAuthors, kitabın yazarlarını yöneticinin seçtiği kayıtlarla değiştirir (sıra = kapak sırası)
+// ve yazar metnini onlardan yeniden üretir. Okurun yazdığı ad bir kayıtla eşleşmediğinde (yazım
+// hatası, başka dilde yazım) yöneticinin kullandığı yol. Kitabın statüsüne bakmaz.
+func (s *Service) SetAuthors(ctx context.Context, actorID, bookID int64, authorIDs []int64) (db.BookView, error) {
+	var book db.BookView
+	err := database.WithTx(ctx, s.conn, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if _, err := q.LockBookForModeration(ctx, bookID); errors.Is(err, pgx.ErrNoRows) {
+			return books.ErrNotFound
+		} else if err != nil {
+			return fmt.Errorf("kitap kilitlenemedi (id=%d): %w", bookID, err)
+		}
+		if err := authors.SetBookAuthors(ctx, q, bookID, authorIDs); err != nil {
+			return err
+		}
+		var err error
+		if book, err = q.GetBook(ctx, bookID); err != nil {
+			return fmt.Errorf("kitap okunamadı (id=%d): %w", bookID, err)
+		}
+		return audit.Write(ctx, q, actorID, "book.authors", audit.EntityBook, bookID, map[string]any{"author_ids": authorIDs})
+	})
+	s.publicChanged(ctx, err)
+	return book, err
+}
+
+// UnmatchedAuthors, bağsız bir kitabın yazar metninde kayıtlı OLMAYAN adlar (moderasyon ekranı
+// için). Kitap bağlıysa ya da adların hepsi kayıtlıysa boş döner: onay yazar yüzünden takılmaz.
+func (s *Service) UnmatchedAuthors(ctx context.Context, book db.BookView) ([]string, error) {
+	n, err := s.q.CountBookAuthors(ctx, book.ID)
+	if err != nil {
+		return nil, fmt.Errorf("kitabın yazarları sayılamadı (id=%d): %w", book.ID, err)
+	}
+	if n > 0 {
+		return nil, nil
+	}
+	m, err := authors.Resolve(ctx, s.q, book.Author)
+	if err != nil {
+		return nil, err
+	}
+	return m.Unmatched, nil
+}
+
 // Update, kitabın bilgilerini kısmen günceller (nil alan = dokunma) ve hangi alanların
 // gönderildiğini denetim kaydına yazar. Kapak ve sayfa sayısı varsayılan baskıya gider (Faz 16);
-// kitabın varsayılan baskısı yoksa açılır.
+// kitabın varsayılan baskısı yoksa açılır. Yazar metni gönderildiyse kitap o metindeki yazarlara
+// yeniden bağlanır; kayıtlı olmayan ad için yazar açılır (yöneticinin yazdığı metin, Faz 19A).
 func (s *Service) Update(ctx context.Context, actorID, bookID int64, p books.UpdateParams) (db.BookView, error) {
 	p.ID = bookID
 	var book db.BookView
@@ -190,6 +286,16 @@ func (s *Service) Update(ctx context.Context, actorID, bookID int64, p books.Upd
 		if err != nil {
 			return fmt.Errorf("kitap güncellenemedi (id=%d): %w", bookID, err)
 		}
+		details := map[string]any{"fields": changedFields(p)}
+		if p.Author != nil {
+			created, err := authors.LinkOrCreate(ctx, q, bookID, *p.Author)
+			if err != nil {
+				return err
+			}
+			if len(created) > 0 {
+				details["authors_created"] = created
+			}
+		}
 		// Kitap satırından SONRA: varsayılan baskı yeni açılacaksa kitabın güncel adını ve dilini alır.
 		if p.CoverURL != nil || p.PageCount != nil {
 			if err := q.PatchPrimaryEdition(ctx, db.PatchPrimaryEditionParams{
@@ -203,7 +309,7 @@ func (s *Service) Update(ctx context.Context, actorID, bookID int64, p books.Upd
 		if book, err = q.GetBook(ctx, bookID); err != nil {
 			return fmt.Errorf("kitap okunamadı (id=%d): %w", bookID, err)
 		}
-		return audit.Write(ctx, q, actorID, "book.update", audit.EntityBook, bookID, map[string]any{"fields": changedFields(p)})
+		return audit.Write(ctx, q, actorID, "book.update", audit.EntityBook, bookID, details)
 	})
 	s.publicChanged(ctx, err)
 	return book, err

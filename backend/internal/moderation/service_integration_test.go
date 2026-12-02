@@ -59,7 +59,7 @@ func TestSuggestApproveFlowRealDB(t *testing.T) {
 	ctx := context.Background()
 	user, admin := createUser(t, pool), createUser(t, pool)
 
-	b, err := s.Suggest(ctx, user, params(t))
+	b, err := s.Suggest(ctx, user, paramsBy(t, knownAuthor(t, pool, admin)))
 	if err != nil {
 		t.Fatalf("Suggest: %v", err)
 	}
@@ -146,9 +146,10 @@ func TestConcurrentModerationRealDB(t *testing.T) {
 	s := NewService(pool)
 	ctx := context.Background()
 	user, a1, a2 := createUser(t, pool), createUser(t, pool), createUser(t, pool)
+	author := knownAuthor(t, pool, a1) // onay yazar yüzünden takılmasın (Faz 19A); yarış statüde
 
 	for round := range 5 { // yarış olasılığını artırmak için birkaç tur
-		b, err := s.Suggest(ctx, user, params(t))
+		b, err := s.Suggest(ctx, user, paramsBy(t, author))
 		if err != nil {
 			t.Fatalf("Suggest: %v", err)
 		}
