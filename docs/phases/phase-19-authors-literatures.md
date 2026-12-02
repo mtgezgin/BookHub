@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1–4 commit'li, adım 5 yazıldı) ·
+> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 19B ve 19C sırada ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -458,4 +458,25 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 
 ## ✅ Tamamlanma
 
-(Yayınlardan sonra doldurulur.)
+### 19A — yayın ve canlı doğrulama (2026-12-02)
+
+- **Yayın:** PR [#149](https://github.com/mtgezgin/BookHub/pull/149) `main`'e girdi (`eaf753b`). CI ve Deploy yeşil; Deploy migration `0021`'i şifreli
+  yedekten sonra uyguladı ve `release`'i ilerletti. Web 12:24, API 12:25 UTC'de yeni sürümü sunmaya
+  başladı (web: paketin `last-modified` tarihi; API: `/api/books/1` cevabında `authors`).
+- **Canlı sayım** (herkese açık API'den, salt okunur; kabul kriteri 1 ve 2):
+  - Katalogdaki 53 kitabın hepsi en az bir yazar kaydına bağlı; yazarsız kitap 0.
+  - 50 yazar, 58 kitap–yazar bağı (50 tek yazarlı kitap + ortak yazarlı üç kitabın 2 + 2 + 4 yazarı).
+  - Her kitabın `author` metni, `authors` adlarının kapak sırasıyla birleşimine eşit (fark 0).
+  - 50 yazar sayfasının her biri: `book_count` ve kitap listesi katalogla aynı; sayfalardaki kitap
+    toplamı 58.
+- **Arama** (kriter 4): "dostoyevski" 2, "orhan kemal" 1 sonuç.
+- **Live check yeşil** ([koşu](https://github.com/mtgezgin/BookHub/actions/runs/46880912662)): inceleme senaryosu ve yazar senaryosu (kitap → yazar
+  sayfası → yenileme → kitap → olmayan yazar adresi); geçici hesaplar silindi.
+- **Doğrulanamayan:**
+  - `api` loglarında yayından sonra yeni `ERROR` satırı olup olmadığı (Northflank paneli; asistanın
+    erişimi yok).
+  - Moderasyondaki yazar çözme diyaloğu canlıda (canlı kontrol senaryosunda yok; yerel E2E'de ve CI'da
+    yeşil). Kriter 5'in canlıdaki kanıtı bu yüzden yalnız testlerdir.
+  - Kriter 8 (axe) canlıda ölçülmedi; yerel E2E'de yazar sayfası ve diyalog ihlalsiz.
+- **Açık kalan:** #144 kapanmadı; 19B (edebiyatlar) ve 19C (daraltma) aynı issue'da. 19A ile yeni
+  kodun yayını arasında eski kodla yayına alınmış kitap yok (sayım: yazarsız 0).
