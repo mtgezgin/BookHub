@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1–3 commit'li, adım 4 yazıldı) ·
+> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1–4 commit'li, adım 5 yazıldı) ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -315,6 +315,85 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 - Canlı kontrol senaryosuna yazar sayfası eklenir (salt okunur; kendi verisini silme kuralı bozulmaz).
 - **Ölçüm:** yazarın kitapları sorgusu 500 bin kitaplık deney verisinde, index kullandığı planla
   birlikte (16c yöntemi).
+
+#### Adım 5 — kayıt (2026-12-02)
+
+- **Yazıldı:** `frontend/e2e-live/author.spec.ts` (canlı kontrol senaryosu), `make authors-check`
+  (tutarlılık sorgusu); ölçümün bulduğu iki sorgu düzeltmesi (`authors.sql`: `MatchAuthorNames`,
+  `ListBooksByAuthor`; sqlc yeniden üretildi, Go kodu değişmedi).
+- **Ölçüm verisi:** 500 bin kitaplık deney veritabanının kopyası (`bookhub_authors_lab`; yerel Postgres
+  16), `0014`–`0021` uygulanarak. 500.033 kitap, 460.041'i yayında; 51.980 farklı yazar metni, ortak
+  yazarlı kitap yok. Yazar başına kitap: ortanca 6, yüzde 99'luk 53, en çok 3.113.
+- **Taşıma (`backfill_book_authors()`), 500 bin kitapta:** 17,4 sn; 51.856 yazar, 470.148 bağ; yayına
+  girmiş yazarsız kitap 0; ikinci çağrı 0 kitap bağladı. Tablolar: `book_authors` 23 MB, üç index'i
+  14 + 14 + 19 MB. Canlıda 53 kitap var; süre orada ölçülemeyecek kadar kısa olur.
+  - **183 kitapta üretilen metin `books.author`'dan farklı** (124 yazım çifti; örnek: "Mehmet Cıcek" ile
+    "Mehmet Çiçek" tek yazar oldu, kayda geçen ad küçük kimlikli kitaptaki yazım). Tasarım gereği:
+    `search_fold`'u aynı olan adlar tek yazardır ve taşıma metne dokunmaz. Canlıdaki 45 metinde böyle
+    çift yok (45 metin 50 kişiye bölündü, birleşen olmadı). `make authors-check` bu kitapları sayar.
+- **Süreler** (ms; hazırlanmış deyim, 8 çalıştırmanın ilki atılıp 7'sinin ortancası; "özel plan"
+  uygulamanın ayarı, `plan_cache_mode = force_custom_plan`):
+
+  | Sorgu | Durum | Özel plan | Genel plan |
+  | --- | --- | --- | --- |
+  | Yazar (`GetPublicAuthor`) | 3.113 kitaplı | 7,4 | 6,8 |
+  | | 21 kitaplı | 0,06 | 0,09 |
+  | | olmayan adres | 0,02 | 0,03 |
+  | Yazarın kitapları (`ListBooksByAuthor`) | 3.113 kitaplı, ilk sayfa | 11,5 | 9,2 |
+  | | 3.113 kitaplı, son sayfa | 11,2 | 7,6 |
+  | | 1.155 kitaplı, ilk sayfa | 5,9 | 3,1 |
+  | | 865 kitaplı, ilk sayfa | 1,9 | 1,9 |
+  | | 294 kitaplı, ilk sayfa | 0,74 | 0,70 |
+  | | 50 kitaplı (yüzde 99'luk), ilk sayfa | 0,23 | 0,26 |
+  | | 21 kitaplı | 0,15 | 0,17 |
+  | Kitabın yazarları (`ListAuthorsForBook`) | | 0,01 | 0,03 |
+  | Ad eşleme (`MatchAuthorNames`) | üç ad, biri kayıtsız | 0,12 | 0,08 |
+  | Yönetici araması (`SearchAuthors`) | "kemal" (508 eşleşme) | 9,0 | 97 |
+
+  Planlama ayrıca 0,2–0,6 ms. Yazar, kitapları, kitabın yazarları ve ad eşleme index kullanıyor
+  (`authors_slug_key`, `book_authors_author_idx`, `books_pkey`, `book_authors_pkey`,
+  `author_names_pkey`).
+- **Bulgu 1 — ad eşleme index kullanmıyordu.** `regexp_split_to_table` kaç satır döneceğini
+  planlayıcıya söylemez (1000 varsayılır); `author_names`'in tamamı okunup karma birleştirme
+  kuruluyordu: 52 bin yazarda 12,6 ms, yazar sayısıyla doğru orantılı. Bu sorgu her öneride ve her
+  onayda çalışır. `unnest(string_to_array(…))` ile her ad birincil anahtardan aranıyor: **0,1 ms**
+  (iki plan kipinde de). Parçalar aynı (boş parça ve sondaki virgül dahil, yan yana koşularak bakıldı).
+- **Bulgu 2 — yazarın kitapları, orta boy yazarda yanlış plan.** Sıralama ve `LIMIT` yazarın
+  kitaplarıyla aynı düzeydeyken planlayıcı, kitabı çok ama katalogun küçük parçası olan yazarda "en
+  yeniler" index'inde yürüyüp her kitapta yazarı arıyordu (16c'deki "nadir tür" tuzağı):
+
+  | Yazar | Önce: ilk sayfa | Önce: şerit | Sonra: ilk sayfa | Sonra: şerit |
+  | --- | --- | --- | --- | --- |
+  | 3.113 kitap | 4,2 | 0,55 | 11,5 | 9,9 |
+  | 1.155 kitap | 30,0 | 8,9 | 5,9 | 6,2 |
+  | 865 kitap | 33,5 | 12,8 | 1,9 | 1,9 |
+  | 294 kitap ve altı | 0,8 ve altı | 0,9 ve altı | aynı | aynı |
+
+  Yazarın kitapları artık önce ayrı bir adımda okunuyor (`WITH mine AS MATERIALIZED`); maliyet
+  yazarın kitap sayısıyla sınırlı. **Bedeli:** en çok kitaplı tek yazarda ilk sayfa 4 → 11 ms, şerit
+  0,6 → 10 ms. En kötü durum 34 → 12 ms. Sonuçlar aynı (entegrasyon testleri ve E2E yeşil).
+- **Bilinen sınırlar (düzeltilmedi):**
+  - En çok kitaplı yazarın sayfası 7 + 11 ms (sayım + liste); maliyet kitap sayısıyla büyür. 10 bin
+    kitaplı bir yazar çıkarsa sayımı saklamak gerekir; bugün ölçülmüş bir sorun değil.
+  - Yönetici araması sıra taraması (9 ms, 52 bin yazar); yalnız yöneticiye açık, bilerek index'siz.
+  - **Yazar adı değişimi** kitaplarının metnini aynı işlemde yeniler: 21 kitaplı yazarda 16 ms, 3.113
+    kitaplı yazarda **2,7 sn** (1,9 sn'si arama belgesinin tetikleyicisi). Tek seferlik yönetici işi.
+  - Genel plan sütunu yalnız bilgi için: uygulama her bağlantıyı özel planla açar (16c).
+- **Canlı kontrol:** `e2e-live/author.spec.ts`, ziyaretçi olarak (oturumsuz, salt okunur; canlıya hiçbir
+  şey bırakmaz): demo kitabın sayfasında yazar bağlantısı var → yazar sayfası (başlık, kitap listede,
+  kitap sayısı listeyle tutarlı) → sayfa yenilenince aynı → kitaba dönüş → olmayan yazar adresi.
+  Yerel yığına karşı geçti; kitabın yazar bağı silinince "kitap bir yazar kaydına bağlı olmalı" diye
+  düştüğü görüldü. Live check iş akışı iki senaryoyu birlikte koşar (iş akışı dosyası değişmedi,
+  yalnız açıklaması).
+- **`make authors-check`:** yayında yazarsız kitap ve metni kayıtlardan farklı kitap sayısı; `0|0`
+  değilse hata koduyla çıkar. Yerel demo verisinde `0|0`, deney verisinde `0|183` (yukarıdaki yazım
+  çiftleri). Canlıya karşı koşmaz (yerel konteynere bağlanır); canlıdaki sayım yayın doğrulamasında
+  API üzerinden yapılır.
+- **Sınandı:** backend 23 pakette yeşil (gerçek Postgres ve Redis), lint temiz; arayüz typecheck
+  temiz, 565 birim testi yeşil; yerel E2E 22/22 yeni sorgularla.
+- **Sınanmadı:** canlı kontrol canlıda (19A yayınlanınca); süreler Supabase'te (yerel ölçüm; canlıda
+  her sorguya ağ gidiş-dönüşü eklenir); soğuk önbellek (ölçümler ısınmış tamponla); ortak yazarlı
+  kitapların 500 bin ölçeğinde davranışı (deney verisinde yok; demo verisinde ve testlerde var).
 
 ## 🪜 19B — adımlar (özet; 19A canlıya çıkınca ayrıntılanır)
 

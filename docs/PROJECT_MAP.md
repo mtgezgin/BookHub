@@ -33,6 +33,7 @@ gerçek bir problem doğunca eklendi; kodun içi Türkçe "neden böyle" yorumla
 cp .env.example .env            # bir kez
 make app-up                     # her şey konteynerde → http://localhost:3000
 make demo-seed                  # örnek katalog
+make authors-check              # yazar kayıtları ile books.author tutarlı mı (0|0 beklenir)
 make admin EMAIL=sen@ornek.com  # ilk admin (parola gizli sorulur)
 make smoke                      # MVP tanımını uçtan uca doğrula (25 kontrol)
 make e2e                        # gerçek tarayıcı (Playwright): yığını kendisi kaldırır

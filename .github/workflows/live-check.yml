@@ -1,6 +1,8 @@
 # Canlı kontrol (#128) — yayındaki sitede inceleme akışını üç tarayıcı bağlamıyla sınar:
 # okur kısmi spoiler'lı inceleme yazar, ziyaretçi parçayı düğmeyle açar, yönetici gizleyip geri açar,
 # okur siler. Senaryo: frontend/e2e-live/review.spec.ts.
+# Yanında salt okunur ikinci senaryo (Faz 19A): ziyaretçi bir kitaptan yazar sayfasına gidip döner
+# (frontend/e2e-live/author.spec.ts); hesap kullanmaz, canlıya hiçbir şey yazmaz.
 #
 # NEDEN: yayından sonraki doğrulamada bu iki şey tek oturumla görülemiyor (kendi incelemende okur kipi
 # ve "gizle" düğmesi yok); her yayında iki hesapla elle bakmak da yapılmıyordu. Kullanıcı kararı

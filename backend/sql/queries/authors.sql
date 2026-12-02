@@ -19,13 +19,22 @@ WHERE a.slug = $1
 -- Yazarın yayındaki kitapları, en yeni önce; id ikincil anahtar (kararlı sayfalama).
 -- Katalogdaki "önce kimlik, sonra görünüm" kalıbı (books.sql ListBooks): sayfa dar tablolarda
 -- seçilir, book_view'a yalnız o sayfanın satırları için gidilir.
+-- NEDEN `mine` MATERIALIZED: sıralama ve LIMIT yazarın kitaplarıyla aynı sorgu düzeyinde olunca
+-- planlayıcı, kitabı çok ama katalogun küçük bir parçası olan yazarda "en yeniler" index'inde yürüyüp
+-- her kitapta yazarı aramayı seçiyor (500 bin kitapta 865–1.155 kitaplı yazar: 30–34 ms; 16c'deki
+-- "nadir tür" tuzağı). Çit, önce yazarın kitaplarını (book_authors_author_idx) okutur; maliyet yazarın
+-- kitap sayısıyla sınırlı kalır: aynı yazarlarda 2–6 ms, en çok kitaplı yazarda (3.113) 11 ms.
+-- Bedeli: o tek yazarın ilk sayfası 4 → 11 ms (Faz 19A adım 5 ölçümü).
 -- name: ListBooksByAuthor :many
-WITH page AS (
+WITH mine AS MATERIALIZED (
     SELECT b.id, b.created_at
     FROM book_authors ba
     JOIN books b ON b.id = ba.book_id
     WHERE ba.author_id = sqlc.arg('author_id') AND b.status = 'APPROVED'
-    ORDER BY b.created_at DESC, b.id DESC
+), page AS (
+    SELECT m.id, m.created_at
+    FROM mine m
+    ORDER BY m.created_at DESC, m.id DESC
     LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset')
 )
 SELECT sqlc.embed(v) FROM page p
@@ -50,9 +59,13 @@ ORDER BY ba.position;
 -- taşımanın aynısı: virgülden böl, baştaki ve sondaki boşluğu at, katlanınca boş kalan parçayı
 -- atla, search_fold'u aynı olan yazım aynı yazardır. Eşleşmeyen adda author_id NULL döner.
 -- Benzerlik (bulanık) eşlemesi BİLEREK yok: yanlış kişiye bağlamak, bağlamamaktan kötüdür.
+-- NEDEN unnest(string_to_array) (taşımadaki regexp_split_to_table değil): planlayıcı o fonksiyonun
+-- kaç satır döneceğini bilmez (1000 varsayar) ve author_names'in TAMAMINI okuyup karma birleştirme
+-- kurar; dizinin boyunu ise bilir ve her adı birincil anahtardan arar. 52 bin yazarda 12,6 → 0,1 ms
+-- (Faz 19A adım 5 ölçümü). Düz ayırıcıda ikisi aynı parçaları verir.
 -- name: MatchAuthorNames :many
 SELECT p.ord::int AS ord, btrim(p.raw)::text AS name, an.author_id
-FROM regexp_split_to_table(sqlc.arg('author')::text, ',') WITH ORDINALITY AS p(raw, ord)
+FROM unnest(string_to_array(sqlc.arg('author')::text, ',')) WITH ORDINALITY AS p(raw, ord)
 LEFT JOIN author_names an ON an.name_fold = search_fold(p.raw)
 WHERE length(search_fold(p.raw)) > 0
 ORDER BY p.ord;
