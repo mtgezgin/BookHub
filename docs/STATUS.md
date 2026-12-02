@@ -3,9 +3,9 @@
 > **Yeni bir konuşma bunu İLK okusun.** Nerede olduğumuzu, kararları ve sıradaki adımı özetler.
 > Her faz sonunda güncellenir. "Neyin ne olduğu" için: [PROJECT_MAP.md](PROJECT_MAP.md).
 
-**Son güncelleme (2026-11-28):** Faz 1–16d canlıda · repo public (MIT) · canlı veritabanının şifreli
-yedeği canlıda · **Faz 17 (okuma takibi ve inceleme) ve 17C (zengin metinli inceleme) canlıda** ([Sıradaki](#sıradaki)). MVP (Faz 1–7, brief §15;
-`backend/scripts/mvp_smoke.sh` 25/25) + altyapı rayı (Docker, React, CI/CD, NGINX, Kubernetes) + oturum
+**Son güncelleme (2026-12-02):** Faz 1–16d canlıda · repo public (MIT) · canlı veritabanının şifreli
+yedeği canlıda · **Faz 17 (okuma takibi ve inceleme) ve 17C (zengin metinli inceleme) canlıda** · **Faz 19A (yazar kaydı ve yazar sayfası) canlıda** ([Sıradaki](#sıradaki)). MVP (Faz 1–7, brief §15;
+`backend/scripts/mvp_smoke.sh` 27/27) + altyapı rayı (Docker, React, CI/CD, NGINX, Kubernetes) + oturum
 sertleştirme (Faz 13) + ürün fazları 14–16d.
 
 - **Canlıda (2026-10-04'ten beri):** Northflank (`web` public, `api` private) + Supabase (Frankfurt) +
@@ -110,6 +110,7 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 | 16d | Arayüz veri katmanı: TanStack Query | ✅ (canlı 2026-11-22) |
 | 17 | Okuma takibi ve inceleme (raf ve ilerleme, okuma kısıtları, incelemeler; migration 0016–0018) | ✅ (canlı 2026-11-26; canlı doğrulama 2026-11-27) |
 | 17C | Zengin metinli inceleme ve seçici spoiler (belge olarak saklama, `internal/richtext`, Tiptap düzenleyicisi; migration 0019 genişletme, 0020 daraltma) | ✅ (canlı 2026-11-28; daraltma canlı 2026-11-30, #141) |
+| 19A | Yazar kaydı (genişletme): `authors`, `author_names`, `book_authors` (migration 0021), yazar sayfası, kitapta yazar bağlantıları, moderasyonda yazar çözme | ✅ (canlı 2026-12-02, #144; 19B edebiyatlar ve 19C daraltma sırada) |
 
 ## Faz 2'de ne oldu (özet)
 
@@ -226,7 +227,9 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    2026-11-27): zengin metinli inceleme ve seçici spoiler (REV-04, #128; **canlıda** 2026-11-28, PR #130 ve #131: migration `0019`, `internal/richtext`,
    Tiptap düzenleyicisi; [spec](phases/phase-17c-rich-reviews.md); daraltma **canlıda**
    2026-11-30, PR #142: migration `0020`, belge zorunlu, eski gövde kalktı) → yazarlar ve
-   edebiyatlar (CAT-05, DISC-06) → okuma özeti ve kişisel ana sayfa → bağlantı önizlemesi → notlar ve
+   edebiyatlar (CAT-05, DISC-06; **19A canlıda** 2026-12-02, PR #149: migration `0021`, yazar sayfası,
+   moderasyonda yazar çözme; [spec](phases/phase-19-authors-literatures.md); 19B edebiyatlar ve 19C
+   daraltma sırada) → okuma özeti ve kişisel ana sayfa → bağlantı önizlemesi → notlar ve
    alıntılar.
 3. **Kullanıcı adımları:** Northflank sağlık kontrolleri (panel), Grafana Cloud hesabı (#96). Sırlar
    artık Bitwarden'da (kullanıcının Mac'i yok; CLAUDE.md).
