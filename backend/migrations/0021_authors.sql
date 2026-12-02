@@ -29,9 +29,9 @@
 -- olmayan ad) 'yazar' kullanılır; 100 karakterden uzunsa kesilir (kelime sınırı aranmaz).
 -- Çakışan slug sayı alır ("strasse", "strasse-2"); sıra katlanmış ada göre, yani kararlıdır.
 --
--- GERİYE UYUM: yalnız yeni tablolar. Şu an canlıda çalışan kod onları bilmez; kitap ekleme sorgusu
--- testte 0021'den sonra çalıştırılır. Bu migration ile yeni kodun yayını arasında eski kodla
--- yayına alınan kitap yazarsız kalır; daraltma migration'ı taşımayı bir kez daha koşar (19C).
+-- GERİYE UYUM: yalnız yeni tablolar ve bir fonksiyon. Şu an canlıda çalışan kod onları bilmez; kitap
+-- ekleme sorgusu testte 0021'den sonra çalıştırılır. Bu migration ile yeni kodun yayını arasında eski
+-- kodla yayına alınan kitap yazarsız kalır; daraltma migration'ı taşımayı bir kez daha çağırır (19C).
 --
 -- KİLİT: books yalnız okunur. Tablolar yeni, kilit beklemez.
 
@@ -66,19 +66,28 @@ CREATE TABLE book_authors (
 -- "Bu yazarın kitapları" sorgusu için (birincil anahtar book_id ile başlar, bu yönde işe yaramaz).
 CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 
+-- Taşıma bir FONKSİYON: yazar kaydına bağlı olmayan, yayına girmiş kitapları yazar metinlerinden bağlar
+-- ve bağlanan kitap sayısını döner. Tekrar çağrılabilir (bağlı kitaba ve var olan yazara dokunmaz).
+-- Üç yerden çağrılır: bu migration, demo verisi (make demo-seed: kitapları migration'dan SONRA ekler)
+-- ve daraltma migration'ı (19C; ardından fonksiyonu siler). Uygulama kodu ÇAĞIRMAZ: çalışırken yazma
+-- yolu internal/authors'tır.
 -- +goose StatementBegin
-DO $$
+CREATE FUNCTION backfill_book_authors() RETURNS integer
+LANGUAGE plpgsql AS $$
 DECLARE
     rec     record;
     cand    text;
     n       integer;
     new_id  bigint;
+    linked  integer;
 BEGIN
-    CREATE TEMP TABLE m0021_parts ON COMMIT DROP AS
+    DROP TABLE IF EXISTS pg_temp.backfill_parts;
+    CREATE TEMP TABLE backfill_parts AS
     SELECT b.id AS book_id, p.ord, btrim(p.raw) AS name, search_fold(p.raw) AS fold
     FROM books b
     CROSS JOIN LATERAL regexp_split_to_table(b.author, ',') WITH ORDINALITY AS p(raw, ord)
     WHERE b.status IN ('APPROVED', 'ARCHIVED')
+      AND NOT EXISTS (SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id)
       AND length(search_fold(p.raw)) > 0;
 
     FOR rec IN
@@ -91,7 +100,8 @@ BEGIN
                        'ıøØłŁđĐABCDEFGHIJKLMNOPQRSTUVWXYZ',
                        'ioollddabcdefghijklmnopqrstuvwxyz'),
                    '[^a-z0-9]+', '-', 'g'), '-'), 100), '-'), ''), 'yazar') AS base
-        FROM (SELECT DISTINCT ON (fold) fold, name FROM m0021_parts ORDER BY fold, book_id, ord) f
+        FROM (SELECT DISTINCT ON (fold) fold, name FROM backfill_parts ORDER BY fold, book_id, ord) f
+        WHERE NOT EXISTS (SELECT 1 FROM author_names an WHERE an.name_fold = f.fold)
         ORDER BY f.fold
     LOOP
         cand := rec.base;
@@ -108,18 +118,25 @@ BEGIN
     SELECT x.book_id, x.author_id, row_number() OVER (PARTITION BY x.book_id ORDER BY x.ord)
     FROM (
         SELECT p.book_id, an.author_id, min(p.ord) AS ord
-        FROM m0021_parts p
+        FROM backfill_parts p
         JOIN author_names an ON an.name_fold = p.fold
         GROUP BY p.book_id, an.author_id
     ) x;
+
+    SELECT count(DISTINCT book_id) INTO linked FROM backfill_parts;
+    DROP TABLE backfill_parts;
+    RETURN linked;
 END
 $$;
 -- +goose StatementEnd
+
+SELECT backfill_book_authors();
 
 -- +goose Down
 -- Yazar kayıtları silinir; books.author hiç değişmediği için kitaplar bugünkü hâline döner.
 SET LOCAL lock_timeout = '5s';
 
+DROP FUNCTION backfill_book_authors();
 DROP TABLE book_authors;
 DROP TABLE author_names;
 DROP TABLE authors;

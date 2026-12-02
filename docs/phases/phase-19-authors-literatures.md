@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1 ve 2 commit'li, adım 3 yazıldı) ·
+> Durum: 🚧 **19A sürüyor** (spec ve K1–K4 onayı 2026-12-01; adım 1–3 commit'li, adım 4 yazıldı) ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -107,7 +107,8 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
 ```
 
 - **Taşıma:** yayına girmiş her kitabın (`APPROVED`, `ARCHIVED`) `author` metni virgülden bölünür;
-  `search_fold`'u aynı olan adlar tek yazardır. `books.author`'a **dokunulmaz**.
+  `search_fold`'u aynı olan adlar tek yazardır. `books.author`'a **dokunulmaz**. Taşıma yeniden
+  çağrılabilir bir fonksiyondur (`backfill_book_authors()`; adım 4 kaydı).
 - **Slug:** `search_fold(name)`'in boşlukları tire olmuş hâli (`fyodor-dostoyevski`). Çakışırsa
   sonuna sayı. Kuralın Go'daki karşılığıyla aynı sonucu verdiği testte karşılaştırılır (0020'deki
   yöntem).
@@ -256,6 +257,53 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
   (kartın tamamı zaten kitaba bağlantı; iç içe bağlantı erişilebilirlik hatası).
 - Moderasyon: bekleyen öneride eşleşmeyen adlar görünür; her biri için "var olan yazarı seç" ya da
   "yeni yazar aç". Hepsi çözülmeden "Onayla" kapalı.
+
+#### Adım 4 — kayıt (2026-12-02)
+
+- **Yazıldı:** `pages/Author.tsx` (`/authors/:slug`), `components/AuthorLinks.tsx` (yazar bağlantıları
+  ve "Yazarın diğer kitapları" şeridi), `pages/admin/AuthorResolver.tsx` (yazar çözme diyaloğu),
+  veri katmanı (`types.ts`, `client.ts`, `queries.ts`, `adminQueries.ts`), `e2e/moderation.spec.ts`.
+- **Davranış:**
+  - **Yazar sayfası:** ad, kitap sayısı, biyografi (düz metin olarak basılır), kitaplar 24'erli
+    sayfalarla. Olmayan yazar "Yazar bulunamadı" ekranı. Adres paylaşılabilir.
+  - **Kitap sayfası:** her yazar adı kendi sayfasına bağlantı, kapaktaki sırayla. Yazar kaydı yoksa
+    (ya da yayın sırasında eski API alanı göndermiyorsa) yazar metni bağlantısız yazılır.
+  - **"Yazarın diğer kitapları":** bu kitap hariç en çok altı kitap ve yazar sayfasına bağlantı.
+    Ortak yazarlı kitapta şerit ilk yazar içindir ve başlık adını taşır. Yazarın başka kitabı yoksa
+    ya da sorgu başarısızsa bölüm çizilmez (yardımcı içerik; "aynı türden kitaplar"daki kural).
+  - **Moderasyon:** onay (ve arşivden dönüş) 409 `authors_required` alırsa hata kutusu yerine diyalog
+    açılır. Kayıtlı olmayan adlar listelenir; her biri "Yeni yazar olarak aç" ile açılır ya da
+    yönetici var olan yazarları arayıp sırayla seçer. Adlar hazır olunca diyalogdaki "Onayla" çalışır.
+    Diyalog ancak onay geri çevrilince açılır: kuyrukta her satır için ayrı istek atılmaz.
+- **Bulunan ve düzeltilen boşluk — demo verisi yazarsız kalıyordu.** `make demo-seed` kitapları
+  migration'lardan **sonra** ekliyor; CI'ın E2E işinde ve taze yerel kurulumda 0021'in taşıması onları
+  görmüyordu (canlıda sorun yok: orada kitaplar migration'dan önce var).
+  - 0021'deki taşıma bir **fonksiyona** çevrildi: `backfill_book_authors()`. Yazar kaydına bağlı
+    olmayan, yayına girmiş kitapları bağlar ve bağlanan kitap sayısını döner; yeniden çağrılabilir,
+    bağlı kitaba ve var olan yazara dokunmaz.
+  - Üç çağıran: migration'ın kendisi, `make demo-seed`, ve daraltma migration'ı (19C; ardından
+    fonksiyonu siler). Uygulama kodu çağırmaz.
+  - **0021 değişti** (senin okuduğun hâlinden sonra): kurallar aynı, `DO` bloğu `CREATE FUNCTION` +
+    `SELECT` oldu; "yalnız bağsız kitaplar" ve "yazar yoksa aç" koşulları eklendi. Migration henüz
+    yayına çıkmadı. Teste "ikinci çağrı hiçbir şey yapmaz; sonradan eklenen kitap var olan yazarla
+    eşleşir" eklendi; sekiz mutasyon yine yakalandı.
+- **Sınandı:**
+  - Arayüz birim testleri: 34 dosyada 565 test yeşil (17 yeni: yazar sayfası 7, kitap sayfası 5,
+    moderasyon diyaloğu 5); typecheck temiz.
+  - Backend: 23 pakette yeşil (gerçek Postgres ve Redis), lint temiz.
+  - **Yerel E2E 22/22** (tam yığın, gerçek tarayıcı). Güncellenen moderasyon senaryosu: okur kayıtlı
+    olmayan bir yazarla öneriyor → yönetici "Onayla" → diyalog → "Yeni yazar olarak aç" → "Onayla" →
+    ziyaretçi kitabı buluyor → yazar bağlantısı → yazar sayfası (1 kitap; aynı yazarla önerilip
+    reddedilen kitap sayılmıyor) → sayfayı yeniliyor → kitaba dönüyor → olmayan yazar adresi.
+    Diyalogda ve yazar sayfasında axe (WCAG 2.1 A/AA) ihlalsiz.
+  - Yerel yığında demo verisi: 51 yazar, yayında yazarsız kitap 0, yazar kayıtlarından üretilen metin
+    her kitapta `books.author` ile aynı. Tarayıcıda gözle: kitap sayfasında yazar bağlantısı, yazar
+    sayfası, "Yazarın diğer kitapları" şeridi; konsolda hata yok.
+- **Paket boyutu (gzip):** giriş paketi 109,07 → 109,88 kB (+0,81; yazar sayfası ve şerit), moderasyon
+  parçası 2,29 → 3,45 kB (+1,16; diyalog). Düzenleyici parçası değişmedi.
+- **Sınanmadı:** ekran okuyucuyla gerçek kullanım (erişilebilirlik ağacı ve axe sınandı); diyalogdaki
+  "var olan yazarı seç" yolu gerçek tarayıcıda (birim testinde sınandı, E2E "yeni yazar" yolunu
+  izliyor); 500 bin kitapta ölçüm ve canlı kontrol senaryosu (adım 5).
 
 ### 5. Testler ve ölçüm
 

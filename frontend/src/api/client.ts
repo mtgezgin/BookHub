@@ -18,7 +18,7 @@
 // yalnızca UZUN ÖMÜRLÜ sırrın saldırganın sunucusuna KOPYALANMASINI engeller.
 
 import type {
-  AdminBook, Book, BookDetail, BookStatus, Comment, Genre, LibraryItem, LibraryStatus, MyRating,
+  AdminBook, AdminBookDetail, Author, AuthorRef, Book, BookDetail, BookStatus, Comment, Genre, LibraryItem, LibraryStatus, MyRating,
   NewBook, Page, PublicReview, RatingSummary, ReadingLogDates, ReadingPatch, Review, ReviewDraft, Session, Shelf,
   ShelfCommand, TopRated, User,
 } from "./types";
@@ -385,6 +385,10 @@ export const api = {
   book: (id: number) => request<BookDetail>("GET", `/api/books/${id}`),
   topRated: (limit = 10) => request<TopRated>("GET", `/api/books/top-rated${qs({ limit })}`),
   genres: () => request<Genre[]>("GET", "/api/genres"),
+  // Yazar sayfası (Faz 19A). Yayında kitabı olmayan yazar 404'tür.
+  author: (slug: string) => request<Author>("GET", `/api/authors/${encodeURIComponent(slug)}`),
+  authorBooks: (slug: string, p: { limit?: number; offset?: number }) =>
+    request<Page<Book>>("GET", `/api/authors/${encodeURIComponent(slug)}/books${qs(p)}`),
   suggest: (b: NewBook) => request<Book & { status: BookStatus }>("POST", "/api/books/suggestions", b),
 
   // Yorum + puan
@@ -428,6 +432,12 @@ export const api = {
   archive: (id: number) => request<AdminBook>("DELETE", `/api/admin/books/${id}`),
   restoreBook: (id: number) => request<AdminBook>("POST", `/api/admin/books/${id}/restore`),
   createGenre: (name: string) => request<Genre>("POST", "/api/admin/genres", { name }),
+  // Yazar kayıtları (Faz 19A): onayda "yazar kayıtlı değil" (409 authors_required) çıkınca kullanılır.
+  adminBook: (id: number) => request<AdminBookDetail>("GET", `/api/admin/books/${id}`),
+  createAuthor: (name: string) => request<AuthorRef & { bio: string }>("POST", "/api/admin/authors", { name }),
+  searchAuthors: (q: string) => request<{ items: AuthorRef[] }>("GET", `/api/admin/authors${qs({ q })}`),
+  setBookAuthors: (id: number, authorIds: number[]) =>
+    request<AdminBookDetail>("PUT", `/api/admin/books/${id}/authors`, { author_ids: authorIds }),
   deleteComment: (id: number) => request<void>("DELETE", `/api/admin/comments/${id}`),
   hideReview: (id: number, reason: string) => request<Review>("POST", `/api/admin/reviews/${id}/hide`, { reason }),
   unhideReview: (id: number) => request<Review>("POST", `/api/admin/reviews/${id}/unhide`),

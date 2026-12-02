@@ -6,6 +6,7 @@ import {
   useAddComment, useBook, useBooks, useComments, useDeleteComment, useMyRating, useRateBook, useRatingSummary,
 } from "../api/queries";
 import { useAuth } from "../auth/AuthContext";
+import { AuthorLinks, AuthorStrip } from "../components/AuthorLinks";
 import { BookCard } from "../components/BookCard";
 import { BookCover } from "../components/BookCover";
 import { EditionStrip, PrimaryEditionNote } from "../components/EditionStrip";
@@ -177,8 +178,8 @@ function BookDetailView() {
   const shownError = addComment.error ?? deleteComment.error ?? rating.error
     ?? commentsQuery.error ?? summaryQuery.error ?? myRating.error;
   const max = Math.max(1, ...(summary?.distribution.map((d) => d.votes) ?? [1]));
+  // Yazar(lar) ayrı çizilir (yazar sayfasına bağlantı, Faz 19A); meta satırının kalanı düz metin.
   const meta = [
-    book.author,
     book.publication_year,
     book.page_count ? `${book.page_count} sayfa` : null,
     languageName(book.language),
@@ -200,7 +201,10 @@ function BookDetailView() {
         </div>
         <header className="flex flex-col gap-3 self-end [grid-area:header] md:self-start md:pt-2">
           <h1 id="book-title" className="text-2xl font-semibold sm:text-4xl">{book.title}</h1>
-          <p className="text-sm text-muted-foreground sm:text-base">{meta.join(" · ")}</p>
+          <p className="text-sm text-muted-foreground sm:text-base">
+            <AuthorLinks authors={book.authors} fallback={book.author} />
+            {meta.length > 0 && ` · ${meta.join(" · ")}`}
+          </p>
           {book.genres.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {book.genres.map((g) => (
@@ -309,6 +313,8 @@ function BookDetailView() {
           </section>
         </div>
       </article>
+
+      {book.authors?.[0] && <AuthorStrip author={book.authors[0]} bookId={book.id} sole={book.authors.length === 1} />}
 
       {similar && similar.length > 0 && (
         <section aria-labelledby="similar-heading" className="mx-auto mt-16 max-w-5xl border-t pt-10">

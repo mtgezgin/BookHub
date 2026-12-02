@@ -96,6 +96,7 @@ func TestMigration0021Authors(t *testing.T) {
 		}
 	}
 	assertLiveCodeAfter0021(t, db)
+	assertBackfillRepeatable0021(t, db)
 	assertConstraints0021(t, db)
 
 	if _, err := provider.DownTo(ctx, 20); err != nil {
@@ -104,9 +105,12 @@ func TestMigration0021Authors(t *testing.T) {
 	if db.count(`SELECT count(*) FROM information_schema.tables WHERE table_name IN ('authors', 'author_names', 'book_authors')`) != 0 {
 		t.Error("Down üç tabloyu da kaldırmalı")
 	}
-	// Testte bir kitap silindi, bir kitap eklendi: sayı baştakiyle aynı.
-	if got := db.count(`SELECT count(*) FROM books`); got != len(m0021Books) {
-		t.Errorf("Down kitaplara dokunmamalı: %d kitap, beklenen %d", got, len(m0021Books))
+	if db.count(`SELECT count(*) FROM pg_proc WHERE proname = 'backfill_book_authors'`) != 0 {
+		t.Error("Down taşıma fonksiyonunu da kaldırmalı")
+	}
+	// Testte bir kitap silindi, üç kitap eklendi.
+	if got := db.count(`SELECT count(*) FROM books`); got != len(m0021Books)+2 {
+		t.Errorf("Down kitaplara dokunmamalı: %d kitap, beklenen %d", got, len(m0021Books)+2)
 	}
 }
 
@@ -190,6 +194,38 @@ func assertLiveCodeAfter0021(t *testing.T, db schemaDB) {
 	db.must(liveCreateBook, "Sonradan", "sonradan", "Yeni Yazar", "", nil, "tr", "APPROVED", nil)
 	if db.count(`SELECT count(*) FROM book_authors ba JOIN books b ON b.id = ba.book_id WHERE b.slug = 'sonradan'`) != 0 {
 		t.Error("eski kodun eklediği kitabın yazar bağı olmamalı")
+	}
+}
+
+// assertBackfillRepeatable0021: taşıma fonksiyonu yeniden çağrılabilir. Bağlı kitaplara ve var olan
+// yazarlara dokunmaz; yalnız sonradan eklenmiş bağsız kitapları bağlar (demo verisi ve daraltma
+// migration'ı böyle kullanır). Eski kodun eklediği "sonradan" kitabı da burada bağlanır.
+func assertBackfillRepeatable0021(t *testing.T, db schemaDB) {
+	t.Helper()
+	before := db.count(`SELECT count(*) FROM authors`)
+	links := db.count(`SELECT count(*) FROM book_authors`)
+	// Var olan bir yazar (farklı yazımla) + yeni bir yazar; bekleyen kitap yine taşınmaz.
+	db.must(`INSERT INTO books (title, slug, author, language, status) VALUES
+		('Yeni', 'yeni-kitap', 'FYODOR DOSTOYEVSKİ, Yepyeni Yazar', 'tr', 'APPROVED'),
+		('Bekleyen', 'yeni-bekleyen', 'Hâlâ Bekleyen', 'tr', 'PENDING')`)
+	if got := db.count(`SELECT backfill_book_authors()`); got != 2 {
+		t.Errorf("iki bağsız kitap bağlanmalı (sonradan + yeni-kitap): %d", got)
+	}
+	if got := db.count(`SELECT count(*) FROM authors`); got != before+2 {
+		t.Errorf("yalnız iki yeni yazar açılmalı (Yeni Yazar, Yepyeni Yazar): %d → %d", before, got)
+	}
+	if got := db.count(`SELECT count(*) FROM book_authors`); got != links+3 {
+		t.Errorf("üç yeni bağ bekleniyordu: %d → %d", links, got)
+	}
+	if db.count(`SELECT count(*) FROM book_authors ba JOIN books b ON b.id = ba.book_id JOIN authors a ON a.id = ba.author_id
+		WHERE b.slug = 'yeni-kitap' AND a.slug = 'fyodor-dostoyevski' AND ba.position = 1`) != 1 {
+		t.Error("var olan yazar farklı yazımla da eşleşmeli ve yeniden açılmamalı")
+	}
+	if got := db.count(`SELECT backfill_book_authors()`); got != 0 {
+		t.Errorf("ikinci çağrı hiçbir şey yapmamalı: %d", got)
+	}
+	if db.count(`SELECT count(*) FROM authors`) != before+2 || db.count(`SELECT count(*) FROM book_authors`) != links+3 {
+		t.Error("ikinci çağrı yazar ya da bağ eklememeli")
 	}
 }
 

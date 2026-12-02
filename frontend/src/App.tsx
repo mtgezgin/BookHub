@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "./components/ui/button";
 import { cn } from "./lib/utils";
 import { Account } from "./pages/Account";
 import { Login, Register } from "./pages/Auth";
+import { AuthorPage } from "./pages/Author";
 import { BookDetail } from "./pages/BookDetail";
 import { Home } from "./pages/Home";
 import { Suggest } from "./pages/Suggest";
@@ -99,6 +100,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/books/:id" element={<BookDetail />} />
+          <Route path="/authors/:slug" element={<AuthorPage />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/library" element={<RequireRole><Suspense fallback={<p className="text-muted-foreground">Yükleniyor…</p>}><Library /></Suspense></RequireRole>} />

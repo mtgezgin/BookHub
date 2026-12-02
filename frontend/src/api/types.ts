@@ -43,8 +43,25 @@ export interface Edition {
   is_primary: boolean;
 }
 
-/** GET /api/books/{id}: liste öğesinin alanları + baskılar (yalnız detayda; varsayılan önce). */
-export type BookDetail = Book & { editions: Edition[] };
+/** Bir kitabın yanında gelen yazar kaydı (Faz 19A): sayfasına bağlanmaya yetecek kadar. */
+export interface AuthorRef {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+/**
+ * GET /api/books/{id}: liste öğesinin alanları + baskılar (varsayılan önce) + yazar kayıtları (kapaktaki
+ * sırayla). Liste uçları ikisini de taşımaz. `authors` isteğe bağlı: yayın sırasında birkaç dakika eski
+ * API ile konuşan yeni arayüz alanı bulamaz ve `author` metnini gösterir; kayda bağlanmamış kitapta boş dizidir.
+ */
+export type BookDetail = Book & { editions: Edition[]; authors?: AuthorRef[] };
+
+/** GET /api/authors/{slug}: herkese açık yazar sayfası. book_count yalnız yayındaki kitapları sayar. */
+export interface Author extends AuthorRef {
+  bio: string;
+  book_count: number;
+}
 
 export interface Page<T> {
   items: T[];
@@ -67,6 +84,17 @@ export interface AdminBook extends Book {
   rejection_reason: string | null;
   moderated_by: number | null;
   moderated_at: string | null;
+}
+
+/**
+ * GET /api/admin/books/{id} ve kitabı değiştiren yönetici uçları: kuyruk öğesi + yazar kayıtları.
+ * unmatched_authors: bağsız kitabın yazar metnindeki KAYITLI OLMAYAN adlar; boşsa onay yazar yüzünden
+ * takılmaz.
+ */
+export interface AdminBookDetail extends AdminBook {
+  editions: Edition[];
+  authors: AuthorRef[];
+  unmatched_authors: string[];
 }
 
 export interface User {
