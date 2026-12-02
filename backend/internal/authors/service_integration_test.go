@@ -60,47 +60,57 @@ func TestServiceCreateRealDB(t *testing.T) {
 		t.Errorf("ad kırpılmalı, adres türetilmeli: %+v", a)
 	}
 
-	t.Run("aynı ad, farklı yazım → ErrNameTaken", func(t *testing.T) {
-		if _, err := s.Create(ctx, admin, CreateParams{Name: "STRAßE şair " + tag}); !errors.Is(err, ErrNameTaken) {
-			t.Errorf("istenen ErrNameTaken, gelen %v", err)
-		}
-	})
+	t.Run("aynı ad, farklı yazım → ErrNameTaken", func(t *testing.T) { createSameNameOtherSpelling(t, s, ctx, admin, tag) })
 
-	t.Run("farklı ad, aynı adres → numaralanır", func(t *testing.T) {
-		// "Straße" katlanınca "strase", "Strasse" ise "strasse": iki ayrı yazar; adresleri aynı tabandan.
-		b, err := s.Create(ctx, admin, CreateParams{Name: "Strasse Şair " + tag})
-		if err != nil {
-			t.Fatalf("Create: %v", err)
-		}
-		if b.Slug != a.Slug+"-2" {
-			t.Errorf("ikinci yazarın adresi = %q, beklenen %q", b.Slug, a.Slug+"-2")
-		}
-	})
+	t.Run("farklı ad, aynı adres → numaralanır", func(t *testing.T) { createSlugNumbered(t, s, ctx, admin, tag, a) })
 
-	t.Run("verilen adres doluysa → ErrDuplicateSlug, yazar açılmaz", func(t *testing.T) {
-		name := "Başka Biri " + tag
-		if _, err := s.Create(ctx, admin, CreateParams{Name: name, Slug: a.Slug}); !errors.Is(err, ErrDuplicateSlug) {
-			t.Errorf("istenen ErrDuplicateSlug, gelen %v", err)
-		}
-		if _, err := db.New(pool).AuthorIDByName(ctx, name); !errors.Is(err, pgx.ErrNoRows) {
-			t.Errorf("başarısız açmanın yazım satırı kalmamalı: %v", err)
-		}
-	})
+	t.Run("verilen adres doluysa → ErrDuplicateSlug, yazar açılmaz", func(t *testing.T) { createGivenSlugTaken(t, pool, s, ctx, admin, tag, a) })
 
-	t.Run("geçersiz ad → ErrInvalidName", func(t *testing.T) {
-		for _, name := range []string{"", "   ", "Soyad, Ad " + tag, "...", "—"} {
-			if _, err := s.Create(ctx, admin, CreateParams{Name: name}); !errors.Is(err, ErrInvalidName) {
-				t.Errorf("%q: istenen ErrInvalidName, gelen %v", name, err)
-			}
-		}
-	})
+	t.Run("geçersiz ad → ErrInvalidName", func(t *testing.T) { createInvalidName(t, s, ctx, admin, tag) })
 
-	t.Run("denetim kaydı yazılır", func(t *testing.T) {
-		var n int
-		if err := pool.QueryRow(ctx, "SELECT count(*) FROM audit_logs WHERE entity_type = 'author' AND entity_id = $1 AND action = 'author.create' AND actor_id = $2", a.ID, admin).Scan(&n); err != nil || n != 1 {
-			t.Errorf("author.create kaydı: %d (%v)", n, err)
+	t.Run("denetim kaydı yazılır", func(t *testing.T) { createWritesAudit(t, pool, ctx, admin, a) })
+}
+
+func createSameNameOtherSpelling(t *testing.T, s *Service, ctx context.Context, admin int64, tag string) {
+	if _, err := s.Create(ctx, admin, CreateParams{Name: "STRAßE şair " + tag}); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("istenen ErrNameTaken, gelen %v", err)
+	}
+}
+
+func createSlugNumbered(t *testing.T, s *Service, ctx context.Context, admin int64, tag string, a db.Author) {
+	// "Straße" katlanınca "strase", "Strasse" ise "strasse": iki ayrı yazar; adresleri aynı tabandan.
+	b, err := s.Create(ctx, admin, CreateParams{Name: "Strasse Şair " + tag})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if b.Slug != a.Slug+"-2" {
+		t.Errorf("ikinci yazarın adresi = %q, beklenen %q", b.Slug, a.Slug+"-2")
+	}
+}
+
+func createGivenSlugTaken(t *testing.T, pool *pgxpool.Pool, s *Service, ctx context.Context, admin int64, tag string, a db.Author) {
+	name := "Başka Biri " + tag
+	if _, err := s.Create(ctx, admin, CreateParams{Name: name, Slug: a.Slug}); !errors.Is(err, ErrDuplicateSlug) {
+		t.Errorf("istenen ErrDuplicateSlug, gelen %v", err)
+	}
+	if _, err := db.New(pool).AuthorIDByName(ctx, name); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("başarısız açmanın yazım satırı kalmamalı: %v", err)
+	}
+}
+
+func createInvalidName(t *testing.T, s *Service, ctx context.Context, admin int64, tag string) {
+	for _, name := range []string{"", "   ", "Soyad, Ad " + tag, "...", "—"} {
+		if _, err := s.Create(ctx, admin, CreateParams{Name: name}); !errors.Is(err, ErrInvalidName) {
+			t.Errorf("%q: istenen ErrInvalidName, gelen %v", name, err)
 		}
-	})
+	}
+}
+
+func createWritesAudit(t *testing.T, pool *pgxpool.Pool, ctx context.Context, admin int64, a db.Author) {
+	var n int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM audit_logs WHERE entity_type = 'author' AND entity_id = $1 AND action = 'author.create' AND actor_id = $2", a.ID, admin).Scan(&n); err != nil || n != 1 {
+		t.Errorf("author.create kaydı: %d (%v)", n, err)
+	}
 }
 
 // TestServiceUpdateRealDB: ad değişince yazarın geçtiği bütün kitapların metni yenilenir (ortak
@@ -149,63 +159,77 @@ func TestServiceUpdateRealDB(t *testing.T) {
 		t.Errorf("ortak yazarlı kitabın metni = %q (yayında olmayan kitap da yenilenir)", text)
 	}
 
-	t.Run("eski yazım da yeni yazım da bu yazarla eşleşir", func(t *testing.T) {
-		m, err := Resolve(ctx, db.New(pool), old+", "+renamed)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !m.Complete() || !slices.Equal(m.IDs, []int64{a.ID, a.ID}) {
-			t.Errorf("iki yazım da aynı yazar olmalı: %+v", m)
-		}
-	})
+	t.Run("eski yazım da yeni yazım da bu yazarla eşleşir", func(t *testing.T) { updateBothSpellingsMatch(t, pool, ctx, a, old, renamed) })
 
-	t.Run("yalnız biyografi: kanca çağrılmaz, kitaplara dokunulmaz", func(t *testing.T) {
-		before := hooks
-		b2 := "Daha uzun biyografi."
-		if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Bio: &b2}); err != nil {
-			t.Fatal(err)
-		}
-		if hooks != before {
-			t.Errorf("biyografi değişimi önbelleği düşürmemeli")
-		}
-	})
+	t.Run("yalnız biyografi: kanca çağrılmaz, kitaplara dokunulmaz", func(t *testing.T) { updateBioOnly(t, s, ctx, admin, a, &hooks) })
 
-	t.Run("yalnız büyük/küçük harf değişimi: kendi yazımıdır, hata değil", func(t *testing.T) {
-		upper := "FYODOR DOSTOYEVSKI " + tag
-		got, err := s.Update(ctx, admin, a.ID, UpdateParams{Name: &upper})
-		if err != nil || got.Name != upper {
-			t.Fatalf("Update: %+v %v", got, err)
-		}
-		if text := bookAuthorText(t, pool, solo); text != upper {
-			t.Errorf("kitabın metni yeni yazımı izlemeli: %q", text)
-		}
-	})
+	t.Run("yalnız büyük/küçük harf değişimi: kendi yazımıdır, hata değil", func(t *testing.T) { updateCaseOnly(t, pool, s, admin, tag, a, solo) })
 
-	t.Run("başka yazarın adı → ErrNameTaken, hiçbir şey değişmez", func(t *testing.T) {
-		before := bookAuthorText(t, pool, joint)
-		if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Name: &other.Name}); !errors.Is(err, ErrNameTaken) {
-			t.Errorf("istenen ErrNameTaken, gelen %v", err)
-		}
-		if bookAuthorText(t, pool, joint) != before {
-			t.Error("başarısız güncelleme kitap metnini değiştirmemeli")
-		}
-	})
+	t.Run("başka yazarın adı → ErrNameTaken, hiçbir şey değişmez", func(t *testing.T) { updateNameTaken(t, pool, s, admin, a, other, joint) })
 
-	t.Run("başka yazarın adresi → ErrDuplicateSlug", func(t *testing.T) {
-		if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Slug: &other.Slug}); !errors.Is(err, ErrDuplicateSlug) {
-			t.Errorf("istenen ErrDuplicateSlug, gelen %v", err)
-		}
-	})
+	t.Run("başka yazarın adresi → ErrDuplicateSlug", func(t *testing.T) { updateSlugTaken(t, s, ctx, admin, a, other) })
 
-	t.Run("geçersiz ad ve olmayan yazar", func(t *testing.T) {
-		bad := "Soyad, Ad"
-		if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Name: &bad}); !errors.Is(err, ErrInvalidName) {
-			t.Errorf("istenen ErrInvalidName, gelen %v", err)
-		}
-		if _, err := s.Update(ctx, admin, -1, UpdateParams{Bio: &bio}); !errors.Is(err, ErrNotFound) {
-			t.Errorf("istenen ErrNotFound, gelen %v", err)
-		}
-	})
+	t.Run("geçersiz ad ve olmayan yazar", func(t *testing.T) { updateInvalid(t, s, ctx, admin, a, bio) })
+}
+
+func updateBothSpellingsMatch(t *testing.T, pool *pgxpool.Pool, ctx context.Context, a db.Author, old string, renamed string) {
+	m, err := Resolve(ctx, db.New(pool), old+", "+renamed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Complete() || !slices.Equal(m.IDs, []int64{a.ID, a.ID}) {
+		t.Errorf("iki yazım da aynı yazar olmalı: %+v", m)
+	}
+}
+
+func updateBioOnly(t *testing.T, s *Service, ctx context.Context, admin int64, a db.Author, hooks *int) {
+	before := *hooks
+	b2 := "Daha uzun biyografi."
+	if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Bio: &b2}); err != nil {
+		t.Fatal(err)
+	}
+	if *hooks != before {
+		t.Errorf("biyografi değişimi önbelleği düşürmemeli")
+	}
+}
+
+func updateCaseOnly(t *testing.T, pool *pgxpool.Pool, s *Service, admin int64, tag string, a db.Author, solo int64) {
+	ctx := context.Background()
+	upper := "FYODOR DOSTOYEVSKI " + tag
+	got, err := s.Update(ctx, admin, a.ID, UpdateParams{Name: &upper})
+	if err != nil || got.Name != upper {
+		t.Fatalf("Update: %+v %v", got, err)
+	}
+	if text := bookAuthorText(t, pool, solo); text != upper {
+		t.Errorf("kitabın metni yeni yazımı izlemeli: %q", text)
+	}
+}
+
+func updateNameTaken(t *testing.T, pool *pgxpool.Pool, s *Service, admin int64, a db.Author, other db.Author, joint int64) {
+	ctx := context.Background()
+	before := bookAuthorText(t, pool, joint)
+	if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Name: &other.Name}); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("istenen ErrNameTaken, gelen %v", err)
+	}
+	if bookAuthorText(t, pool, joint) != before {
+		t.Error("başarısız güncelleme kitap metnini değiştirmemeli")
+	}
+}
+
+func updateSlugTaken(t *testing.T, s *Service, ctx context.Context, admin int64, a db.Author, other db.Author) {
+	if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Slug: &other.Slug}); !errors.Is(err, ErrDuplicateSlug) {
+		t.Errorf("istenen ErrDuplicateSlug, gelen %v", err)
+	}
+}
+
+func updateInvalid(t *testing.T, s *Service, ctx context.Context, admin int64, a db.Author, bio string) {
+	bad := "Soyad, Ad"
+	if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Name: &bad}); !errors.Is(err, ErrInvalidName) {
+		t.Errorf("istenen ErrInvalidName, gelen %v", err)
+	}
+	if _, err := s.Update(ctx, admin, -1, UpdateParams{Bio: &bio}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("istenen ErrNotFound, gelen %v", err)
+	}
 }
 
 // TestSearchRealDB: yönetici araması adın içinde geçen metni, yazım çeşitleriyle ve Türkçe harfe

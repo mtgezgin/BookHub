@@ -59,113 +59,127 @@ func doAs(t *testing.T, d deps, role, method, url, body string) *httptest.Respon
 var storedAuthor = db.Author{ID: 9, Name: "Sabahattin Ali", Slug: "sabahattin-ali", Bio: "Öykücü."}
 
 func TestHandleCreateAuthor(t *testing.T) {
-	t.Run("ad kırpılır; slug ve biyografi isteğe bağlı → 201", func(t *testing.T) {
+	t.Run("ad kırpılır; slug ve biyografi isteğe bağlı → 201", createAuthorOK)
+
+	t.Run("geçersiz gövde → 400, servis çağrılmaz", createAuthorBadBody)
+
+	t.Run("servis hataları", createAuthorServiceErrors)
+
+	t.Run("yönetici olmayan → 403; girişsiz → 401", createAuthorUnauthorized)
+}
+
+func createAuthorOK(t *testing.T) {
+	fake := &fakeAuthorAdmin{author: storedAuthor}
+	rec := doAs(t, deps{authorAdmin: fake}, "ADMIN", http.MethodPost, "/api/admin/authors", `{"name":"  Sabahattin Ali  "}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("durum kodu: istenen 201, gelen %d (gövde: %s)", rec.Code, rec.Body)
+	}
+	if fake.gotCreate != (authors.CreateParams{Name: "Sabahattin Ali"}) || fake.gotActor == 0 {
+		t.Errorf("servise giden: %+v (aktör %d)", fake.gotCreate, fake.gotActor)
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	checkContract(t, body, []string{"id", "name", "slug", "bio"})
+}
+
+func createAuthorBadBody(t *testing.T) {
+	for name, body := range map[string]string{
+		"ad yok":            `{"bio":"x"}`,
+		"boş ad":            `{"name":"   "}`,
+		"virgüllü ad":       `{"name":"Ali, Sabahattin"}`,
+		"yalnız noktalama":  `{"name":"..."}`,
+		"uzun ad":           `{"name":"` + strings.Repeat("a", maxAuthorLen+1) + `"}`,
+		"kötü slug":         `{"name":"Ad","slug":"Kötü Slug"}`,
+		"uzun biyografi":    `{"name":"Ad","bio":"` + strings.Repeat("a", maxAuthorBioLen+1) + `"}`,
+		"bilinmeyen alan":   `{"name":"Ad","id":5}`,
+		"denetim karakteri": `{"name":"Ad\u0000"}`,
+	} {
 		fake := &fakeAuthorAdmin{author: storedAuthor}
-		rec := doAs(t, deps{authorAdmin: fake}, "ADMIN", http.MethodPost, "/api/admin/authors", `{"name":"  Sabahattin Ali  "}`)
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("durum kodu: istenen 201, gelen %d (gövde: %s)", rec.Code, rec.Body)
+		rec := doAs(t, deps{authorAdmin: fake}, "ADMIN", http.MethodPost, "/api/admin/authors", body)
+		if rec.Code != http.StatusBadRequest || fake.calls != 0 {
+			t.Errorf("%s: istenen 400 ve servissiz, gelen %d (çağrı %d)", name, rec.Code, fake.calls)
 		}
-		if fake.gotCreate != (authors.CreateParams{Name: "Sabahattin Ali"}) || fake.gotActor == 0 {
-			t.Errorf("servise giden: %+v (aktör %d)", fake.gotCreate, fake.gotActor)
-		}
-		var body map[string]json.RawMessage
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
-		}
-		checkContract(t, body, []string{"id", "name", "slug", "bio"})
-	})
+	}
+}
 
-	t.Run("geçersiz gövde → 400, servis çağrılmaz", func(t *testing.T) {
-		for name, body := range map[string]string{
-			"ad yok":            `{"bio":"x"}`,
-			"boş ad":            `{"name":"   "}`,
-			"virgüllü ad":       `{"name":"Ali, Sabahattin"}`,
-			"yalnız noktalama":  `{"name":"..."}`,
-			"uzun ad":           `{"name":"` + strings.Repeat("a", maxAuthorLen+1) + `"}`,
-			"kötü slug":         `{"name":"Ad","slug":"Kötü Slug"}`,
-			"uzun biyografi":    `{"name":"Ad","bio":"` + strings.Repeat("a", maxAuthorBioLen+1) + `"}`,
-			"bilinmeyen alan":   `{"name":"Ad","id":5}`,
-			"denetim karakteri": `{"name":"Ad\u0000"}`,
-		} {
-			fake := &fakeAuthorAdmin{author: storedAuthor}
-			rec := doAs(t, deps{authorAdmin: fake}, "ADMIN", http.MethodPost, "/api/admin/authors", body)
-			if rec.Code != http.StatusBadRequest || fake.calls != 0 {
-				t.Errorf("%s: istenen 400 ve servissiz, gelen %d (çağrı %d)", name, rec.Code, fake.calls)
-			}
+func createAuthorServiceErrors(t *testing.T) {
+	for err, want := range map[error]struct {
+		status int
+		code   string
+	}{
+		authors.ErrNameTaken:     {http.StatusConflict, "author_exists"},
+		authors.ErrDuplicateSlug: {http.StatusConflict, "slug_conflict"},
+		authors.ErrInvalidName:   {http.StatusBadRequest, "validation_error"},
+		errors.New("pgx: gizli"): {http.StatusInternalServerError, "internal"},
+	} {
+		rec := doAs(t, deps{authorAdmin: &fakeAuthorAdmin{err: err}}, "ADMIN", http.MethodPost, "/api/admin/authors", `{"name":"Ad"}`)
+		if rec.Code != want.status || errorCode(t, rec) != want.code {
+			t.Errorf("%v: istenen %d %s, gelen %d %s", err, want.status, want.code, rec.Code, rec.Body)
 		}
-	})
+		if strings.Contains(rec.Body.String(), "gizli") {
+			t.Errorf("ham hata sızdı: %s", rec.Body)
+		}
+	}
+}
 
-	t.Run("servis hataları", func(t *testing.T) {
-		for err, want := range map[error]struct {
-			status int
-			code   string
-		}{
-			authors.ErrNameTaken:     {http.StatusConflict, "author_exists"},
-			authors.ErrDuplicateSlug: {http.StatusConflict, "slug_conflict"},
-			authors.ErrInvalidName:   {http.StatusBadRequest, "validation_error"},
-			errors.New("pgx: gizli"): {http.StatusInternalServerError, "internal"},
-		} {
-			rec := doAs(t, deps{authorAdmin: &fakeAuthorAdmin{err: err}}, "ADMIN", http.MethodPost, "/api/admin/authors", `{"name":"Ad"}`)
-			if rec.Code != want.status || errorCode(t, rec) != want.code {
-				t.Errorf("%v: istenen %d %s, gelen %d %s", err, want.status, want.code, rec.Code, rec.Body)
-			}
-			if strings.Contains(rec.Body.String(), "gizli") {
-				t.Errorf("ham hata sızdı: %s", rec.Body)
-			}
-		}
-	})
-
-	t.Run("yönetici olmayan → 403; girişsiz → 401", func(t *testing.T) {
-		fake := &fakeAuthorAdmin{author: storedAuthor}
-		h := deps{authorAdmin: fake}
-		if rec := doAs(t, h, "USER", http.MethodPost, "/api/admin/authors", `{"name":"Ad"}`); rec.Code != http.StatusForbidden {
-			t.Errorf("okur: istenen 403, gelen %d", rec.Code)
-		}
-		h.tokens = fakeVerifier{}
-		if rec := do(t, newRouter(h), http.MethodPost, "/api/admin/authors", `{"name":"Ad"}`); rec.Code != http.StatusUnauthorized {
-			t.Errorf("girişsiz: istenen 401, gelen %d", rec.Code)
-		}
-		if fake.calls != 0 {
-			t.Errorf("yetkisiz istek servise ulaşmamalı")
-		}
-	})
+func createAuthorUnauthorized(t *testing.T) {
+	fake := &fakeAuthorAdmin{author: storedAuthor}
+	h := deps{authorAdmin: fake}
+	if rec := doAs(t, h, "USER", http.MethodPost, "/api/admin/authors", `{"name":"Ad"}`); rec.Code != http.StatusForbidden {
+		t.Errorf("okur: istenen 403, gelen %d", rec.Code)
+	}
+	h.tokens = fakeVerifier{}
+	if rec := do(t, newRouter(h), http.MethodPost, "/api/admin/authors", `{"name":"Ad"}`); rec.Code != http.StatusUnauthorized {
+		t.Errorf("girişsiz: istenen 401, gelen %d", rec.Code)
+	}
+	if fake.calls != 0 {
+		t.Errorf("yetkisiz istek servise ulaşmamalı")
+	}
 }
 
 func TestHandleUpdateAuthor(t *testing.T) {
-	t.Run("yalnız gönderilen alanlar servise gider", func(t *testing.T) {
+	t.Run("yalnız gönderilen alanlar servise gider", updateAuthorPartial)
+
+	t.Run("boş gövde, geçersiz alan, geçersiz id → 400", updateAuthorBadRequest)
+
+	t.Run("olmayan yazar → 404; adı başkasının → 409", updateAuthorServiceErrors)
+}
+
+func updateAuthorPartial(t *testing.T) {
+	fake := &fakeAuthorAdmin{author: storedAuthor}
+	rec := doAs(t, deps{authorAdmin: fake}, "ADMIN", http.MethodPatch, "/api/admin/authors/9", `{"bio":" Yeni. "}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("durum kodu: istenen 200, gelen %d (gövde: %s)", rec.Code, rec.Body)
+	}
+	if fake.gotID != 9 || fake.gotUpdate.Name != nil || fake.gotUpdate.Slug != nil || fake.gotUpdate.Bio == nil || *fake.gotUpdate.Bio != "Yeni." {
+		t.Errorf("servise giden: id=%d %+v", fake.gotID, fake.gotUpdate)
+	}
+}
+
+func updateAuthorBadRequest(t *testing.T) {
+	for name, tc := range map[string][2]string{
+		"alan yok":      {"/api/admin/authors/9", `{}`},
+		"virgüllü ad":   {"/api/admin/authors/9", `{"name":"A, B"}`},
+		"boş ad":        {"/api/admin/authors/9", `{"name":""}`},
+		"id sayı değil": {"/api/admin/authors/abc", `{"bio":"x"}`},
+	} {
 		fake := &fakeAuthorAdmin{author: storedAuthor}
-		rec := doAs(t, deps{authorAdmin: fake}, "ADMIN", http.MethodPatch, "/api/admin/authors/9", `{"bio":" Yeni. "}`)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("durum kodu: istenen 200, gelen %d (gövde: %s)", rec.Code, rec.Body)
+		rec := doAs(t, deps{authorAdmin: fake}, "ADMIN", http.MethodPatch, tc[0], tc[1])
+		if rec.Code != http.StatusBadRequest || fake.calls != 0 {
+			t.Errorf("%s: istenen 400 ve servissiz, gelen %d (çağrı %d)", name, rec.Code, fake.calls)
 		}
-		if fake.gotID != 9 || fake.gotUpdate.Name != nil || fake.gotUpdate.Slug != nil || fake.gotUpdate.Bio == nil || *fake.gotUpdate.Bio != "Yeni." {
-			t.Errorf("servise giden: id=%d %+v", fake.gotID, fake.gotUpdate)
-		}
-	})
+	}
+}
 
-	t.Run("boş gövde, geçersiz alan, geçersiz id → 400", func(t *testing.T) {
-		for name, tc := range map[string][2]string{
-			"alan yok":      {"/api/admin/authors/9", `{}`},
-			"virgüllü ad":   {"/api/admin/authors/9", `{"name":"A, B"}`},
-			"boş ad":        {"/api/admin/authors/9", `{"name":""}`},
-			"id sayı değil": {"/api/admin/authors/abc", `{"bio":"x"}`},
-		} {
-			fake := &fakeAuthorAdmin{author: storedAuthor}
-			rec := doAs(t, deps{authorAdmin: fake}, "ADMIN", http.MethodPatch, tc[0], tc[1])
-			if rec.Code != http.StatusBadRequest || fake.calls != 0 {
-				t.Errorf("%s: istenen 400 ve servissiz, gelen %d (çağrı %d)", name, rec.Code, fake.calls)
-			}
+func updateAuthorServiceErrors(t *testing.T) {
+	for err, want := range map[error]int{authors.ErrNotFound: http.StatusNotFound, authors.ErrNameTaken: http.StatusConflict} {
+		rec := doAs(t, deps{authorAdmin: &fakeAuthorAdmin{err: err}}, "ADMIN", http.MethodPatch, "/api/admin/authors/9", `{"name":"Ad"}`)
+		if rec.Code != want {
+			t.Errorf("%v: istenen %d, gelen %d", err, want, rec.Code)
 		}
-	})
-
-	t.Run("olmayan yazar → 404; adı başkasının → 409", func(t *testing.T) {
-		for err, want := range map[error]int{authors.ErrNotFound: http.StatusNotFound, authors.ErrNameTaken: http.StatusConflict} {
-			rec := doAs(t, deps{authorAdmin: &fakeAuthorAdmin{err: err}}, "ADMIN", http.MethodPatch, "/api/admin/authors/9", `{"name":"Ad"}`)
-			if rec.Code != want {
-				t.Errorf("%v: istenen %d, gelen %d", err, want, rec.Code)
-			}
-		}
-	})
+	}
 }
 
 func TestHandleAdminSearchAuthors(t *testing.T) {
@@ -199,48 +213,54 @@ func TestHandleSetBookAuthors(t *testing.T) {
 	book := db.BookView{ID: 4, Title: "Kitap", Slug: "kitap", Author: "B, A", Status: books.StatusPending}
 	store := fakeBooks{authors: []books.AuthorRef{{ID: 2, Name: "B", Slug: "b"}, {ID: 1, Name: "A", Slug: "a"}}}
 
-	t.Run("sıra korunur; cevap kitabın yönetici görünümü", func(t *testing.T) {
+	t.Run("sıra korunur; cevap kitabın yönetici görünümü", func(t *testing.T) { setBookAuthorsOK(t, book, store) })
+
+	t.Run("geçersiz gövde → 400, servis çağrılmaz", func(t *testing.T) { setBookAuthorsBadBody(t, book, store) })
+
+	t.Run("servis hataları", func(t *testing.T) { setBookAuthorsServiceErrors(t, store) })
+}
+
+func setBookAuthorsOK(t *testing.T, book db.BookView, store fakeBooks) {
+	fake := &fakeModeration{book: book}
+	rec := doAs(t, deps{moderation: fake, books: store}, "ADMIN", http.MethodPut, "/api/admin/books/4/authors", `{"author_ids":[2,1]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("durum kodu: istenen 200, gelen %d (gövde: %s)", rec.Code, rec.Body)
+	}
+	if fake.gotID != 4 || len(fake.gotAuthorIDs) != 2 || fake.gotAuthorIDs[0] != 2 || fake.gotAuthorIDs[1] != 1 {
+		t.Errorf("servise giden: kitap %d, yazarlar %v", fake.gotID, fake.gotAuthorIDs)
+	}
+	var got adminBookDetailResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Authors) != 2 || got.Authors[0].Slug != "b" || got.UnmatchedAuthors == nil || len(got.UnmatchedAuthors) != 0 {
+		t.Errorf("cevap yazarları sırayla ve boş unmatched_authors dizisiyle taşımalı: %+v / %v", got.Authors, got.UnmatchedAuthors)
+	}
+}
+
+func setBookAuthorsBadBody(t *testing.T, book db.BookView, store fakeBooks) {
+	ids := strings.TrimSuffix(strings.Repeat("1,", maxAuthorsPerBook+1), ",")
+	for name, body := range map[string]string{
+		"boş liste": `{"author_ids":[]}`, "alan yok": `{}`, "negatif": `{"author_ids":[1,-2]}`,
+		"çok fazla": `{"author_ids":[` + ids + `]}`, "bilinmeyen alan": `{"author_ids":[1],"author":"x"}`,
+	} {
 		fake := &fakeModeration{book: book}
-		rec := doAs(t, deps{moderation: fake, books: store}, "ADMIN", http.MethodPut, "/api/admin/books/4/authors", `{"author_ids":[2,1]}`)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("durum kodu: istenen 200, gelen %d (gövde: %s)", rec.Code, rec.Body)
+		rec := doAs(t, deps{moderation: fake, books: store}, "ADMIN", http.MethodPut, "/api/admin/books/4/authors", body)
+		if rec.Code != http.StatusBadRequest || len(fake.calls) != 0 {
+			t.Errorf("%s: istenen 400 ve servissiz, gelen %d (çağrılar %v)", name, rec.Code, fake.calls)
 		}
-		if fake.gotID != 4 || len(fake.gotAuthorIDs) != 2 || fake.gotAuthorIDs[0] != 2 || fake.gotAuthorIDs[1] != 1 {
-			t.Errorf("servise giden: kitap %d, yazarlar %v", fake.gotID, fake.gotAuthorIDs)
-		}
-		var got adminBookDetailResponse
-		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-			t.Fatal(err)
-		}
-		if len(got.Authors) != 2 || got.Authors[0].Slug != "b" || got.UnmatchedAuthors == nil || len(got.UnmatchedAuthors) != 0 {
-			t.Errorf("cevap yazarları sırayla ve boş unmatched_authors dizisiyle taşımalı: %+v / %v", got.Authors, got.UnmatchedAuthors)
-		}
-	})
+	}
+}
 
-	t.Run("geçersiz gövde → 400, servis çağrılmaz", func(t *testing.T) {
-		ids := strings.TrimSuffix(strings.Repeat("1,", maxAuthorsPerBook+1), ",")
-		for name, body := range map[string]string{
-			"boş liste": `{"author_ids":[]}`, "alan yok": `{}`, "negatif": `{"author_ids":[1,-2]}`,
-			"çok fazla": `{"author_ids":[` + ids + `]}`, "bilinmeyen alan": `{"author_ids":[1],"author":"x"}`,
-		} {
-			fake := &fakeModeration{book: book}
-			rec := doAs(t, deps{moderation: fake, books: store}, "ADMIN", http.MethodPut, "/api/admin/books/4/authors", body)
-			if rec.Code != http.StatusBadRequest || len(fake.calls) != 0 {
-				t.Errorf("%s: istenen 400 ve servissiz, gelen %d (çağrılar %v)", name, rec.Code, fake.calls)
-			}
+func setBookAuthorsServiceErrors(t *testing.T, store fakeBooks) {
+	for err, want := range map[error]string{
+		authors.ErrUnknown: "unknown_author", books.ErrNotFound: "not_found", authors.ErrRequired: "authors_required",
+	} {
+		rec := doAs(t, deps{moderation: &fakeModeration{err: err}, books: store}, "ADMIN", http.MethodPut, "/api/admin/books/4/authors", `{"author_ids":[1]}`)
+		if errorCode(t, rec) != want {
+			t.Errorf("%v: istenen %s, gelen %d %s", err, want, rec.Code, rec.Body)
 		}
-	})
-
-	t.Run("servis hataları", func(t *testing.T) {
-		for err, want := range map[error]string{
-			authors.ErrUnknown: "unknown_author", books.ErrNotFound: "not_found", authors.ErrRequired: "authors_required",
-		} {
-			rec := doAs(t, deps{moderation: &fakeModeration{err: err}, books: store}, "ADMIN", http.MethodPut, "/api/admin/books/4/authors", `{"author_ids":[1]}`)
-			if errorCode(t, rec) != want {
-				t.Errorf("%v: istenen %s, gelen %d %s", err, want, rec.Code, rec.Body)
-			}
-		}
-	})
+	}
 }
 
 // TestApproveWithoutAuthors: yazarı kayıtlı olmayan kitabın onayı 409 authors_required; kitabın

@@ -395,6 +395,26 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
   her sorguya ağ gidiş-dönüşü eklenir); soğuk önbellek (ölçümler ısınmış tamponla); ortak yazarlı
   kitapların 500 bin ölçeğinde davranışı (deney verisinde yok; demo verisinde ve testlerde var).
 
+#### PR'da çıkanlar (PR #149, 2026-12-02)
+
+- **CI'da E2E işi kırmızı: `mvp_smoke.sh` güncellenmemişti.** Betik, yazarı kayıtlı olmayan bir
+  öneriyi onaylıyor ve yeni kural gereği 409 alıyordu. Yerelde koşulmamıştı (adım 3 ve 4'te yalnız
+  Playwright senaryoları koşuldu); CI yakaladı. Betik artık kuralı da sınıyor: onay 409 → yönetici
+  yazarı açar (201) → onay 200. Yazar adı koşuya özel. Kontrol sayısı 25 → 27; yerelde 27/27.
+- **Sonar 13 bulgu yazdı** (kalite kapısı geçti):
+  - **Düzeltildi (10):** sekiz test işlevinde bilişsel karmaşıklık (alt testler adlı işlevlere
+    taşındı; davranış aynı), `handleSetBookGenres` (doğrulama `validateGenreIDs`'e çıktı; bu PR'ın
+    dokunmadığı eski kod, dosya değiştiği için raporlandı), yazar çözme diyaloğunda `role="status"`
+    yerine `<output>`.
+  - **Düzeltilmedi, gerekçesiyle (3):**
+    - `authors.sql`'de "sabit üç kez tekrar ediyor" (iki bulgu): tekrar eden şey değer değil, sqlc
+      parametre adı (`sqlc.arg('book_id')`, `sqlc.arg('author_id')`), ayrı sorgularda. SQL'de sabit
+      tanımı yok; konumlu parametreye (`$1`) dönmek okunurluğu düşürür.
+    - `Author.tsx`'te yükleniyor iskeletinde `role="status"`: `<output>` yalnız satır içi öğe
+      taşıyabilir, iskelet blokları `div`. Kitap, ana sayfa ve kitaplık iskeletlerindeki kalıbın aynısı.
+  - Düzeltmelerden sonra: backend 23 pakette yeşil, lint temiz, vitest 565, moderasyon E2E senaryosu
+    gerçek tarayıcıda yeşil (diyalogdaki `<output>` ve axe dahil).
+
 ## 🪜 19B — adımlar (özet; 19A canlıya çıkınca ayrıntılanır)
 
 1. Migration: `literatures (id, name, slug UNIQUE, description)`, `authors.literature_id`

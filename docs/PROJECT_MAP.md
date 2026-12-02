@@ -35,7 +35,7 @@ make app-up                     # her şey konteynerde → http://localhost:3000
 make demo-seed                  # örnek katalog
 make authors-check              # yazar kayıtları ile books.author tutarlı mı (0|0 beklenir)
 make admin EMAIL=sen@ornek.com  # ilk admin (parola gizli sorulur)
-make smoke                      # MVP tanımını uçtan uca doğrula (25 kontrol)
+make smoke                      # MVP tanımını uçtan uca doğrula (27 kontrol)
 make e2e                        # gerçek tarayıcı (Playwright): yığını kendisi kaldırır
 make scan                       # yayınlanan imajları Trivy ile tara
 make help                       # tüm hedefler
@@ -214,7 +214,7 @@ LOCKED`) · `LockUserPasswordForChange` (`FOR NO KEY UPDATE`) · `LockUserPasswo
 
 ### `backend/scripts/`
 
-`mvp_smoke.sh` (MVP tanımı, 25 kontrol) · `demo_seed.sql` (örnek katalog) · `perf_seed.sql` (20k kitap / 209k oy, ayrı DB).
+`mvp_smoke.sh` (MVP tanımı, 27 kontrol) · `demo_seed.sql` (örnek katalog) · `perf_seed.sql` (20k kitap / 209k oy, ayrı DB).
 
 ### `frontend/`
 

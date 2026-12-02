@@ -56,14 +56,15 @@ function Resolver({ book, onApprove }: Readonly<{ book: AdminBook; onApprove: (b
       </DialogDescription>
       <ErrorBox error={error} />
 
-      {/* role="status": yazar açıldıkça listenin kısaldığını ve sonunda hazır olduğunu ekran okuyucu duyar. */}
-      <div role="status">
-        {unmatched === undefined && !detail.error && <p className="text-sm text-muted-foreground">Yazarlar denetleniyor…</p>}
-        {ready && <p className="text-sm">Yazarlar hazır: kitap onaylanabilir.</p>}
+      {/* <output> (örtük role="status"): yazar açıldıkça listenin kısaldığını ve sonunda hazır olduğunu ekran
+          okuyucu duyar. İçinde yalnız satır içi öğe olabilir; o yüzden <p> değil blok <span>. */}
+      <output className="block">
+        {unmatched === undefined && !detail.error && <span className="block text-sm text-muted-foreground">Yazarlar denetleniyor…</span>}
+        {ready && <span className="block text-sm">Yazarlar hazır: kitap onaylanabilir.</span>}
         {unmatched && unmatched.length > 0 && (
-          <p className="text-sm text-muted-foreground">Kayıtlı olmayan {unmatched.length} ad var.</p>
+          <span className="block text-sm text-muted-foreground">Kayıtlı olmayan {unmatched.length} ad var.</span>
         )}
-      </div>
+      </output>
 
       {unmatched && unmatched.length > 0 && (
         <>

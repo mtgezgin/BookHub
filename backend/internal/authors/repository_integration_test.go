@@ -50,59 +50,69 @@ func TestRepositoryRealDB(t *testing.T) {
 	testdb.Exec(t, pool, `UPDATE books SET created_at = now() - interval '2 days' WHERE id = $1`, first)
 	testdb.Exec(t, pool, `UPDATE books SET created_at = now() - interval '1 day' WHERE id = ANY($1)`, []int64{second, third})
 
-	t.Run("yazar: yalnız yayındaki kitaplar sayılır", func(t *testing.T) {
-		a, err := repo.Get(ctx, slug)
-		if err != nil {
-			t.Fatalf("yazar okunamadı: %v", err)
-		}
-		if a.ID != authorID || a.Name != "Entegrasyon Yazarı" || a.Bio != "Kısa biyografi." || a.BookCount != 3 {
-			t.Errorf("beklenmeyen yazar: %+v (3 kitap bekleniyordu)", a)
-		}
-	})
+	t.Run("yazar: yalnız yayındaki kitaplar sayılır", func(t *testing.T) { repoAuthorCountsPublished(t, repo, ctx, authorID, slug) })
 
-	t.Run("kitaplar: en yeni önce, eşitlikte büyük kimlik önce; bekleyen ve arşivdeki yok", func(t *testing.T) {
-		list, err := repo.Books(ctx, authorID, 10, 0)
-		if err != nil {
-			t.Fatalf("kitaplar okunamadı: %v", err)
-		}
-		got := make([]int64, 0, len(list))
-		for _, b := range list {
-			got = append(got, b.ID)
-		}
-		want := []int64{third, second, first}
-		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
-			t.Errorf("sıra = %v, beklenen %v", got, want)
-		}
-	})
+	t.Run("kitaplar: en yeni önce, eşitlikte büyük kimlik önce; bekleyen ve arşivdeki yok", func(t *testing.T) { repoBooksOrder(t, repo, ctx, authorID, first, second, third) })
 
-	t.Run("sayfalama: ikinci sayfa birincinin kaldığı yerden devam eder", func(t *testing.T) {
-		page1, err := repo.Books(ctx, authorID, 2, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		page2, err := repo.Books(ctx, authorID, 2, 2)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(page1) != 2 || len(page2) != 1 || page1[0].ID != third || page1[1].ID != second || page2[0].ID != first {
-			t.Errorf("sayfalar beklenmedik: %d + %d kitap", len(page1), len(page2))
-		}
-	})
+	t.Run("sayfalama: ikinci sayfa birincinin kaldığı yerden devam eder", func(t *testing.T) { repoBooksPaging(t, repo, ctx, authorID, first, second, third) })
 
-	t.Run("yayında kitabı olmayan yazar → ErrNotFound", func(t *testing.T) {
-		hiddenID, hiddenSlug := createAuthor(t, pool, "Görünmeyen Yazar")
-		only := testdb.CreateBook(t, pool, "", books.StatusPending)
-		link(t, pool, only, hiddenID, 1)
-		if _, err := repo.Get(ctx, hiddenSlug); !errors.Is(err, ErrNotFound) {
-			t.Errorf("yalnız bekleyen kitabı olan yazar: istenen ErrNotFound, gelen %v", err)
-		}
-	})
+	t.Run("yayında kitabı olmayan yazar → ErrNotFound", func(t *testing.T) { repoHiddenAuthor(t, pool, repo, ctx) })
 
-	t.Run("olmayan adres → ErrNotFound", func(t *testing.T) {
-		if _, err := repo.Get(ctx, testdb.Unique("yok")); !errors.Is(err, ErrNotFound) {
-			t.Errorf("istenen ErrNotFound, gelen %v", err)
-		}
-	})
+	t.Run("olmayan adres → ErrNotFound", func(t *testing.T) { repoUnknownSlug(t, repo, ctx) })
+}
+
+func repoAuthorCountsPublished(t *testing.T, repo *Repository, ctx context.Context, authorID int64, slug string) {
+	a, err := repo.Get(ctx, slug)
+	if err != nil {
+		t.Fatalf("yazar okunamadı: %v", err)
+	}
+	if a.ID != authorID || a.Name != "Entegrasyon Yazarı" || a.Bio != "Kısa biyografi." || a.BookCount != 3 {
+		t.Errorf("beklenmeyen yazar: %+v (3 kitap bekleniyordu)", a)
+	}
+}
+
+func repoBooksOrder(t *testing.T, repo *Repository, ctx context.Context, authorID int64, first int64, second int64, third int64) {
+	list, err := repo.Books(ctx, authorID, 10, 0)
+	if err != nil {
+		t.Fatalf("kitaplar okunamadı: %v", err)
+	}
+	got := make([]int64, 0, len(list))
+	for _, b := range list {
+		got = append(got, b.ID)
+	}
+	want := []int64{third, second, first}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Errorf("sıra = %v, beklenen %v", got, want)
+	}
+}
+
+func repoBooksPaging(t *testing.T, repo *Repository, ctx context.Context, authorID int64, first int64, second int64, third int64) {
+	page1, err := repo.Books(ctx, authorID, 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page2, err := repo.Books(ctx, authorID, 2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page1) != 2 || len(page2) != 1 || page1[0].ID != third || page1[1].ID != second || page2[0].ID != first {
+		t.Errorf("sayfalar beklenmedik: %d + %d kitap", len(page1), len(page2))
+	}
+}
+
+func repoHiddenAuthor(t *testing.T, pool *pgxpool.Pool, repo *Repository, ctx context.Context) {
+	hiddenID, hiddenSlug := createAuthor(t, pool, "Görünmeyen Yazar")
+	only := testdb.CreateBook(t, pool, "", books.StatusPending)
+	link(t, pool, only, hiddenID, 1)
+	if _, err := repo.Get(ctx, hiddenSlug); !errors.Is(err, ErrNotFound) {
+		t.Errorf("yalnız bekleyen kitabı olan yazar: istenen ErrNotFound, gelen %v", err)
+	}
+}
+
+func repoUnknownSlug(t *testing.T, repo *Repository, ctx context.Context) {
+	if _, err := repo.Get(ctx, testdb.Unique("yok")); !errors.Is(err, ErrNotFound) {
+		t.Errorf("istenen ErrNotFound, gelen %v", err)
+	}
 }
 
 // TestBookAuthorsOrderRealDB: kitabın yazarları kapaktaki sırayla döner (ada ya da kimliğe göre değil);
