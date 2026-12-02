@@ -172,7 +172,7 @@ func TestServiceUpdateRealDB(t *testing.T) {
 	t.Run("geçersiz ad ve olmayan yazar", func(t *testing.T) { updateInvalid(t, s, ctx, admin, a, bio) })
 }
 
-func updateBothSpellingsMatch(t *testing.T, pool *pgxpool.Pool, ctx context.Context, a db.Author, old string, renamed string) {
+func updateBothSpellingsMatch(t *testing.T, pool *pgxpool.Pool, ctx context.Context, a db.Author, old, renamed string) {
 	m, err := Resolve(ctx, db.New(pool), old+", "+renamed)
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +205,7 @@ func updateCaseOnly(t *testing.T, pool *pgxpool.Pool, s *Service, admin int64, t
 	}
 }
 
-func updateNameTaken(t *testing.T, pool *pgxpool.Pool, s *Service, admin int64, a db.Author, other db.Author, joint int64) {
+func updateNameTaken(t *testing.T, pool *pgxpool.Pool, s *Service, admin int64, a, other db.Author, joint int64) {
 	ctx := context.Background()
 	before := bookAuthorText(t, pool, joint)
 	if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Name: &other.Name}); !errors.Is(err, ErrNameTaken) {
@@ -216,7 +216,7 @@ func updateNameTaken(t *testing.T, pool *pgxpool.Pool, s *Service, admin int64, 
 	}
 }
 
-func updateSlugTaken(t *testing.T, s *Service, ctx context.Context, admin int64, a db.Author, other db.Author) {
+func updateSlugTaken(t *testing.T, s *Service, ctx context.Context, admin int64, a, other db.Author) {
 	if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Slug: &other.Slug}); !errors.Is(err, ErrDuplicateSlug) {
 		t.Errorf("istenen ErrDuplicateSlug, gelen %v", err)
 	}

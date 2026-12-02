@@ -71,7 +71,7 @@ func repoAuthorCountsPublished(t *testing.T, repo *Repository, ctx context.Conte
 	}
 }
 
-func repoBooksOrder(t *testing.T, repo *Repository, ctx context.Context, authorID int64, first int64, second int64, third int64) {
+func repoBooksOrder(t *testing.T, repo *Repository, ctx context.Context, authorID, first, second, third int64) {
 	list, err := repo.Books(ctx, authorID, 10, 0)
 	if err != nil {
 		t.Fatalf("kitaplar okunamadı: %v", err)
@@ -86,7 +86,7 @@ func repoBooksOrder(t *testing.T, repo *Repository, ctx context.Context, authorI
 	}
 }
 
-func repoBooksPaging(t *testing.T, repo *Repository, ctx context.Context, authorID int64, first int64, second int64, third int64) {
+func repoBooksPaging(t *testing.T, repo *Repository, ctx context.Context, authorID, first, second, third int64) {
 	page1, err := repo.Books(ctx, authorID, 2, 0)
 	if err != nil {
 		t.Fatal(err)
