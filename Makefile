@@ -78,6 +78,9 @@ demo-seed: ## Arayüz için örnek katalog (türler, klasikler, puanlar, yorumla
 	@# Yazar kayıtları (Faz 19A): seed kitapları migration'lardan SONRA ekler, 0021'in taşıması onları
 	@# görmemiştir. Aynı taşıma fonksiyonu yeniden çağrılır (tek kaynak; bağlı kitaba dokunmaz).
 	docker exec bookhub-postgres psql -U bookhub -d bookhub -v ON_ERROR_STOP=1 -qAtc "SELECT backfill_book_authors()" >/dev/null
+	@# Edebiyatlar ve biyografiler (Faz 19B): 0023 yazarları ADLA bulur; yazarlar ancak yukarıdaki
+	@# taşımadan sonra var. Yeniden uygula (tek kaynak; dolu biyografiye ve atanmış edebiyata dokunmaz).
+	docker exec -i bookhub-postgres psql -U bookhub -d bookhub -v ON_ERROR_STOP=1 -q < backend/migrations/0023_demo_literatures.sql
 	@# Seed uygulamayı atlayıp DB'ye doğrudan yazdı → top-rated cache'i bayat; sil (TTL'i beklemeden).
 	@# Desenle siliyoruz (ratings.TopRatedCacheKey'in sürüm eki v1→v2 olsa da çalışsın).
 	@# "|| true": Redis kapalıysa seed yine de tamamlansın (cache 60 sn'de kendiliğinden tazelenir).

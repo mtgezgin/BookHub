@@ -219,6 +219,10 @@ Geri dönüş ve yeniden deneme: [PROCESS.md](PROCESS.md) §5.
   # yeniden çalıştır (seed varsayılan baskıları açar, 0012 kapak ve bilgileriyle doldurur). 0009 artık
   # çalıştırılmaz: yazdığı books.cover_url kolonunu 0013 sildi.
   docker run --rm -i postgres:16 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 < backend/migrations/0012_demo_editions.sql
+  # Yazar kayıtları (Faz 19A): seed kitapları migration'lardan SONRA ekledi; taşımayı yeniden çağır.
+  # Ardından edebiyatlar ve biyografiler (Faz 19B): 0023 yazarları adla bulur, o yüzden taşımadan sonra.
+  docker run --rm -i postgres:16 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT backfill_book_authors()"
+  docker run --rm -i postgres:16 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 < backend/migrations/0023_demo_literatures.sql
   unset DATABASE_URL
   ```
   Bugün elle migration gerekirse (yalnız acil durumda, [CLAUDE.md](../CLAUDE.md)): önce

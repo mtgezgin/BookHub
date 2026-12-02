@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (adım 1 commit'li; adım 3 ve 5 yazıldı; adım 2 için E1–E5 onay bekliyor) · 19C sırada ·
+> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (adım 1, 3 ve 5 commit'li; adım 2 yazıldı; adım 4 sırada) · 19C sırada ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -415,13 +415,13 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
   - Düzeltmelerden sonra: backend 23 pakette yeşil, lint temiz, vitest 565, moderasyon E2E senaryosu
     gerçek tarayıcıda yeşil (diyalogdaki `<output>` ve axe dahil).
 
-## 🪜 19B — adımlar (2026-12-02'de ayrıntılandı; E1–E5 onay bekliyor)
+## 🪜 19B — adımlar (2026-12-02'de ayrıntılandı; E1–E5 aynı gün onaylandı)
 
 İki PR: önce backend (migration'lar ve uçlar), yayını doğrulanınca arayüz. Neden iki: API ve web ayrı
 derlenir, sıra denetimi yok; yeni sayfalar eski API'de 404 alırdı (19A'da arayüz eksik alana
 dayanabiliyordu, burada sayfanın kendisi yeni uca bağlı).
 
-### Açık kararlar (içerik; kullanıcı onayı gerekir)
+### İçerik kararları (E1–E5; kullanıcı onayı 2026-12-02, önerildiği gibi)
 
 | # | Konu | Öneri | Öteki yol |
 | --- | --- | --- | --- |
@@ -451,8 +451,8 @@ dayanabiliyordu, burada sayfanın kendisi yeni uca bağlı).
 
 William Gibson ABD doğumlu, Kanada'da yaşıyor; Amerikan edebiyatına yazıldı (tartışılabilir).
 
-**Biyografi taslakları** (E4; Wikidata'dan 2026-12-02'de okunan doğum ve ölüm yılı ile kısa tanım; onay
-bekliyor). Cümle yalnız o kayıttaki olgulardan kurulur; kayıtta olmayan bilgi eklenmez.
+**Biyografi taslakları** (E4; Wikidata'dan 2026-12-02'de okunan doğum ve ölüm yılı ile kısa tanım; aynı
+gün onaylandı). Cümle yalnız o kayıttaki olgulardan kurulur; kayıtta olmayan bilgi eklenmez.
 
 | Yazar | Wikidata | Biyografi |
 | --- | --- | --- |
@@ -550,6 +550,44 @@ Taslaklarda Wikidata'dan ayrılınan ya da dikkat isteyen yerler:
   - Backend 23 pakette yeşil (gerçek Postgres ve Redis), lint temiz.
 - **Sınanmadı:** canlıdaki 50 yazarda kilit süresi (yerelde anlık; tablo küçük); CI'ın "Yükseltme" işi
   (`release` şemasına 0022; PR açılınca koşar).
+
+#### Adım 2 — kayıt (2026-12-02; veri)
+
+- **Yazıldı:** `backend/migrations/0023_demo_literatures.sql`,
+  `backend/internal/database/migrate_0023_integration_test.go`, `backend/migrations/migrations_test.go`
+  (`TestDemoLiteratures`); `Makefile` (`demo-seed`) ve `docs/DEPLOYMENT.md` (ilk kurulum).
+- **İçerik:** 12 edebiyat (ad, adres, birer cümle açıklama), 33 yazarın ataması ve biyografisi;
+  yukarıdaki tablolardaki gibi. Edebiyat açıklamalarını asistan yazdı ("Rusça yazan yazarların
+  eserleri." düzeyinde); Kafka'nın Prag'lı olduğu Alman edebiyatının açıklamasında (E5).
+- **Kurallar:**
+  - Yazar adla bulunur (`author_names`, katlanmış yazım); yazar yoksa satır hiçbir şeyi etkilemez.
+  - **Editörün yazdığına dokunulmaz (E4):** biyografi yalnız boşsa, edebiyat yalnız atanmamışsa
+    yazılır.
+  - Aynı adla ya da adresle bir edebiyat zaten varsa açılmaz; adresi farklıysa o edebiyatın yazarlarına
+    da dokunulmaz.
+  - Down yok; dosya yeniden çalıştırılabilir. `make demo-seed` ve ilk kurulum onu seed'den ve yazar
+    taşımasından sonra yeniden çalıştırır (yazarlar ancak o zaman var).
+- **Bu adımda bulunan eksik (19A'dan):** `docs/DEPLOYMENT.md`'nin ilk kurulum adımlarında yazar
+  taşıması (`backfill_book_authors()`) yoktu; taze bir üretim kurulumunda demo kitaplar yazarsız
+  kalırdı. `make demo-seed`'de vardı. Belgeye eklendi.
+- **Sınandı:**
+  - `TestMigration0023DemoLiteratures` (gerçek Postgres): eşleşen yazar (büyük harfle yazılmış adla
+    da) bağlanır ve biyografisi dolar; listede olmayan yazara dokunulmaz; editörün biyografisi ve
+    ataması kalır; aynı adlı edebiyat ikinci kez açılmaz; dosya yeniden çalıştırılınca sonradan
+    eklenen yazar bağlanır, editörün sonradan yaptığı değişiklik kalır.
+  - `TestDemoLiteratures` (dosya denetimi): 12 edebiyat, 33 yazar, her ad seed'de var, her edebiyatın
+    yazarı var, Down yok.
+  - **Mutasyon:** altı hatanın altısı yakalandı (dolu biyografinin üstüne yazma, atanmış edebiyatı
+    değiştirme, çakışmada hata, seed'dekinden farklı yazar adı, olmayan edebiyat adresi, süzgeçsiz
+    güncelleme). İlk denemede "dolu biyografinin üstüne yazma" yakalanmadı: testteki editör
+    biyografisi edebiyatı atlanan bir yazardaydı. Test düzeltildi.
+  - **Yerel demo katalog** (`make demo-seed`): 12 edebiyat, 32 yazar bağlı ve biyografili (Türk 9,
+    İngiliz 6, Amerikan 5, Alman, Fransız ve Rus ikişer, altısı birer). Jack London yerelde yok:
+    Martin Eden seed'de bekleyen öneri, yazar kaydı ancak onaylanınca açılır. Canlıda onaylı, orada
+    33 beklenir.
+- **Sınanmadı:** canlıdaki adların eşleşmesi (canlı veritabanına erişim yok; adlar 2026-12-02'de
+  API'den okunanlarla aynı yazıldı). Yayından sonra `GET /api/literatures` ile sayılır: 12 edebiyat,
+  toplam 33 yazar.
 
 #### Adım 3 ve 5 — kayıt (2026-12-02; okuma uçları ve ölçüm)
 
