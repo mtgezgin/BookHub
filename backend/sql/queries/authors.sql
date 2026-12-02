@@ -134,13 +134,16 @@ SELECT author_id FROM author_names WHERE name_fold = search_fold(sqlc.arg('name'
 -- name: LockAuthor :one
 SELECT * FROM authors WHERE id = $1 FOR UPDATE;
 
--- Kısmi güncelleme: NULL = dokunma (UpdateBookDetails'teki desen).
+-- Kısmi güncelleme: NULL = dokunma (UpdateBookDetails'teki desen). Edebiyat (Faz 19B) NULL'a da
+-- çekilebildiği için ayrı bir bayrakla gelir: set_literature true ise literature_id yazılır (NULL =
+-- edebiyatsız), false ise dokunulmaz.
 -- name: UpdateAuthor :one
 UPDATE authors
-SET name       = COALESCE(sqlc.narg('name'), name),
-    slug       = COALESCE(sqlc.narg('slug'), slug),
-    bio        = COALESCE(sqlc.narg('bio'), bio),
-    updated_at = now()
+SET name          = COALESCE(sqlc.narg('name'), name),
+    slug          = COALESCE(sqlc.narg('slug'), slug),
+    bio           = COALESCE(sqlc.narg('bio'), bio),
+    literature_id = CASE WHEN sqlc.arg('set_literature')::boolean THEN sqlc.narg('literature_id') ELSE literature_id END,
+    updated_at    = now()
 WHERE id = sqlc.arg('id')
 RETURNING *;
 

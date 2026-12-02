@@ -424,27 +424,34 @@ func (q *Queries) SyncBookAuthorText(ctx context.Context, bookID int64) error {
 
 const updateAuthor = `-- name: UpdateAuthor :one
 UPDATE authors
-SET name       = COALESCE($1, name),
-    slug       = COALESCE($2, slug),
-    bio        = COALESCE($3, bio),
-    updated_at = now()
-WHERE id = $4
+SET name          = COALESCE($1, name),
+    slug          = COALESCE($2, slug),
+    bio           = COALESCE($3, bio),
+    literature_id = CASE WHEN $4::boolean THEN $5 ELSE literature_id END,
+    updated_at    = now()
+WHERE id = $6
 RETURNING id, name, slug, bio, created_at, updated_at, literature_id
 `
 
 type UpdateAuthorParams struct {
-	Name *string `json:"name"`
-	Slug *string `json:"slug"`
-	Bio  *string `json:"bio"`
-	ID   int64   `json:"id"`
+	Name          *string `json:"name"`
+	Slug          *string `json:"slug"`
+	Bio           *string `json:"bio"`
+	SetLiterature bool    `json:"set_literature"`
+	LiteratureID  *int64  `json:"literature_id"`
+	ID            int64   `json:"id"`
 }
 
-// Kısmi güncelleme: NULL = dokunma (UpdateBookDetails'teki desen).
+// Kısmi güncelleme: NULL = dokunma (UpdateBookDetails'teki desen). Edebiyat (Faz 19B) NULL'a da
+// çekilebildiği için ayrı bir bayrakla gelir: set_literature true ise literature_id yazılır (NULL =
+// edebiyatsız), false ise dokunulmaz.
 func (q *Queries) UpdateAuthor(ctx context.Context, arg UpdateAuthorParams) (Author, error) {
 	row := q.db.QueryRow(ctx, updateAuthor,
 		arg.Name,
 		arg.Slug,
 		arg.Bio,
+		arg.SetLiterature,
+		arg.LiteratureID,
 		arg.ID,
 	)
 	var i Author

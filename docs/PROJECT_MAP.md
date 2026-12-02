@@ -35,7 +35,7 @@ make app-up                     # her şey konteynerde → http://localhost:3000
 make demo-seed                  # örnek katalog
 make authors-check              # yazar kayıtları ile books.author tutarlı mı (0|0 beklenir)
 make admin EMAIL=sen@ornek.com  # ilk admin (parola gizli sorulur)
-make smoke                      # MVP tanımını uçtan uca doğrula (27 kontrol)
+make smoke                      # MVP tanımını uçtan uca doğrula (30 kontrol)
 make e2e                        # gerçek tarayıcı (Playwright): yığını kendisi kaldırır
 make scan                       # yayınlanan imajları Trivy ile tara
 make help                       # tüm hedefler
@@ -122,6 +122,7 @@ repository/servis HTTP'yi tanımaz; hatalar domain hatasına çevrilip HTTP'ye t
 | `reviews.go` | inceleme uçları (Faz 17B): `GET /api/books/{id}/reviews` (herkese açık), `GET/PUT/DELETE /api/books/{id}/review` (benim incelemem; yeni 201, düzenleme 200, `no_review`, 409 `version_conflict`), `POST /api/admin/reviews/{id}/hide\|unhide`; PUT'ta IP başına `review` kovası. Faz 17C: PUT yalnız `doc` kabul eder (eski `body` + `has_spoiler` gövdesi #141'de kalktı → 400), belgeyi `internal/richtext` doğrular; cevaplar `doc` alanını da taşır (her zaman dolu; 0020) |
 | `authors.go` | yazar uçları (Faz 19A): `GET /api/authors/{slug}` ve `…/books` (herkese açık; yayında kitabı olmayan yazar 404; liste katalogla aynı zarf); kitap detayındaki `authors` öğesi (`authorRef`) |
 | `literatures.go` | edebiyat uçları (Faz 19B): `GET /api/literatures` (düz dizi, yazar ve kitap sayılarıyla), `/api/literatures/{slug}`, `…/authors`, `…/books` (herkese açık; yayında kitabı olan yazarı kalmamış edebiyat 404; listeler katalogla aynı zarf). `writeBookPage`: yazarın ve edebiyatın kitap listelerinin ortak yazımı. Veri: `internal/literatures` (yalnız okuma; liste ve sayımlar 60 sn süreç içi önbellekte), sorgular `sql/queries/literatures.sql` |
+| `literatures_admin.go` | edebiyatın yönetici uçları (Faz 19B): `GET\|POST /api/admin/literatures`, `PATCH …/{id}` (ad katlanmış hâliyle benzersiz → 409 `literature_exists`; denetim kaydı). `optionalID`: PATCH'te "alan yok / null / sayı" ayrımı; `PATCH /api/admin/authors/{id}` `literature_id`'yi böyle okur. Kurallar: `internal/literatures/service.go` |
 | `authors_admin.go` | yazar kayıtlarının yönetici uçları (Faz 19A): `POST` / `PATCH /api/admin/authors`, `GET /api/admin/authors?q=`, `PUT /api/admin/books/{id}/authors`; hata haritası (`author_exists`, `slug_conflict`). Onaydaki `authors_required` `moderation.go`'da |
 | `library.go` | kişisel kitaplık uçları (`/api/me/library…`, Faz 15): `libraryStore` arayüzü (yalnız okuma), toplu durum (`parseBookIDs`, en çok 100), süzülen liste (`parseLibraryFilter`; okurken `unit`/`progress`/`total_pages`); eski PUT {status} ve DELETE artık raf servisinin komutları (Faz 17A-1) |
 | `shelf.go` | raf uçları (Faz 17A-1): `shelfService` arayüzü, `GET/POST /api/me/books/{id}/shelf…` (komutlar tek üreticiden: `handleShelfCommand`), `PATCH …/shelf/reading` (sürümlü, 409), `PATCH/DELETE /api/me/reading-log/{id}`; `writeShelfError` hata haritası, günler `YYYY-AA-GG` |
@@ -217,7 +218,7 @@ LOCKED`) · `LockUserPasswordForChange` (`FOR NO KEY UPDATE`) · `LockUserPasswo
 
 ### `backend/scripts/`
 
-`mvp_smoke.sh` (MVP tanımı, 27 kontrol) · `demo_seed.sql` (örnek katalog) · `perf_seed.sql` (20k kitap / 209k oy, ayrı DB).
+`mvp_smoke.sh` (MVP tanımı, 30 kontrol) · `demo_seed.sql` (örnek katalog) · `perf_seed.sql` (20k kitap / 209k oy, ayrı DB).
 
 ### `frontend/`
 

@@ -60,7 +60,7 @@ cp .env.example .env            # dev değerleri; JWT_SECRET'ı prod'da mutlaka 
 make app-up                     # her şey konteynerde → http://localhost:3000
 make demo-seed                  # örnek katalog (klasikler, puanlar, yorumlar)
 make admin EMAIL=sen@ornek.com  # ilk admin (parola gizli sorulur)
-make smoke                      # MVP tanımını uçtan uca doğrula (27 kontrol)
+make smoke                      # MVP tanımını uçtan uca doğrula (30 kontrol)
 ```
 
 Geliştirme döngüsü (API host'ta, hızlı):
@@ -97,6 +97,7 @@ Kubernetes (yerel kind kümesi): `make k8s-up` → `make k8s-port` → http://lo
 | `GET /api/authors/{slug}` · `/api/authors/{slug}/books` | herkes |
 | `GET /api/literatures` · `/api/literatures/{slug}` · `…/authors` · `…/books` | herkes |
 | `GET\|POST /api/admin/authors` · `PATCH /api/admin/authors/{id}` · `PUT /api/admin/books/{id}/authors` | admin |
+| `GET\|POST /api/admin/literatures` · `PATCH /api/admin/literatures/{id}` | admin |
 | `GET /api/books/{id}/comments` · `/ratings/summary` | herkes |
 | `POST /api/auth/register\|login\|refresh\|logout` · `GET /api/auth/me` | — / giriş |
 | `POST /api/auth/password` (parola değiştir; diğer tüm oturumları kapatır) | giriş |

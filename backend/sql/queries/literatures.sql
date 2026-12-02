@@ -72,3 +72,23 @@ WITH page AS (
 SELECT sqlc.embed(v) FROM page p
 JOIN book_view v ON v.id = p.id
 ORDER BY p.created_at DESC, p.id DESC;
+
+-- Yönetici yazımları (Faz 19B adım 4). Ad katlanmış hâliyle, adres olduğu gibi benzersiz (0022).
+
+-- name: CreateLiterature :one
+INSERT INTO literatures (name, slug, description) VALUES ($1, $2, $3)
+RETURNING *;
+
+-- Kısmi güncelleme: NULL = dokunma.
+-- name: UpdateLiterature :one
+UPDATE literatures
+SET name        = COALESCE(sqlc.narg('name'), name),
+    slug        = COALESCE(sqlc.narg('slug'), slug),
+    description = COALESCE(sqlc.narg('description'), description),
+    updated_at  = now()
+WHERE id = sqlc.arg('id')
+RETURNING *;
+
+-- Yöneticinin seçim listesi: boş edebiyatlar da (herkese açık liste onları göstermez).
+-- name: ListAllLiteratures :many
+SELECT * FROM literatures ORDER BY search_fold(name), id;

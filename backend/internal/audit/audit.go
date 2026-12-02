@@ -16,6 +16,8 @@ const (
 	EntityComment = "comment"
 	EntityReview  = "review"
 	EntityAuthor  = "author"
+	// EntityLiterature: edebiyat kaydı (Faz 19B).
+	EntityLiterature = "literature"
 )
 
 // Write, bir denetim satırı ekler. details JSON'a çevrilir (jsonb kolonu).

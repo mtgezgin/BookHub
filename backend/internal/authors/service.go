@@ -44,11 +44,14 @@ func (s *Service) Create(ctx context.Context, actorID int64, p CreateParams) (db
 	return a, err
 }
 
-// UpdateParams: nil alan = dokunma.
+// UpdateParams: nil alan = dokunma. Edebiyat NULL'a da çekilebildiği için ayrı bayrağı var:
+// SetLiterature true ise LiteratureID yazılır (nil = edebiyatsız).
 type UpdateParams struct {
-	Name *string
-	Slug *string
-	Bio  *string
+	Name          *string
+	Slug          *string
+	Bio           *string
+	SetLiterature bool
+	LiteratureID  *int64
 }
 
 // Update, yazarı kısmen günceller.
@@ -83,7 +86,13 @@ func (s *Service) Update(ctx context.Context, actorID, authorID int64, p UpdateP
 				}
 			}
 		}
-		a, err = q.UpdateAuthor(ctx, db.UpdateAuthorParams{ID: authorID, Name: p.Name, Slug: p.Slug, Bio: p.Bio})
+		a, err = q.UpdateAuthor(ctx, db.UpdateAuthorParams{
+			ID: authorID, Name: p.Name, Slug: p.Slug, Bio: p.Bio,
+			SetLiterature: p.SetLiterature, LiteratureID: p.LiteratureID,
+		})
+		if _, fk := database.ForeignKeyViolation(err); fk {
+			return ErrUnknownLiterature // authors'ın tek yabancı anahtarı literature_id
+		}
 		if err != nil {
 			return translateWriteErr(err, "yazar güncellenemedi")
 		}
@@ -129,6 +138,9 @@ func changed(p UpdateParams) []string {
 	}
 	if p.Bio != nil {
 		f = append(f, "bio")
+	}
+	if p.SetLiterature {
+		f = append(f, "literature_id")
 	}
 	return f
 }

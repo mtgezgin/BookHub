@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (adım 1, 3 ve 5 commit'li; adım 2 yazıldı; adım 4 sırada) · 19C sırada ·
+> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (backend adımları 1–5 yazıldı, 4 commit bekliyor; sırada PR 1, sonra arayüz) · 19C sırada ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -514,7 +514,7 @@ Taslaklarda Wikidata'dan ayrılınan ya da dikkat isteyen yerler:
 3. **Okuma uçları** (`internal/literatures`): `GET /api/literatures` (ad, adres, yazar ve kitap sayısı;
    yalnız yayında kitabı olan yazarlar sayılır, boş edebiyat listelenmez), `GET /api/literatures/{slug}`,
    `…/authors`, `…/books` (sayfalı, kararlı sıra). Yazar cevabına `literature {name, slug}` (yoksa `null`).
-4. **Yönetici uçları:** `POST` / `PATCH /api/admin/literatures`; yazarın edebiyatı `PATCH
+4. **Yönetici uçları:** `GET` / `POST` / `PATCH /api/admin/literatures`; yazarın edebiyatı `PATCH
    /api/admin/authors/{id}` ile (`literature_id`; `null` kaldırır).
 5. **Ölçüm:** edebiyatın yazarları ve kitapları (yazar üzerinden birleştirme) 500 bin kitapta; 19A'daki
    "önce küme, sonra sırala" dersi baştan uygulanır.
@@ -588,6 +588,48 @@ Taslaklarda Wikidata'dan ayrılınan ya da dikkat isteyen yerler:
 - **Sınanmadı:** canlıdaki adların eşleşmesi (canlı veritabanına erişim yok; adlar 2026-12-02'de
   API'den okunanlarla aynı yazıldı). Yayından sonra `GET /api/literatures` ile sayılır: 12 edebiyat,
   toplam 33 yazar.
+
+#### Adım 4 — kayıt (2026-12-02; yönetici uçları)
+
+- **Yazıldı:** `backend/internal/literatures/service.go` ve entegrasyon testi,
+  `backend/cmd/api/literatures_admin.go` ve testi; `authors.sql` (`UpdateAuthor`), `authors/service.go`,
+  `cmd/api/authors_admin.go`, `audit` (`literature` varlık tipi), `router.go`, `main.go`;
+  `backend/scripts/mvp_smoke.sh` (27 → 30 kontrol).
+- **Uçlar** (yalnız yönetici):
+  - `GET /api/admin/literatures` → `{items: [{id, name, slug, description}]}`; boş edebiyatlar da
+    (seçim listesi; herkese açık liste onları göstermez). Özet planda yoktu: yazarı edebiyata bağlamak
+    için kimliği bir yerden okumak gerekiyor.
+  - `POST /api/admin/literatures` `{name, slug?, description?}` → 201. Adres verilmezse addan
+    türetilir. Ad (katlanmış hâliyle) doluysa 409 `literature_exists`, adres doluysa 409
+    `slug_conflict`. Türetilen adres doluysa numaralanmaz (yazarlardan farkı: edebiyat azdır, çakışma
+    neredeyse her zaman aynı edebiyatın ikinci kez açılmasıdır).
+  - `PATCH /api/admin/literatures/{id}`: kısmi güncelleme.
+  - `PATCH /api/admin/authors/{id}` gövdesine `literature_id`: **üç durumlu**. Alan yok = dokunma,
+    `null` = edebiyatsız, sayı = o edebiyat. Olmayan edebiyat 400. Yönetici yazar cevabına
+    `literature_id` eklendi. Yazar açılırken (`POST`) verilemez: önce yazar, sonra atama.
+- **Yok (bilerek):** edebiyat silme ucu. Spec'te yoktu; şema silmeye hazır (yazarlar edebiyatsız
+  kalır), gerekince eklenir.
+- **Denetim kaydı:** `literature.create`, `literature.update`; yazarın edebiyat değişimi
+  `author.update` kaydının `fields` listesinde (`literature_id`).
+- **Önbellek:** yönetici yazımları herkese açık listenin 60 sn'lik önbelleğini düşürmez. Yeni açılan ya
+  da adı değişen edebiyat ve yeni atanan yazar listede en çok 60 sn gecikir. Yazar sayfasındaki
+  edebiyat bağlantısı önbelleksizdir, hemen değişir.
+- **Sınandı:**
+  - Handler testleri: sözleşme alanları, geçersiz gövde servise ulaşmaz, hata haritası (409, 404, 400,
+    500 sızıntısız), yönetici olmayan 403, girişsiz 401; `literature_id`'nin üç durumu ve geçersiz
+    değerleri.
+  - Entegrasyon (gerçek Postgres): ad katlanmış hâliyle benzersiz, adres çakışması, kısmi güncelleme,
+    olmayan kayıt, denetim kaydı (başarısız yazım kayıt bırakmaz); yazarın edebiyatı atanır, başka alan
+    güncellenirken kalır, `null` ile kalkar, olmayan edebiyatta hiçbir şey yazılmaz.
+  - **Mutasyon:** iki hatanın ikisi yakalandı (edebiyatın her güncellemede yazılması; `null` ile
+    "alan yok"un ayırt edilmemesi).
+  - **`make smoke` yerelde 30/30:** yönetici edebiyat açar, yazarı bağlar, yazar sayfası edebiyatı
+    taşır.
+  - **Yerel demo katalogda uçlar** (çalışan API): `/api/literatures` 12 demo edebiyatı sayılarıyla
+    veriyor; `…/turk-edebiyati/authors` ada göre 9 yazar; `/api/authors/franz-kafka` biyografi ve
+    "Alman edebiyatı" bağlantısıyla.
+  - Backend 24 pakette yeşil, lint temiz.
+- **Sınanmadı:** arayüz (PR 2); CI'ın "Yükseltme" ve E2E işleri (PR açılınca).
 
 #### Adım 3 ve 5 — kayıt (2026-12-02; okuma uçları ve ölçüm)
 

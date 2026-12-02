@@ -97,8 +97,20 @@ req POST "/api/admin/books/$BOOK_ID/approve" "$ADMIN_TOKEN"
 check "yazarı kayıtlı olmayan öneri onaylanamaz → 409" "$CODE" 409
 req POST /api/admin/authors "$ADMIN_TOKEN" "{\"name\":\"Smoke Yazar $TS\"}"
 check "admin yazarı açar → 201" "$CODE" 201
+AUTHOR_ID="$(field 'd["id"]')"
+AUTHOR_SLUG="$(field 'd["slug"]')"
 req POST "/api/admin/books/$BOOK_ID/approve" "$ADMIN_TOKEN"
 check "onay → 200" "$CODE" 200
+# Faz 19B: yönetici edebiyat açar ve yazarı ona bağlar; yazar sayfası edebiyatı taşır. Edebiyatın kendi
+# sayfası burada sınanmaz: liste 60 sn süreç içinde tutulur, yeni edebiyat hemen görünmeyebilir.
+req POST /api/admin/literatures "$ADMIN_TOKEN" "{\"name\":\"Smoke Edebiyatı $TS\"}"
+check "admin edebiyatı açar → 201" "$CODE" 201
+LIT_ID="$(field 'd["id"]')"
+LIT_SLUG="$(field 'd["slug"]')"
+req PATCH "/api/admin/authors/$AUTHOR_ID" "$ADMIN_TOKEN" "{\"literature_id\":$LIT_ID}"
+check "yazar edebiyata bağlanır → 200" "$CODE" 200
+req GET "/api/authors/$AUTHOR_SLUG"
+check "yazar sayfası edebiyatı taşır" "$(field '(d["literature"] or {}).get("slug")')" "$LIT_SLUG"
 req PUT "/api/admin/books/$BOOK_ID/genres" "$ADMIN_TOKEN" "{\"genre_ids\":[$GENRE_ID]}"
 check "tür bağlama → 200" "$CODE" 200
 req GET "/api/books/$BOOK_ID"

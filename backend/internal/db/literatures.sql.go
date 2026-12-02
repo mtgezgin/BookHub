@@ -9,6 +9,65 @@ import (
 	"context"
 )
 
+const createLiterature = `-- name: CreateLiterature :one
+
+INSERT INTO literatures (name, slug, description) VALUES ($1, $2, $3)
+RETURNING id, name, slug, description, created_at, updated_at
+`
+
+type CreateLiteratureParams struct {
+	Name        string `json:"name"`
+	Slug        string `json:"slug"`
+	Description string `json:"description"`
+}
+
+// Yönetici yazımları (Faz 19B adım 4). Ad katlanmış hâliyle, adres olduğu gibi benzersiz (0022).
+func (q *Queries) CreateLiterature(ctx context.Context, arg CreateLiteratureParams) (Literature, error) {
+	row := q.db.QueryRow(ctx, createLiterature, arg.Name, arg.Slug, arg.Description)
+	var i Literature
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Description,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listAllLiteratures = `-- name: ListAllLiteratures :many
+SELECT id, name, slug, description, created_at, updated_at FROM literatures ORDER BY search_fold(name), id
+`
+
+// Yöneticinin seçim listesi: boş edebiyatlar da (herkese açık liste onları göstermez).
+func (q *Queries) ListAllLiteratures(ctx context.Context) ([]Literature, error) {
+	rows, err := q.db.Query(ctx, listAllLiteratures)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Literature
+	for rows.Next() {
+		var i Literature
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.Description,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAuthorsByLiterature = `-- name: ListAuthorsByLiterature :many
 WITH page AS (
     SELECT a.id, a.name, a.slug
@@ -208,4 +267,41 @@ func (q *Queries) ListLiteratures(ctx context.Context) ([]ListLiteraturesRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateLiterature = `-- name: UpdateLiterature :one
+UPDATE literatures
+SET name        = COALESCE($1, name),
+    slug        = COALESCE($2, slug),
+    description = COALESCE($3, description),
+    updated_at  = now()
+WHERE id = $4
+RETURNING id, name, slug, description, created_at, updated_at
+`
+
+type UpdateLiteratureParams struct {
+	Name        *string `json:"name"`
+	Slug        *string `json:"slug"`
+	Description *string `json:"description"`
+	ID          int64   `json:"id"`
+}
+
+// Kısmi güncelleme: NULL = dokunma.
+func (q *Queries) UpdateLiterature(ctx context.Context, arg UpdateLiteratureParams) (Literature, error) {
+	row := q.db.QueryRow(ctx, updateLiterature,
+		arg.Name,
+		arg.Slug,
+		arg.Description,
+		arg.ID,
+	)
+	var i Literature
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Description,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
