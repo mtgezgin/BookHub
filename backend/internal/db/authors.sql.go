@@ -88,7 +88,7 @@ func (q *Queries) CountBookAuthors(ctx context.Context, bookID int64) (int64, er
 
 const createAuthor = `-- name: CreateAuthor :one
 INSERT INTO authors (name, slug, bio) VALUES ($1, $2, $3)
-RETURNING id, name, slug, bio, created_at, updated_at
+RETURNING id, name, slug, bio, created_at, updated_at, literature_id
 `
 
 type CreateAuthorParams struct {
@@ -107,6 +107,7 @@ func (q *Queries) CreateAuthor(ctx context.Context, arg CreateAuthorParams) (Aut
 		&i.Bio,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LiteratureID,
 	)
 	return i, err
 }
@@ -263,7 +264,7 @@ func (q *Queries) ListBooksByAuthor(ctx context.Context, arg ListBooksByAuthorPa
 }
 
 const lockAuthor = `-- name: LockAuthor :one
-SELECT id, name, slug, bio, created_at, updated_at FROM authors WHERE id = $1 FOR UPDATE
+SELECT id, name, slug, bio, created_at, updated_at, literature_id FROM authors WHERE id = $1 FOR UPDATE
 `
 
 // Yönetici okuması ve düzenleme kilidi: yayında kitabı olsun olmasın.
@@ -277,6 +278,7 @@ func (q *Queries) LockAuthor(ctx context.Context, id int64) (Author, error) {
 		&i.Bio,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LiteratureID,
 	)
 	return i, err
 }
@@ -419,7 +421,7 @@ SET name       = COALESCE($1, name),
     bio        = COALESCE($3, bio),
     updated_at = now()
 WHERE id = $4
-RETURNING id, name, slug, bio, created_at, updated_at
+RETURNING id, name, slug, bio, created_at, updated_at, literature_id
 `
 
 type UpdateAuthorParams struct {
@@ -445,6 +447,7 @@ func (q *Queries) UpdateAuthor(ctx context.Context, arg UpdateAuthorParams) (Aut
 		&i.Bio,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LiteratureID,
 	)
 	return i, err
 }

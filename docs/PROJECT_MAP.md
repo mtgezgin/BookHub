@@ -196,6 +196,7 @@ bağlanmaz, sır kullanmaz; adres `BOOKHUB_API_URL` (varsayılan `http://localho
 | `0019` | inceleme belgesi, genişletme (Faz 17C): `reviews.body_doc jsonb`, boş olabilir; doluysa JSON nesnesi (JSON null ret). `body` ve `has_spoiler` kalır. Test: `internal/database/migrate_0019_integration_test.go` (canlıdaki kodun sorgu metniyle) ([phase-17c](phases/phase-17c-rich-reviews.md)) |
 | `0020` | inceleme belgesi, daraltma (Faz 17C adım 8, #141): belgesiz satırlar SQL'de çevrilir (okurken yapılan çevirinin aynısı), `body_doc NOT NULL`. Test: `internal/database/migrate_0020_integration_test.go` (çeviri `richtext.FromPlain`'e karşı; canlıdaki 17C kodunun sorgu metniyle) |
 | `0021` | yazar kaydı, genişletme (Faz 19A, #144): `authors`, `author_names` (eşleme anahtarı `search_fold`), `book_authors` (sıralı); yayına girmiş kitapların yazar metni taşınır, `books.author` değişmez. Taşıma `backfill_book_authors()` fonksiyonunda: `make demo-seed` de çağırır (seed kitapları migration'dan sonra ekler); daraltma (19C) son kez çağırıp siler. Test: `internal/database/migrate_0021_integration_test.go` (slug `internal/slug.Make`'e karşı) |
+| `0022` | edebiyat kaydı, genişletme (Faz 19B, #144): `literatures` (ad katlanmış hâliyle benzersiz), `authors.literature_id` (`ON DELETE SET NULL`, kısmi index); veri yok. Test: `internal/database/migrate_0022_integration_test.go` (canlıdaki 19A kodunun yazar sorguları 0022'den sonra çalışır) |
 
 `sql/queries/*.sql` = sqlc girdisi (el yazması SQL); `migrations/embed.go` migration'ları binary'ye gömer.
 

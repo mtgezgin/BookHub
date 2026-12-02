@@ -20,12 +20,13 @@ type AuditLog struct {
 }
 
 type Author struct {
-	ID        int64     `json:"id"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	Bio       string    `json:"bio"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID           int64     `json:"id"`
+	Name         string    `json:"name"`
+	Slug         string    `json:"slug"`
+	Bio          string    `json:"bio"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	LiteratureID *int64    `json:"literature_id"`
 }
 
 type AuthorName struct {
@@ -141,6 +142,15 @@ type LibraryEntry struct {
 	TotalPages *int32     `json:"total_pages"`
 	StartedOn  *time.Time `json:"started_on"`
 	Version    int32      `json:"version"`
+}
+
+type Literature struct {
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	Slug        string    `json:"slug"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type Rating struct {

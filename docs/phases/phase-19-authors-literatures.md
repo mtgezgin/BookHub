@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 19B ve 19C sırada ·
+> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (adım 1 yazıldı; E1–E5 onay bekliyor) · 19C sırada ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -415,16 +415,85 @@ CREATE INDEX book_authors_author_idx ON book_authors (author_id, book_id);
   - Düzeltmelerden sonra: backend 23 pakette yeşil, lint temiz, vitest 565, moderasyon E2E senaryosu
     gerçek tarayıcıda yeşil (diyalogdaki `<output>` ve axe dahil).
 
-## 🪜 19B — adımlar (özet; 19A canlıya çıkınca ayrıntılanır)
+## 🪜 19B — adımlar (2026-12-02'de ayrıntılandı; E1–E5 onay bekliyor)
 
-1. Migration: `literatures (id, name, slug UNIQUE, description)`, `authors.literature_id`
-   (`REFERENCES literatures ON DELETE SET NULL`, index'li).
-2. Demo verisi migration'ı: edebiyatlar, yazar atamaları, kısa biyografiler.
-3. `GET /api/literatures`, `GET /api/literatures/{slug}`, `…/authors`, `…/books` (sayfalı, kararlı
-   sıra); yönetici uçları.
-4. Arayüz: `/literatures`, `/literatures/:slug`; ana sayfadan bağlantı; yazar ve kitap sayfasında
-   edebiyat bağlantısı.
-5. Ölçüm: edebiyatın kitapları sorgusu (yazar üzerinden birleştirme) 500 bin kitapta.
+İki PR: önce backend (migration'lar ve uçlar), yayını doğrulanınca arayüz. Neden iki: API ve web ayrı
+derlenir, sıra denetimi yok; yeni sayfalar eski API'de 404 alırdı (19A'da arayüz eksik alana
+dayanabiliyordu, burada sayfanın kendisi yeni uca bağlı).
+
+### Açık kararlar (içerik; kullanıcı onayı gerekir)
+
+| # | Konu | Öneri | Öteki yol |
+| --- | --- | --- | --- |
+| **E1** | Edebiyat neye göre adlandırılır | Yazarın yazdığı **gelenek**, okurun rafta aradığı adla: "Türk edebiyatı", "Rus edebiyatı", "İngiliz edebiyatı", "Amerikan edebiyatı"… | Dile göre ("İngilizce edebiyat"): Orwell ile Asimov aynı sayfada olur; okur öyle aramaz. |
+| **E2** | Tek yazarlı edebiyatlar | **Açılır** (altı tane: Latin Amerika, İtalyan, Polonya, Norveç, Kanada, Antik Yunan). Liste sayfası yazar ve kitap sayısını gösterir. | Yalnız iki ve daha çok yazarlı altı edebiyat; öteki altı yazar edebiyatsız kalır. |
+| **E3** | Kurgu dışı yazarlar | Bilim, tarih ve yazılım kitaplarının yazarları **edebiyatsız** (17 yazar). Felsefe yazarları (Platon, Nietzsche, Camus) edebiyatlı: bu kitaplar edebiyat raflarında da durur. | Hepsine ülkesine göre edebiyat: "Amerikan edebiyatı" sayfasında Clean Code görünür. |
+| **E4** | Biyografiler | Edebiyatı olan 33 yazara **birer cümle** (yaşadığı yıllar ve bir tanım). Taslağı asistan yazar, kullanıcı okur; emin olunmayan bilgi yazılmaz. | 50 yazarın hepsi; ya da hiç (alan boş kalır, sayfa yine çalışır). |
+| **E5** | Kafka | "Alman edebiyatı" (Almanca yazdı). Prag'lı olduğu açıklamada geçer. | Ayrı "Çek edebiyatı" ya da "Avusturya edebiyatı": tek yazarlı bir edebiyat daha. |
+
+**Önerilen atama** (canlıdaki 50 yazar, 2026-12-02'de API'den okundu):
+
+| Edebiyat | Yazarlar |
+| --- | --- |
+| Türk edebiyatı (9) | Ahmet Hamdi Tanpınar, Orhan Kemal, Orhan Pamuk, Oğuz Atay, Reşat Nuri Güntekin, Sabahattin Ali, Yakup Kadri Karaosmanoğlu, Yaşar Kemal, Yusuf Atılgan |
+| İngiliz edebiyatı (6) | Agatha Christie, Aldous Huxley, Anthony Burgess, Douglas Adams, George Orwell, J. R. R. Tolkien |
+| Amerikan edebiyatı (6) | Isaac Asimov, Frank Herbert, Jack London, Ray Bradbury, Ursula K. Le Guin, William Gibson |
+| Rus edebiyatı (2) | Fyodor Dostoyevski, Lev Tolstoy |
+| Fransız edebiyatı (2) | Albert Camus, Antoine de Saint-Exupéry |
+| Alman edebiyatı (2) | Franz Kafka, Friedrich Nietzsche |
+| Latin Amerika edebiyatı (1) | Gabriel García Márquez |
+| İtalyan edebiyatı (1) | Umberto Eco |
+| Polonya edebiyatı (1) | Stanisław Lem |
+| Norveç edebiyatı (1) | Jostein Gaarder |
+| Kanada edebiyatı (1) | Margaret Atwood |
+| Antik Yunan edebiyatı (1) | Platon |
+| Edebiyatsız (17) | Carl Sagan, Stephen Hawking, Daniel Kahneman, Jared Diamond, Yuval Noah Harari; Alan Donovan, Brian Kernighan, Andrew Hunt, David Thomas, Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides, Frederick P. Brooks Jr., Katherine Cox-Buday, Martin Kleppmann, Robert C. Martin |
+
+William Gibson ABD doğumlu, Kanada'da yaşıyor; Amerikan edebiyatına yazıldı (tartışılabilir).
+
+### PR 1 — backend
+
+1. **Migration `0022`:** `literatures (id, name, slug UNIQUE, description)`; ad katlanmış hâliyle
+   benzersiz; `authors.literature_id` (`REFERENCES literatures ON DELETE SET NULL`, kısmi index).
+2. **Migration `0023` (veri):** edebiyatlar, yazar atamaları, biyografiler; ad eşleşirse uygulanır
+   (0009 ve 0012 kalıbı), Down yok. E1–E5 onayından sonra yazılır.
+3. **Okuma uçları** (`internal/literatures`): `GET /api/literatures` (ad, adres, yazar ve kitap sayısı;
+   yalnız yayında kitabı olan yazarlar sayılır, boş edebiyat listelenmez), `GET /api/literatures/{slug}`,
+   `…/authors`, `…/books` (sayfalı, kararlı sıra). Yazar cevabına `literature {name, slug}` (yoksa `null`).
+4. **Yönetici uçları:** `POST` / `PATCH /api/admin/literatures`; yazarın edebiyatı `PATCH
+   /api/admin/authors/{id}` ile (`literature_id`; `null` kaldırır).
+5. **Ölçüm:** edebiyatın yazarları ve kitapları (yazar üzerinden birleştirme) 500 bin kitapta; 19A'daki
+   "önce küme, sonra sırala" dersi baştan uygulanır.
+
+### PR 2 — arayüz (PR 1 canlıda doğrulandıktan sonra)
+
+6. `/literatures` (liste), `/literatures/:slug` (açıklama, yazarlar, kitaplar); üst menüden bağlantı;
+   yazar sayfasında edebiyat bağlantısı; kitap sayfasında yazarın edebiyatı. Canlı kontrol senaryosuna
+   edebiyat sayfası (salt okunur).
+
+#### Adım 1 — kayıt (2026-12-02)
+
+- **Yazıldı:** `backend/migrations/0022_literatures.sql`,
+  `backend/internal/database/migrate_0022_integration_test.go`; sqlc yeniden üretildi (`db.Author`'a
+  `LiteratureID`, yeni `db.Literature`; uygulama kodu henüz kullanmıyor).
+- **Şema:** özet plandaki gibi; iki ekleme:
+  - **Ad katlanmış hâliyle benzersiz** (`search_fold(name)` üzerinde benzersiz ifade index'i): "Rus
+    Edebiyatı" ile "rus edebiyatı" iki kayıt olamaz. Yazarlardaki kuralın aynısı.
+  - **Index kısmi** (`WHERE literature_id IS NOT NULL`): yazarların üçte biri edebiyatsız olacak;
+    yabancı anahtar denetimi ve "edebiyatın yazarları" yalnız dolu satırlara bakar.
+- **Geriye uyum:** yeni tablo ve boş bırakılabilen bir kolon. Canlıdaki (19A) kod `authors`'ı kolon
+  adlarıyla okur ve yazar; test o kodun üç sorgusunu (yazar aç, kilitle, güncelle) 0022'den sonra
+  çalıştırır: açılan yazar edebiyatsız, güncellenen yazarın edebiyat bağı yerinde.
+- **Sınandı:**
+  - `TestMigration0022Literatures`: var olan yazarlar edebiyatsız kalır; kısıtlar (aynı ad farklı
+    harfle, aynı adres, kalıba uymayan adres, boş ad, olmayan edebiyat); canlı kodun sorguları;
+    edebiyat silinince yazarı kalır ve edebiyatsız olur; Down tabloyu ve kolonu kaldırır, yazarlara ve
+    kitap bağlarına dokunmaz.
+  - **Mutasyon:** migration'a bilerek konan dört hatanın dördü yakalandı (`SET NULL` yok, ad index'i
+    katlamasız, yabancı anahtar index'i yok, Down kolonu bırakıyor).
+  - Backend 23 pakette yeşil (gerçek Postgres ve Redis), lint temiz.
+- **Sınanmadı:** canlıdaki 50 yazarda kilit süresi (yerelde anlık; tablo küçük); CI'ın "Yükseltme" işi
+  (`release` şemasına 0022; PR açılınca koşar).
 
 ## 🪜 19C — adımlar (daraltma, özet)
 
