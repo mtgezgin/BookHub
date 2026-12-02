@@ -3,6 +3,7 @@ package literatures
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,7 +44,7 @@ func TestServiceRealDB(t *testing.T) {
 	}
 
 	t.Run("açma: ad kırpılır, adres türetilir, denetim kaydı yazılır", func(t *testing.T) {
-		if l.Name != "Çağdaş Şiir "+tag || l.Description != "Kısa." || l.Slug == "" || l.Slug[:12] != "cagdas-siir-" {
+		if l.Name != "Çağdaş Şiir "+tag || l.Description != "Kısa." || !strings.HasPrefix(l.Slug, "cagdas-siir-") {
 			t.Errorf("beklenmeyen edebiyat: %+v", l)
 		}
 		if auditCount(t, pool, "literature.create", l.ID) != 1 {
@@ -51,36 +52,42 @@ func TestServiceRealDB(t *testing.T) {
 		}
 	})
 
-	t.Run("aynı ad farklı harfle → ErrNameTaken; aynı adres → ErrDuplicateSlug; boş ad → ErrInvalidName", func(t *testing.T) {
-		if _, err := s.Create(ctx, admin, CreateParams{Name: "ÇAĞDAŞ ŞİİR " + tag, Slug: testdb.Unique("baska")}); !errors.Is(err, ErrNameTaken) {
-			t.Errorf("istenen ErrNameTaken, gelen %v", err)
-		}
-		if _, err := s.Create(ctx, admin, CreateParams{Name: "Başka " + tag, Slug: l.Slug}); !errors.Is(err, ErrDuplicateSlug) {
-			t.Errorf("istenen ErrDuplicateSlug, gelen %v", err)
-		}
-		if _, err := s.Create(ctx, admin, CreateParams{Name: "   "}); !errors.Is(err, ErrInvalidName) {
-			t.Errorf("istenen ErrInvalidName, gelen %v", err)
-		}
-	})
+	t.Run("aynı ad farklı harfle → ErrNameTaken; aynı adres → ErrDuplicateSlug; boş ad → ErrInvalidName", func(t *testing.T) { serviceCreateConflicts(t, s, admin, l.Slug, tag) })
 
 	t.Run("güncelleme: yalnız verilen alan değişir; çakışma ve olmayan kayıt", func(t *testing.T) { serviceUpdate(t, pool, s, admin, l.ID, l.Slug, tag) })
 
-	t.Run("yönetici listesi boş edebiyatı da içerir", func(t *testing.T) {
-		list, err := s.All(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		found := false
-		for _, x := range list {
-			found = found || x.ID == l.ID
-		}
-		if !found {
-			t.Error("yazarı olmayan edebiyat yönetici listesinde olmalı")
-		}
-		if _, err := NewRepository(pool).Get(ctx, l.Slug); !errors.Is(err, ErrNotFound) {
-			t.Errorf("aynı edebiyat herkese açık okumada yok olmalı: %v", err)
-		}
-	})
+	t.Run("yönetici listesi boş edebiyatı da içerir", func(t *testing.T) { serviceAllIncludesEmpty(t, pool, s, l.ID, l.Slug) })
+}
+
+func serviceCreateConflicts(t *testing.T, s *Service, admin int64, slug, tag string) {
+	ctx := context.Background()
+	if _, err := s.Create(ctx, admin, CreateParams{Name: "ÇAĞDAŞ ŞİİR " + tag, Slug: testdb.Unique("baska")}); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("istenen ErrNameTaken, gelen %v", err)
+	}
+	if _, err := s.Create(ctx, admin, CreateParams{Name: "Başka " + tag, Slug: slug}); !errors.Is(err, ErrDuplicateSlug) {
+		t.Errorf("istenen ErrDuplicateSlug, gelen %v", err)
+	}
+	if _, err := s.Create(ctx, admin, CreateParams{Name: "   "}); !errors.Is(err, ErrInvalidName) {
+		t.Errorf("istenen ErrInvalidName, gelen %v", err)
+	}
+}
+
+func serviceAllIncludesEmpty(t *testing.T, pool *pgxpool.Pool, s *Service, id int64, slug string) {
+	ctx := context.Background()
+	list, err := s.All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, x := range list {
+		found = found || x.ID == id
+	}
+	if !found {
+		t.Error("yazarı olmayan edebiyat yönetici listesinde olmalı")
+	}
+	if _, err := NewRepository(pool).Get(ctx, slug); !errors.Is(err, ErrNotFound) {
+		t.Errorf("aynı edebiyat herkese açık okumada yok olmalı: %v", err)
+	}
 }
 
 func serviceUpdate(t *testing.T, pool *pgxpool.Pool, s *Service, admin, id int64, slug, tag string) {

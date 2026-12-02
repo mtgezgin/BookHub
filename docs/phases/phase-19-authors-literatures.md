@@ -589,6 +589,26 @@ Taslaklarda Wikidata'dan ayrılınan ya da dikkat isteyen yerler:
   API'den okunanlarla aynı yazıldı). Yayından sonra `GET /api/literatures` ile sayılır: 12 edebiyat,
   toplam 33 yazar.
 
+#### PR 1'de çıkanlar (PR [#151](https://github.com/mtgezgin/BookHub/pull/151), 2026-12-02)
+
+CI'ın sekiz kontrolü ilk koşuda yeşil ("Yükseltme" dahil: `release` şemasına `0022` ve `0023`).
+SonarCloud kapısı geçti, 15 yeni bulgu verdi:
+
+- **Düzeltilen 8:**
+  - Bilişsel karmaşıklık (3): `authors.Service.Update` (17 → ad değişimi `applyRename`'e taşındı),
+    `TestServiceRealDB` (18 → alt testler adlı işlevlere), `TestDemoLiteratures` (21 → satır
+    denetimleri iki yardımcıya).
+  - `literatures.sql`: sıralama yönü açık yazıldı (`ASC`, 4 bulgu); `ListAllLiteratures` `SELECT *`
+    yerine kolon adlarıyla (1 bulgu).
+- **Gerekçeyle bırakılan 7** ("tekrarlanan metin için sabit tanımla"):
+  - `0023_demo_literatures.sql` (6): edebiyat adresleri (`'turk-edebiyati'` 10 kez…). Dosya bir veri
+    tablosu: her satır bir yazarın edebiyatını söyler, tekrar verinin kendisi. SQL'de sabit yok;
+    gruplamak için dizi ya da JSON'a geçmek satırları okunmaz kılar ve `TestDemoLiteratures`'ın satır
+    denetimini zorlaştırır. 0009 ve 0012'deki aynı kalıp.
+  - `literatures.sql` (1): `'APPROVED'` dört sorguda. Her sqlc sorgusu kendi başına bir deyim;
+    görünürlük kuralının her sorguda açıkça yazılması bilerek (19A'daki `authors.sql` gerekçesiyle
+    aynı).
+
 #### Adım 4 — kayıt (2026-12-02; yönetici uçları)
 
 - **Yazıldı:** `backend/internal/literatures/service.go` ve entegrasyon testi,

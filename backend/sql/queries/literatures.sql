@@ -21,7 +21,7 @@ JOIN (
     WHERE a.literature_id IS NOT NULL AND b.status = 'APPROVED'
     GROUP BY a.literature_id
 ) c ON c.literature_id = l.id
-ORDER BY search_fold(l.name), l.id;
+ORDER BY search_fold(l.name) ASC, l.id ASC;
 
 -- Edebiyatın yazarları, ada göre; id ikincil anahtar (kararlı sayfalama). Yalnız yayında kitabı
 -- olan yazarlar. Önce sayfa seçilir (authors_literature_idx sıralı okunur: literature_id, name, id),
@@ -91,4 +91,6 @@ RETURNING *;
 
 -- Yöneticinin seçim listesi: boş edebiyatlar da (herkese açık liste onları göstermez).
 -- name: ListAllLiteratures :many
-SELECT * FROM literatures ORDER BY search_fold(name), id;
+SELECT id, name, slug, description, created_at, updated_at
+FROM literatures
+ORDER BY search_fold(name) ASC, id ASC;

@@ -74,17 +74,8 @@ func (s *Service) Update(ctx context.Context, actorID, authorID int64, p UpdateP
 		if err != nil {
 			return fmt.Errorf("yazar kilitlenemedi (id=%d): %w", authorID, err)
 		}
-		if p.Name != nil {
-			name := strings.TrimSpace(*p.Name)
-			if !ValidName(name) {
-				return ErrInvalidName
-			}
-			p.Name = &name
-			if renamed = name != cur.Name; renamed {
-				if err := addName(ctx, q, authorID, name); err != nil {
-					return err
-				}
-			}
+		if renamed, err = applyRename(ctx, q, cur, &p); err != nil {
+			return err
 		}
 		a, err = q.UpdateAuthor(ctx, db.UpdateAuthorParams{
 			ID: authorID, Name: p.Name, Slug: p.Slug, Bio: p.Bio,
@@ -107,6 +98,23 @@ func (s *Service) Update(ctx context.Context, actorID, authorID int64, p UpdateP
 		s.onPublicChange(context.WithoutCancel(ctx))
 	}
 	return a, err
+}
+
+// applyRename, PATCH'teki adı kırpar ve doğrular (p.Name'i kırpılmış hâliyle değiştirir); ad gerçekten
+// değişiyorsa yeni yazımı yazara ekler ve true döner. Ad gönderilmediyse bir şey yapmaz.
+func applyRename(ctx context.Context, q *db.Queries, cur db.Author, p *UpdateParams) (bool, error) {
+	if p.Name == nil {
+		return false, nil
+	}
+	name := strings.TrimSpace(*p.Name)
+	if !ValidName(name) {
+		return false, ErrInvalidName
+	}
+	p.Name = &name
+	if name == cur.Name {
+		return false, nil
+	}
+	return true, addName(ctx, q, cur.ID, name)
 }
 
 // addName, yazara bir yazım ekler. Yazım zaten bu yazarınsa (yalnız büyük/küçük harf ya da aksan

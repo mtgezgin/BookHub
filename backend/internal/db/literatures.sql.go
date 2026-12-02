@@ -37,7 +37,9 @@ func (q *Queries) CreateLiterature(ctx context.Context, arg CreateLiteraturePara
 }
 
 const listAllLiteratures = `-- name: ListAllLiteratures :many
-SELECT id, name, slug, description, created_at, updated_at FROM literatures ORDER BY search_fold(name), id
+SELECT id, name, slug, description, created_at, updated_at
+FROM literatures
+ORDER BY search_fold(name) ASC, id ASC
 `
 
 // Yöneticinin seçim listesi: boş edebiyatlar da (herkese açık liste onları göstermez).
@@ -221,7 +223,7 @@ JOIN (
     WHERE a.literature_id IS NOT NULL AND b.status = 'APPROVED'
     GROUP BY a.literature_id
 ) c ON c.literature_id = l.id
-ORDER BY search_fold(l.name), l.id
+ORDER BY search_fold(l.name) ASC, l.id ASC
 `
 
 type ListLiteraturesRow struct {
