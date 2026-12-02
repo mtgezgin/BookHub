@@ -143,3 +143,36 @@ func TestBookAuthorsOrderRealDB(t *testing.T) {
 		t.Errorf("yazar kaydı olmayan kitap: boş liste bekleniyordu, gelen %+v (%v)", none, err)
 	}
 }
+
+// TestAuthorLiteratureRealDB: yazar sayfası edebiyatı adı ve adresiyle taşır (Faz 19B); edebiyatsız
+// yazarda alan nil'dir, edebiyat silinince yazar edebiyatsız kalır.
+func TestAuthorLiteratureRealDB(t *testing.T) {
+	pool := testdb.Pool(t)
+	repo := NewRepository(pool)
+	ctx := context.Background()
+
+	authorID, slug := createAuthor(t, pool, "Edebiyatlı Yazar")
+	link(t, pool, testdb.CreateBook(t, pool, "", books.StatusApproved), authorID, 1)
+
+	if a, err := repo.Get(ctx, slug); err != nil || a.Literature != nil {
+		t.Fatalf("edebiyatsız yazar: Literature nil olmalı (%+v, %v)", a.Literature, err)
+	}
+
+	litSlug := testdb.Unique("edebiyat")
+	var litID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO literatures (name, slug) VALUES ($1, $2) RETURNING id`, "Edebiyat "+litSlug, litSlug).Scan(&litID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { testdb.Exec(t, pool, "DELETE FROM literatures WHERE id = $1", litID) })
+	testdb.Exec(t, pool, `UPDATE authors SET literature_id = $1 WHERE id = $2`, litID, authorID)
+
+	a, err := repo.Get(ctx, slug)
+	if err != nil || a.Literature == nil || a.Literature.Slug != litSlug || a.Literature.Name != "Edebiyat "+litSlug || a.BookCount != 1 {
+		t.Fatalf("edebiyatlı yazar: %+v (%+v), %v", a, a.Literature, err)
+	}
+
+	testdb.Exec(t, pool, "DELETE FROM literatures WHERE id = $1", litID)
+	if a, err := repo.Get(ctx, slug); err != nil || a.Literature != nil {
+		t.Errorf("edebiyat silinince yazar kalmalı ve edebiyatsız olmalı (%+v, %v)", a.Literature, err)
+	}
+}

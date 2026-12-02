@@ -17,9 +17,11 @@
 -- ON DELETE SET NULL: edebiyat silinirse yazarları silinmez, edebiyatsız kalır. Yazar silinince
 -- edebiyata bir şey olmaz.
 --
--- INDEX KISMİ: yazarların çoğu edebiyatsız olabilir (teknik kitaplar); "bu edebiyatın yazarları" ve
--- yabancı anahtar denetimi yalnız dolu satırlara bakar (0015'teki comments.deleted_by ile aynı kalıp;
--- kural testte: TestEveryForeignKeyHasIndex).
+-- INDEX KISMİ VE SIRALI: yazarların çoğu edebiyatsız olabilir (teknik kitaplar); "bu edebiyatın
+-- yazarları" ve yabancı anahtar denetimi yalnız dolu satırlara bakar (0015'teki comments.deleted_by
+-- ile aynı kalıp; kural testte: TestEveryForeignKeyHasIndex). İkinci ve üçüncü kolon (name, id)
+-- edebiyatın yazar listesinin sırasıdır: sayfa index'ten sıralı okunur, sıralama adımı olmaz
+-- (ölçüm, 15.600 yazarlı edebiyatta ilk sayfa: 24 ms → 0,6 ms; spec 19B adım 3).
 --
 -- GERİYE UYUM: yeni tablo ve BOŞ BIRAKILABİLEN yeni bir kolon. Canlıdaki kod authors'ı kolon adlarıyla
 -- okur ve yazar (sqlc `*`'ı üretim anında açar); yeni kolonu görmez, yazarken de vermez (NULL kalır).
@@ -43,7 +45,7 @@ CREATE TABLE literatures (
 CREATE UNIQUE INDEX literatures_name_fold_key ON literatures (search_fold(name));
 
 ALTER TABLE authors ADD COLUMN literature_id bigint REFERENCES literatures (id) ON DELETE SET NULL;
-CREATE INDEX authors_literature_idx ON authors (literature_id) WHERE literature_id IS NOT NULL;
+CREATE INDEX authors_literature_idx ON authors (literature_id, name, id) WHERE literature_id IS NOT NULL;
 
 -- +goose Down
 -- Edebiyatlar ve yazarların edebiyat bağı silinir; yazarlar ve kitaplar yerinde kalır.

@@ -24,6 +24,7 @@ type deps struct {
 	genres      genreStore
 	authors     authorStore
 	authorAdmin authorAdmin
+	literatures literatureStore
 	moderation  moderationService
 	editions    editionService
 	comments    commentService
@@ -83,6 +84,11 @@ func newRouter(d deps) http.Handler {
 	// Yazar sayfası (Faz 19A): herkese açık; yayında kitabı olmayan yazar 404.
 	r.Get("/api/authors/{slug}", handleGetAuthor(d.authors))
 	r.Get("/api/authors/{slug}/books", handleListAuthorBooks(d.authors, d.books))
+	// Edebiyat sayfaları (Faz 19B): herkese açık; yayında kitabı olan yazarı kalmamış edebiyat 404.
+	r.Get("/api/literatures", handleListLiteratures(d.literatures))
+	r.Get("/api/literatures/{slug}", handleGetLiterature(d.literatures))
+	r.Get("/api/literatures/{slug}/authors", handleListLiteratureAuthors(d.literatures))
+	r.Get("/api/literatures/{slug}/books", handleListLiteratureBooks(d.literatures, d.books))
 
 	// Giriş yapmış herkes kitap önerebilir; öneri PENDING doğar (public listede görünmez).
 	// Statik "suggestions" segmenti Chi'de {id}'den önce eşleşir.

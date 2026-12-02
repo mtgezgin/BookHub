@@ -4,9 +4,13 @@
 -- yalnız onaylanmamış (ya da arşivlenmiş) kitabı olan yazarın sayfası 404'tür. Yoksa bekleyen bir
 -- önerinin yazarı, adresi tahmin eden herkese görünürdü (GetApprovedBook'taki kuralın aynısı).
 -- Sayım book_authors_author_idx (author_id, book_id) üzerinden; kitap satırına yalnız statü için gidilir.
+-- Edebiyat (Faz 19B) yoksa iki alan da NULL'dır. Yayında kitabı olan yazarın edebiyatı da boş
+-- değildir (en az bu yazar ve kitapları var), yani bağlantı her zaman açılan bir sayfaya gider.
 -- name: GetPublicAuthor :one
-SELECT a.id, a.name, a.slug, a.bio, c.book_count
+SELECT a.id, a.name, a.slug, a.bio, c.book_count,
+       l.name AS literature_name, l.slug AS literature_slug
 FROM authors a
+LEFT JOIN literatures l ON l.id = a.literature_id
 CROSS JOIN LATERAL (
     SELECT count(*) AS book_count
     FROM book_authors ba

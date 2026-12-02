@@ -26,6 +26,14 @@ type Author struct {
 	Slug      string
 	Bio       string
 	BookCount int64
+	// Literature: yazarın edebiyatı (Faz 19B); nil = edebiyatsız.
+	Literature *LiteratureRef
+}
+
+// LiteratureRef, yazarın edebiyatına bağlanmaya yetecek kadar.
+type LiteratureRef struct {
+	Name string
+	Slug string
 }
 
 type Repository struct {
@@ -45,7 +53,11 @@ func (r *Repository) Get(ctx context.Context, slug string) (Author, error) {
 	if err != nil {
 		return Author{}, fmt.Errorf("yazar sorgusu: %w", err)
 	}
-	return Author{ID: row.ID, Name: row.Name, Slug: row.Slug, Bio: row.Bio, BookCount: row.BookCount}, nil
+	a := Author{ID: row.ID, Name: row.Name, Slug: row.Slug, Bio: row.Bio, BookCount: row.BookCount}
+	if row.LiteratureName != nil && row.LiteratureSlug != nil {
+		a.Literature = &LiteratureRef{Name: *row.LiteratureName, Slug: *row.LiteratureSlug}
+	}
+	return a, nil
 }
 
 // Books, yazarın yayındaki kitaplarının bir sayfası (en yeni önce). Toplam ayrıca sayılmaz:

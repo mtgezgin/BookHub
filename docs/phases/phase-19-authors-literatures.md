@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (adım 1 yazıldı; E1–E5 onay bekliyor) · 19C sırada ·
+> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (adım 1 commit'li; adım 3 ve 5 yazıldı; adım 2 için E1–E5 onay bekliyor) · 19C sırada ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -428,7 +428,7 @@ dayanabiliyordu, burada sayfanın kendisi yeni uca bağlı).
 | **E1** | Edebiyat neye göre adlandırılır | Yazarın yazdığı **gelenek**, okurun rafta aradığı adla: "Türk edebiyatı", "Rus edebiyatı", "İngiliz edebiyatı", "Amerikan edebiyatı"… | Dile göre ("İngilizce edebiyat"): Orwell ile Asimov aynı sayfada olur; okur öyle aramaz. |
 | **E2** | Tek yazarlı edebiyatlar | **Açılır** (altı tane: Latin Amerika, İtalyan, Polonya, Norveç, Kanada, Antik Yunan). Liste sayfası yazar ve kitap sayısını gösterir. | Yalnız iki ve daha çok yazarlı altı edebiyat; öteki altı yazar edebiyatsız kalır. |
 | **E3** | Kurgu dışı yazarlar | Bilim, tarih ve yazılım kitaplarının yazarları **edebiyatsız** (17 yazar). Felsefe yazarları (Platon, Nietzsche, Camus) edebiyatlı: bu kitaplar edebiyat raflarında da durur. | Hepsine ülkesine göre edebiyat: "Amerikan edebiyatı" sayfasında Clean Code görünür. |
-| **E4** | Biyografiler | Edebiyatı olan 33 yazara **birer cümle** (yaşadığı yıllar ve bir tanım). Taslağı asistan yazar, kullanıcı okur; emin olunmayan bilgi yazılmaz. | 50 yazarın hepsi; ya da hiç (alan boş kalır, sayfa yine çalışır). |
+| **E4** | Biyografiler | **Karar (2026-12-02):** ilk metin Wikidata'dan (CC0) alınan olgularla kurulur; editör düzenleyebilir ve düzenlenmiş metin geçerlidir. Uygulama: veri migration'ı biyografiyi yalnız **boş** olan yazara yazar; düzenleme `PATCH /api/admin/authors/{id}`. Taslaklar aşağıda. | Yazar açılırken API'nin Wikidata'ya kendiliğinden sorması: ayrı iş (dış servis bağımlılığı; adla eşleme yanlış kişiyi getiriyor, aşağıdaki nota bak). |
 | **E5** | Kafka | "Alman edebiyatı" (Almanca yazdı). Prag'lı olduğu açıklamada geçer. | Ayrı "Çek edebiyatı" ya da "Avusturya edebiyatı": tek yazarlı bir edebiyat daha. |
 
 **Önerilen atama** (canlıdaki 50 yazar, 2026-12-02'de API'den okundu):
@@ -450,6 +450,60 @@ dayanabiliyordu, burada sayfanın kendisi yeni uca bağlı).
 | Edebiyatsız (17) | Carl Sagan, Stephen Hawking, Daniel Kahneman, Jared Diamond, Yuval Noah Harari; Alan Donovan, Brian Kernighan, Andrew Hunt, David Thomas, Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides, Frederick P. Brooks Jr., Katherine Cox-Buday, Martin Kleppmann, Robert C. Martin |
 
 William Gibson ABD doğumlu, Kanada'da yaşıyor; Amerikan edebiyatına yazıldı (tartışılabilir).
+
+**Biyografi taslakları** (E4; Wikidata'dan 2026-12-02'de okunan doğum ve ölüm yılı ile kısa tanım; onay
+bekliyor). Cümle yalnız o kayıttaki olgulardan kurulur; kayıtta olmayan bilgi eklenmez.
+
+| Yazar | Wikidata | Biyografi |
+| --- | --- | --- |
+| Ahmet Hamdi Tanpınar | [Q401875](https://www.wikidata.org/wiki/Q401875) | Türk şair, romancı, deneme yazarı ve edebiyat tarihçisi (1901–1962). |
+| Orhan Kemal | [Q739401](https://www.wikidata.org/wiki/Q739401) | Türk romancı (1914–1970). |
+| Orhan Pamuk | [Q241248](https://www.wikidata.org/wiki/Q241248) | Nobel ödüllü Türk romancı (d. 1952). |
+| Oğuz Atay | [Q982729](https://www.wikidata.org/wiki/Q982729) | Türk romancı (1934–1977). |
+| Reşat Nuri Güntekin | [Q379595](https://www.wikidata.org/wiki/Q379595) | Türk yazar (1889–1956). |
+| Sabahattin Ali | [Q982838](https://www.wikidata.org/wiki/Q982838) | Türk yazar ve gazeteci (1907–1948). |
+| Yakup Kadri Karaosmanoğlu | [Q1151724](https://www.wikidata.org/wiki/Q1151724) | Türk yazar ve diplomat (1889–1974). |
+| Yaşar Kemal | [Q327142](https://www.wikidata.org/wiki/Q327142) | Türk yazar ve şair (1923–2015). |
+| Yusuf Atılgan | [Q2601955](https://www.wikidata.org/wiki/Q2601955) | Türk romancı (1921–1989). |
+| Agatha Christie | [Q35064](https://www.wikidata.org/wiki/Q35064) | İngiliz polisiye yazarı (1890–1976). |
+| Aldous Huxley | [Q81447](https://www.wikidata.org/wiki/Q81447) | İngiliz yazar ve filozof (1894–1963). |
+| Anthony Burgess | [Q217619](https://www.wikidata.org/wiki/Q217619) | İngiliz yazar ve besteci (1917–1993). |
+| Douglas Adams | [Q42](https://www.wikidata.org/wiki/Q42) | İngiliz bilim kurgu ve mizah yazarı (1952–2001). |
+| George Orwell | [Q3335](https://www.wikidata.org/wiki/Q3335) | İngiliz yazar ve gazeteci (1903–1950). |
+| J. R. R. Tolkien | [Q892](https://www.wikidata.org/wiki/Q892) | İngiliz yazar ve filolog (1892–1973). |
+| Isaac Asimov | [Q34981](https://www.wikidata.org/wiki/Q34981) | Amerikalı yazar ve biyokimyacı (1920–1992). |
+| Frank Herbert | [Q7934](https://www.wikidata.org/wiki/Q7934) | Amerikalı yazar (1920–1986). |
+| Jack London | [Q45765](https://www.wikidata.org/wiki/Q45765) | Amerikalı yazar ve gazeteci (1876–1916). |
+| Ray Bradbury | [Q40640](https://www.wikidata.org/wiki/Q40640) | Amerikalı yazar ve senarist (1920–2012). |
+| Ursula K. Le Guin | [Q181659](https://www.wikidata.org/wiki/Q181659) | Amerikalı fantastik ve bilim kurgu yazarı (1929–2018). |
+| William Gibson | [Q188987](https://www.wikidata.org/wiki/Q188987) | Amerikalı-Kanadalı spekülatif kurgu yazarı (d. 1948). |
+| Fyodor Dostoyevski | [Q991](https://www.wikidata.org/wiki/Q991) | Rus romancı (1821–1881). |
+| Lev Tolstoy | [Q7243](https://www.wikidata.org/wiki/Q7243) | Rus yazar (1828–1910). |
+| Albert Camus | [Q34670](https://www.wikidata.org/wiki/Q34670) | Fransız yazar ve filozof (1913–1960). |
+| Antoine de Saint-Exupéry | [Q2908](https://www.wikidata.org/wiki/Q2908) | Fransız yazar ve havacı (1900–1944). |
+| Franz Kafka | [Q905](https://www.wikidata.org/wiki/Q905) | Praglı roman ve öykü yazarı (1883–1924). |
+| Friedrich Nietzsche | [Q9358](https://www.wikidata.org/wiki/Q9358) | Alman filozof, filolog ve şair (1844–1900). |
+| Gabriel García Márquez | [Q5878](https://www.wikidata.org/wiki/Q5878) | Nobel ödüllü Kolombiyalı yazar (1927–2014). |
+| Umberto Eco | [Q12807](https://www.wikidata.org/wiki/Q12807) | İtalyan yazar ve filozof (1932–2016). |
+| Stanisław Lem | [Q6530](https://www.wikidata.org/wiki/Q6530) | Polonyalı bilim kurgu yazarı (1921–2006). |
+| Jostein Gaarder | [Q185548](https://www.wikidata.org/wiki/Q185548) | Norveçli yazar (d. 1952). |
+| Margaret Atwood | [Q183492](https://www.wikidata.org/wiki/Q183492) | Kanadalı yazar ve şair (d. 1939). |
+| Platon | [Q859](https://www.wikidata.org/wiki/Q859) | Antik Yunan filozofu (MÖ 427–347). |
+
+Taslaklarda Wikidata'dan ayrılınan ya da dikkat isteyen yerler:
+
+- **Tanımlar aynen kopyalanmadı.** Aldous Huxley'nin İngilizce tanımı okunduğu gün bozuktu ("viva el
+  completo"); Türkçe tanımı kullanıldı. Wikidata herkesin düzenlediği bir kaynak: metin okunmadan
+  alınmaz.
+- **Yaşar Kemal:** Türkçe tanım "Türk yazar ve şair", İngilizce tanım "Kurdish writer and human rights
+  activist". Taslak Türkçe tanımı izler.
+- **Franz Kafka:** tanımlar "Bohemyalı" diyor; taslakta "Praglı". Almanca yazdığı Wikidata'dan
+  okunmadı, o yüzden cümlede yok.
+- **Platon:** doğum ve ölüm alanları MÖ 427 ve 347; Türkçe tanımda 348 yazıyor. Taslak alanları izler.
+- **Adla eşleme güvenilmez** (kendiliğinden doldurmanın neden ayrı iş olduğu): edebiyatı olan 33
+  yazarın hepsi doğru kayda gitti, ama yazılım kitaplarının yazarlarında ilk "insan" sonucu çoğunlukla
+  başka biri çıktı (Andrew Hunt: 1790 doğumlu ressam; David Thomas: mücevher tasarımcısı; Ralph
+  Johnson: müzisyen). Doğrusu yöneticinin Wikidata kimliğini vermesi.
 
 ### PR 1 — backend
 
@@ -481,6 +535,8 @@ William Gibson ABD doğumlu, Kanada'da yaşıyor; Amerikan edebiyatına yazıld�
     Edebiyatı" ile "rus edebiyatı" iki kayıt olamaz. Yazarlardaki kuralın aynısı.
   - **Index kısmi** (`WHERE literature_id IS NOT NULL`): yazarların üçte biri edebiyatsız olacak;
     yabancı anahtar denetimi ve "edebiyatın yazarları" yalnız dolu satırlara bakar.
+  - **Index sıralı** (adım 3'te eklendi; migration henüz hiçbir yere gitmemişti): `(literature_id,
+    name, id)`. Edebiyatın yazar listesi index'ten sıralı okunur.
 - **Geriye uyum:** yeni tablo ve boş bırakılabilen bir kolon. Canlıdaki (19A) kod `authors`'ı kolon
   adlarıyla okur ve yazar; test o kodun üç sorgusunu (yazar aç, kilitle, güncelle) 0022'den sonra
   çalıştırır: açılan yazar edebiyatsız, güncellenen yazarın edebiyat bağı yerinde.
@@ -494,6 +550,78 @@ William Gibson ABD doğumlu, Kanada'da yaşıyor; Amerikan edebiyatına yazıld�
   - Backend 23 pakette yeşil (gerçek Postgres ve Redis), lint temiz.
 - **Sınanmadı:** canlıdaki 50 yazarda kilit süresi (yerelde anlık; tablo küçük); CI'ın "Yükseltme" işi
   (`release` şemasına 0022; PR açılınca koşar).
+
+#### Adım 3 ve 5 — kayıt (2026-12-02; okuma uçları ve ölçüm)
+
+Adım 2 (veri) E1–E5 onayını bekliyor; uçlar veriye bağlı olmadığı için öne alındı. Ölçüm (adım 5)
+sorguların biçimini belirlediği için aynı adımda yapıldı.
+
+- **Yazıldı:** `backend/sql/queries/literatures.sql`, `backend/internal/literatures/` (repository ve
+  entegrasyon testi), `backend/cmd/api/literatures.go` ve testi; `authors.sql` (`GetPublicAuthor`'a
+  edebiyat), `cmd/api/authors.go`, `router.go`, `main.go`; migration `0022`'de index sıralı oldu.
+- **Uçlar** (hepsi herkese açık):
+  - `GET /api/literatures` → düz dizi (tür listesi gibi): `{id, name, slug, description, author_count,
+    book_count}`; ada göre.
+  - `GET /api/literatures/{slug}` → aynı nesne; yoksa ya da boşsa 404.
+  - `GET /api/literatures/{slug}/authors?limit&offset` → `{items: [{id, name, slug, book_count}], total,
+    limit, offset}`; ada göre. Toplam `author_count`.
+  - `GET /api/literatures/{slug}/books?limit&offset` → katalogla aynı zarf; en yeni önce. Toplam
+    `book_count`.
+  - `GET /api/authors/{slug}` cevabına `literature: {name, slug}` eklendi; edebiyatsız yazarda `null`
+    (alan her zaman var). Canlıdaki arayüz bilmediği alanı yok sayar.
+- **Kurallar:**
+  - Her sayı ve liste yalnız yayındaki kitaplara bakar. Yayında kitabı olan yazarı kalmamış edebiyat
+    listelenmez, sayfası 404'tür (yazar sayfasındaki kuralın aynısı).
+  - Ortak yazarlı kitap edebiyatta bir kez sayılır ve bir kez listelenir.
+  - Liste ve sayımlar süreç içinde 60 sn tutulur. Yeni yayınlanan kitap edebiyatın kitap listesinde
+    hemen görünür; sayılar ve yeni açılan edebiyat en çok 60 sn gecikir (katalog toplamındaki kararın
+    aynısı, 16c).
+- **Ölçüm** (500 bin kitap, 51.856 yazar; yazarlar yedi deneme edebiyatına dağıtıldı; hazırlanmış
+  deyim, 8 koşu, ilki atılır, ortanca; `plan_cache_mode = force_custom_plan`):
+
+  | Edebiyat | Kitaplar, yürüyen: ilk sayfa | 11. sayfa | Kitaplar, önce küme: ilk sayfa | 11. sayfa |
+  | --- | --- | --- | --- | --- |
+  | 136 bin kitap | 0,40 ms | 2,49 | 240,37 | 238,10 |
+  | 73 bin | 0,50 | 6,65 | 207,22 | 203,15 |
+  | 24 bin | 1,78 | 32,27 | 72,14 | 80,13 |
+  | 4.287 | 19,74 | 11,44 | 14,12 | 14,19 |
+  | 423 | 1,44 | 1,27 | 1,21 | 1,43 |
+  | 119 | 0,46 | 0,41 | 0,40 | 0,42 |
+  | 4 | 0,07 | 0,05 | 0,08 | 0,06 |
+
+  - **Kitaplar: "yürüyen" biçim seçildi** (planlayıcı serbest; `EXISTS` ile). 19A'daki yazar
+    sorgusunun tersi: edebiyat bir yazardan çok daha büyük olabiliyor ve kümeyi önce toplamak büyük
+    edebiyatta 200–240 ms. Yürüyen biçimde ölçülen en kötü durum 32 ms.
+  - **Sayımlar:** edebiyat başına ayrı sayım (LATERAL) bütün liste için 1.032 ms, tek edebiyat için
+    46–404 ms. Tek gruplu sorgu 235–270 ms. Gruplu sorgu seçildi ve sonucu 60 sn önbellekte; tek
+    edebiyatın sayfası da aynı listeden okunur (ayrı sorgu yok).
+  - **Yazarlar:**
+
+    | Edebiyat | Sayımla birlikte sırala | Önce sayfa, index'siz | Önce sayfa, sıralı index: ilk | 21. sayfa |
+    | --- | --- | --- | --- | --- |
+    | 15.599 yazar | 49,3 ms | 24,2 | 0,57 | 8,03 |
+    | 7.800 | 25,3 | 16,9 | 0,52 | 1,89 |
+    | 2.600 | 11,4 | 4,8 | 0,57 | 2,83 |
+    | 520 | 5,7 | 4,6 | 0,98 | 2,82 |
+    | 52 | 4,3 | 0,6 | 0,63 | 0,30 |
+
+    "Önce sayfa" ve `(literature_id, name, id)` index'i seçildi.
+- **Sınandı:**
+  - Handler testleri (sahte repository): sözleşme alanları, boş dizi (`null` değil), kalıba uymayan
+    adres sorgusuz 404, geçersiz sayfa parametresi 400, hata sızıntısı yok.
+  - Entegrasyon (gerçek Postgres): sayılar (2 yazar, 2 kitap; ortak kitap bir kez), bekleyen ve
+    arşivdeki kitap sayılmaz, yalnız bekleyen kitaplı yazar listede yok, boş edebiyat 404, sıra ve
+    sayfalama, önbelleğin süresi; yazar sayfasında edebiyat (var, yok, edebiyat silinince).
+  - **Mutasyon:** üretilmiş sorgulara bilerek konan dört hatanın dördü yakalandı (ortak kitap iki kez
+    sayılır, liste bekleyen kitabı sayar, yazar sırası kimliğe göre, kitaplarda statü süzgeci yok).
+  - Backend 24 pakette yeşil, lint temiz.
+- **Sınanmadı / bilinen sınır:**
+  - Genel plan (`plan_cache_mode = auto`) ölçülmedi; uygulama `force_custom_plan` ile çalışır.
+  - Yürüyen kitap sorgusu planlayıcının satır tahminine dayanır. Ölçülen yedi boyutta doğru planı
+    seçti; istatistikleri bayat bir veritabanında seçmeyebilir.
+  - Önbellek süreç içi: iki API örneği 60 sn'ye kadar farklı sayı gösterebilir.
+  - `make smoke` ve tarayıcı: uçların arayüzü yok (PR 2); smoke'a edebiyat adımı veriyle birlikte
+    (adım 2) eklenecek.
 
 ## 🪜 19C — adımlar (daraltma, özet)
 

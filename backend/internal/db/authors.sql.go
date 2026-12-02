@@ -114,8 +114,10 @@ func (q *Queries) CreateAuthor(ctx context.Context, arg CreateAuthorParams) (Aut
 
 const getPublicAuthor = `-- name: GetPublicAuthor :one
 
-SELECT a.id, a.name, a.slug, a.bio, c.book_count
+SELECT a.id, a.name, a.slug, a.bio, c.book_count,
+       l.name AS literature_name, l.slug AS literature_slug
 FROM authors a
+LEFT JOIN literatures l ON l.id = a.literature_id
 CROSS JOIN LATERAL (
     SELECT count(*) AS book_count
     FROM book_authors ba
@@ -127,11 +129,13 @@ WHERE a.slug = $1
 `
 
 type GetPublicAuthorRow struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Slug      string `json:"slug"`
-	Bio       string `json:"bio"`
-	BookCount int64  `json:"book_count"`
+	ID             int64   `json:"id"`
+	Name           string  `json:"name"`
+	Slug           string  `json:"slug"`
+	Bio            string  `json:"bio"`
+	BookCount      int64   `json:"book_count"`
+	LiteratureName *string `json:"literature_name"`
+	LiteratureSlug *string `json:"literature_slug"`
 }
 
 // authors.sql — yazar kayıtları ve kitap ↔ yazar ilişkisi (Faz 19A; tablolar 0021_authors.sql'de).
@@ -139,6 +143,8 @@ type GetPublicAuthorRow struct {
 // yalnız onaylanmamış (ya da arşivlenmiş) kitabı olan yazarın sayfası 404'tür. Yoksa bekleyen bir
 // önerinin yazarı, adresi tahmin eden herkese görünürdü (GetApprovedBook'taki kuralın aynısı).
 // Sayım book_authors_author_idx (author_id, book_id) üzerinden; kitap satırına yalnız statü için gidilir.
+// Edebiyat (Faz 19B) yoksa iki alan da NULL'dır. Yayında kitabı olan yazarın edebiyatı da boş
+// değildir (en az bu yazar ve kitapları var), yani bağlantı her zaman açılan bir sayfaya gider.
 func (q *Queries) GetPublicAuthor(ctx context.Context, slug string) (GetPublicAuthorRow, error) {
 	row := q.db.QueryRow(ctx, getPublicAuthor, slug)
 	var i GetPublicAuthorRow
@@ -148,6 +154,8 @@ func (q *Queries) GetPublicAuthor(ctx context.Context, slug string) (GetPublicAu
 		&i.Slug,
 		&i.Bio,
 		&i.BookCount,
+		&i.LiteratureName,
+		&i.LiteratureSlug,
 	)
 	return i, err
 }

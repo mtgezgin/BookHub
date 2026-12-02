@@ -24,6 +24,7 @@ import (
 	"github.com/mtgezgin/bookhub/backend/internal/editions"
 	"github.com/mtgezgin/bookhub/backend/internal/genres"
 	"github.com/mtgezgin/bookhub/backend/internal/library"
+	"github.com/mtgezgin/bookhub/backend/internal/literatures"
 	"github.com/mtgezgin/bookhub/backend/internal/moderation"
 	"github.com/mtgezgin/bookhub/backend/internal/ratelimit"
 	"github.com/mtgezgin/bookhub/backend/internal/ratings"
@@ -159,12 +160,17 @@ func run() int {
 	// Baskılar (Faz 16) kapak taşıyor; top-rated cache'i de onları gösterir.
 	editionSvc := editions.NewService(pool, ratingSvc.InvalidateTopRated)
 
+	// Edebiyat listesi ve sayımları 60 sn süreç içinde (Faz 19B; literatures/repository.go).
+	literatureRepo := literatures.NewRepository(pool)
+	literatureRepo.UseCache(60 * time.Second)
+
 	d := deps{
 		books:   bookRepo,
 		genres:  genres.NewRepository(pool),
 		authors: authors.NewRepository(pool),
 		// Yazar adı kitap kartlarında ve en iyi puanlılar önbelleğinde görünür: ad değişince önbellek düşer.
 		authorAdmin: authors.NewService(pool, ratingSvc.InvalidateTopRated),
+		literatures: literatureRepo,
 		moderation:  moderationSvc,
 		editions:    editionSvc,
 		comments:    comments.NewService(pool),
