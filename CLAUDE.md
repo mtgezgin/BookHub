@@ -20,6 +20,11 @@ yazılır — kuralın "neden"i silinmesin.
   üretim kodu — [LEARNING_PLAN §2](docs/LEARNING_PLAN.md).
 - Üretim kodunu asistan yazabilir; kullanıcı okuyup onaylamadan **commit edilmez**, kullanıcı
   istemeden **push edilmez**.
+- Titizlik riske göre ayarlanır (kullanıcı kararı, 2026-12-02;
+  [PROCESS §3](docs/PROCESS.md#titizlik-riske-göre)): şema ya da veri taşıyan iş tam yoldan geçer
+  (canlıdaki kodla uyum testi, ölçüm, bilerek bozma denemesi, adım adım onay). Yalnız arayüz ya da yalnız
+  belge değişen işte ölçüm ve bozma turu yapılmaz; iş bütün olarak yazılır, tek onayla commit edilir.
+  Güvenlik kuralları ve CI her işte aynıdır; oturuma, yetkiye ya da yayın yoluna dokunan iş tam yoldan geçer.
 - Uygulama kodu için çoklu ajan iş akışı kullanılmaz; inceleme ve araştırma için serbest.
 - Kullanıcı bir kavram sorduğunda açıklamadan sonra `/not` ile öğrenme notuna eklemeyi öner.
 - Sırlar asistana verilmez: canlı değerleri kullanıcı parola yöneticisinden (Bitwarden) doğrudan

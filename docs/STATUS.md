@@ -30,10 +30,11 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 - **Gözlemlenebilirlik (2026-11-18):** API OpenTelemetry ile iz ve metrik üretiyor; yerelde
   `make obs-up` (Grafana :3002, Prometheus :9090). Canlıda kapalı: Grafana Cloud'a açmak
   [#96](https://github.com/mtgezgin/BookHub/issues/96) (hazırlık PR #97; kullanıcının hesabı bekleniyor).
-- **Bekleyen operasyon işleri:** şifreli yedek canlıda (PR #101, 2026-11-23);
-  [#100](https://github.com/mtgezgin/BookHub/issues/100) zamanlanmış ilk koşudan (2026-11-30) sonra
-  kapanır; geri dönüş provası (F39, önce F22). #84 (canlı ayar doğrulaması) ve #103 (kapak önerisinin
-  400 dönmesi) canlıda doğrulanıp kapandı (2026-11-23).
+- **Bekleyen operasyon işleri:** sağlamlaştırma partisinde toplandı
+  ([#152](https://github.com/mtgezgin/BookHub/issues/152), [Sıradaki](#sıradaki)). Şifreli yedek canlıda
+  (PR #101, 2026-11-23); zamanlanmış ilk koşu 2026-11-30'da yeşil,
+  [#100](https://github.com/mtgezgin/BookHub/issues/100) kapandı (2026-12-02). #84 (canlı ayar doğrulaması)
+  ve #103 (kapak önerisinin 400 dönmesi) canlıda doğrulanıp kapandı (2026-11-23).
 - **MCP sunucusu (2026-11-11):** `backend/cmd/mcp`, kataloğu bir modele altı salt okunur araçla açar; API'nin
   istemcisidir, imaja girmez ([#52](https://github.com/mtgezgin/BookHub/issues/52)) · [PROJECT_MAP](PROJECT_MAP.md).
 - **Kubernetes öğrenimi ertelendi (kullanıcı kararı, 2026-11-09):** önce özellikler. `make k8s-up`'ın
@@ -208,36 +209,26 @@ Tetikleyen: ilk kapsamlı kod/güvenlik incelemesi ([REVIEW_FEEDBACK.md](REVIEW_
 
 Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
 
-1. **Açık işler gözden geçirildi (2026-11-23):** yedek canlıda, ilk döküm alındı ve yerelde geri
-   yüklendi (#100; zamanlanmış ilk koşu 2026-11-30, sonra kapanır). #40, #84, #103 canlıda doğrulanıp
-   kapandı. Tarihli bekleyenler: #63 (Supabase duraklamadı mı, panel 2026-11-24), #106 (Trivy istisnası
-   2026-12-19'da bitiyor; Aralık başında nginx imajına bakılır).
-2. **Faz 17, okuma takibi ve inceleme — canlıda** (Paket B: READ-01, READ-02, REV-01, REV-02;
-   [#80](https://github.com/mtgezgin/BookHub/issues/80), [spec](phases/phase-17-reading-reviews.md) onaylı).
-   Migration'ları `0016`–`0018`. **17A-1** (migration `0016`, raf servisi ve uçları, kitap sayfasında tek
-   raf kontrolü, Kitaplığım'da ilerleme) **canlıda** (PR #121, 2026-11-25). Deploy `0016`'dan önce şifreli
-   döküm aldı (#100 kriter 3) ve canlı akış tarayıcıyla doğrulandı
-   ([spec](phases/phase-17-reading-reviews.md#-17a-1-yayın-ve-canlı-doğrulama-2026-11-25)). Sonar'ın
-   kodla düzeltilmeyen 12 bulgusu panelde "Accepted" işaretlenecek (kullanıcı, sonra). **17A-2**
-   (`0017`, okuma kısıtları) canlıda (PR #123, 2026-11-25; canlı sayım 0 satır). **17B** (`0018`,
-   incelemeler: servis, uçlar, kitap sayfasında İncelemeler bölümü, spoiler, yönetici gizlemesi)
-   canlıda (PR #126, 2026-11-26); canlı doğrulama (Doğrulama 17) 2026-11-27'de yeşil
-   ([spec](phases/phase-17-reading-reviews.md#-17b-yayın-ve-canlı-doğrulama-2026-11-27)). #80 kapandı
-   (2026-11-27). Şimdi ve ardından (ROADMAP,
-   2026-11-27): zengin metinli inceleme ve seçici spoiler (REV-04, #128; **canlıda** 2026-11-28, PR #130 ve #131: migration `0019`, `internal/richtext`,
-   Tiptap düzenleyicisi; [spec](phases/phase-17c-rich-reviews.md); daraltma **canlıda**
-   2026-11-30, PR #142: migration `0020`, belge zorunlu, eski gövde kalktı) → yazarlar ve
-   edebiyatlar (CAT-05, DISC-06; **19A canlıda** 2026-12-02, PR #149: migration `0021`, yazar sayfası,
-   moderasyonda yazar çözme; [spec](phases/phase-19-authors-literatures.md); 19B edebiyatlar ve 19C
-   daraltma sırada) → okuma özeti ve kişisel ana sayfa → bağlantı önizlemesi → notlar ve
-   alıntılar.
-3. **Kullanıcı adımları:** Northflank sağlık kontrolleri (panel), Grafana Cloud hesabı (#96). Sırlar
-   artık Bitwarden'da (kullanıcının Mac'i yok; CLAUDE.md).
-4. **Teknik hat (araya, küçük):** CodeQL ve SonarCloud'da test kapsamı (CI öğrenme adımları), F22
-   (canlıda hangi sürüm çalışıyor) ve geri dönüş provası, `PROD_DATABASE_URL`'i bir GitHub ortamına taşımak,
-   Supabase Security Advisor'ın 7 `search_path` uyarısı (ROADMAP teknik hat),
-   [REVIEW_FEEDBACK.md](REVIEW_FEEDBACK.md)'deki açık bulgular (özet tablo güncel).
-5. **Kural:** yeni fikir önce [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md)'e yazılır. Issue yalnız
+1. **Sağlamlaştırma partisi — şimdi** (kullanıcı kararı, 2026-12-02;
+   [#152](https://github.com/mtgezgin/BookHub/issues/152)). Ürün hattı PR #151 (Faz 19B backend) birleşip
+   canlıda doğrulanınca durur. Sıra aşağıdaki gibi; maddelerin durumu issue'daki listede:
+   - [#106](https://github.com/mtgezgin/BookHub/issues/106): web imajı resmi `nginx` imajına taşınır
+     (istisna 2026-12-19'da doluyor).
+   - Canlı görünürlük. Kullanıcıda: Northflank sağlık kontrolleri (panel), Grafana Cloud
+     ([#96](https://github.com/mtgezgin/BookHub/issues/96)), `api` logları. Kodda: F22 (canlıda hangi sürüm
+     çalışıyor) ve erişilebilirlik kontrolünün sıklığı.
+   - Yayını geri alma provası (F39).
+   - Belge temizliği; bu dosyanın tarihçe bölümleri dahil.
+   - Sonar borcu ([#125](https://github.com/mtgezgin/BookHub/issues/125)), süre sınırlı. Faz 17A-1'den kalan
+     12 bulgunun panelde "Accepted" işaretlenmesi de burada (kullanıcı).
+2. **Partiden sonra, ürün hattı:** Faz 19B'nin arayüzü ve 19C daraltma
+   ([spec](phases/phase-19-authors-literatures.md)) → 17D, zengin metinli yorumlar
+   ([#146](https://github.com/mtgezgin/BookHub/issues/146), spec onaylı) → okuma özeti ve kişisel ana
+   sayfa → bağlantı önizlemesi → notlar ve alıntılar.
+3. **Teknik hat, parti dışında (zamanı açık):** CodeQL ve SonarCloud'da test kapsamı (CI öğrenme adımları),
+   `PROD_DATABASE_URL`'i bir GitHub ortamına taşımak, Supabase Security Advisor'ın 7 `search_path` uyarısı
+   (ROADMAP teknik hat), [REVIEW_FEEDBACK.md](REVIEW_FEEDBACK.md)'deki öteki açık bulgular.
+4. **Kural:** yeni fikir önce [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md)'e yazılır. Issue yalnız
    "Şimdi" fazı ve teknik hat için açılır ([ROADMAP § Kurallar](ROADMAP.md#kurallar)).
 
 ## Ortam / gerçekler

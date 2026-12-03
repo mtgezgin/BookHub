@@ -68,6 +68,25 @@ kutuları bunların listesidir; Ready'ye alırken issue düzenlenip işaretlenir
 - Yayınlandı ve yayından sonra doğrulandı (§6).
 - Gerekirse DEPLOYMENT, STATUS ve öğrenme notları güncel.
 
+### Titizlik riske göre
+
+Her iş aynı ağırlıkta doğrulanmaz (kullanıcı kararı, 2026-12-02). Neden: 53 kitaplık bir katalogda bir
+arayüz değişikliğini şema değişikliğiyle aynı turlardan geçirmek, emeği riskin olmadığı yere harcıyordu.
+
+| İş | Örnek | Doğrulama |
+|---|---|---|
+| **Şema ya da veri taşıyan** | migration, veri taşıması, daraltma | Tam yol: canlıdaki kodun sorguları yeni şemada sınanır, yeni sorgu biçimi büyük veride ölçülür, test bilerek bozulup hatayı yakaladığı görülür; adım adım onay. |
+| **Yalnız arayüz ya da yalnız belge** | sayfa, bileşen, stil, doküman | Testler ve CI. Ölçüm ve bozma turu yapılmaz; iş bütün olarak yazılır, tek onayla commit edilir. |
+| **Arada kalan** | şemaya dokunmayan API davranışı | Bugünkü yol: testler, CI, adım adım onay; ölçüm yalnız yeni bir sorgu biçimi varsa. |
+
+Bu kural neyi gevşetmez:
+
+- CI'ın zorunlu kontrolleri, `scripts/checks.sh` kuralları ve [CLAUDE.md](../CLAUDE.md)'deki güvenlik
+  engelleyicileri her işte geçerlidir.
+- Oturuma, yetkiye ya da yayın yoluna (`deploy.yml`, Dockerfile, NGINX) dokunan iş, dosyası ne olursa
+  olsun tam yoldan geçer.
+- Commit, push ve merge onayları değişmez.
+
 ## 4. Bug triage
 
 Bug şablonuyla açılan her kayıt `needs-triage` etiketiyle gelir. Triage'da kayda **tek bir
