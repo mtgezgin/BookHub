@@ -68,7 +68,7 @@ func (q *Queries) GetGenre(ctx context.Context, id int64) (Genre, error) {
 const listGenres = `-- name: ListGenres :many
 
 SELECT id, name, slug, created_at FROM genres
-ORDER BY name
+ORDER BY name ASC
 `
 
 // genres.sql — tür (genre) sorguları (sqlc girdisi).

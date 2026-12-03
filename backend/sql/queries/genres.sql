@@ -1,11 +1,11 @@
 -- genres.sql — tür (genre) sorguları (sqlc girdisi).
 
 -- name: ListGenres :many
-SELECT * FROM genres
-ORDER BY name;
+SELECT id, name, slug, created_at FROM genres
+ORDER BY name ASC;
 
 -- name: GetGenre :one
-SELECT * FROM genres
+SELECT id, name, slug, created_at FROM genres
 WHERE id = $1;
 
 -- name: CreateGenre :one
