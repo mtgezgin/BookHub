@@ -17,7 +17,9 @@ func TestHashQueueRunsOneAtATime(t *testing.T) {
 		t.Fatalf("Register: %v", err)
 	}
 
-	entered, release := make(chan struct{}), make(chan struct{})
+	// entered tek tamponlu: karşılaştırma işareti beklemeden bırakır. Tamponsuz olsaydı test henüz
+	// dinlemeye geçmemişken gönderilen işaret kaybolur, test de aşağıdaki <-entered'da sonsuza dek beklerdi.
+	entered, release := make(chan struct{}, 1), make(chan struct{})
 	var running, peak, calls atomic.Int32
 	s.compare = func(_, _ []byte) error {
 		calls.Add(1)
