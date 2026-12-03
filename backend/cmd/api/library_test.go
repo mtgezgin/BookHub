@@ -43,6 +43,13 @@ func libraryRouter(fake *fakeLibrary) http.Handler {
 	return userRouter(deps{library: fake, books: fakeBooks{}})
 }
 
+type putLibraryErrorCase struct {
+	name, url, body string
+	err             error
+	wantStatus      int
+	wantCode        string
+}
+
 // TestPutLibraryEntry, Faz 15'in PUT {status} ucu: artık raf servisinin komutuna çevrilir (spec 17A
 // § 3, Doğrulama 9), cevap şekli değişmez.
 func TestPutLibraryEntry(t *testing.T) {
@@ -52,29 +59,11 @@ func TestPutLibraryEntry(t *testing.T) {
 		"WANT_TO_READ": library.CmdWant, "READING": library.CmdStart, "READ": library.CmdMarkRead, "ABANDONED": library.CmdAbandon,
 	} {
 		t.Run(status+" → "+string(cmd)+", kullanıcı token'dan", func(t *testing.T) {
-			fake := &fakeShelf{shelf: library.Shelf{BookID: 5, Entry: &db.LibraryEntry{UserID: 7, BookID: 5, Status: status, CreatedAt: added, UpdatedAt: added}}}
-			rec := do(t, shelfRouter(fake), http.MethodPut, "/api/me/library/5", `{"status":"`+status+`"}`)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status %d (%s)", rec.Code, rec.Body)
-			}
-			if fake.gotUser != 7 || fake.gotBook != 5 || fake.gotIn == nil || *fake.gotIn != (library.CommandInput{Command: cmd}) {
-				t.Errorf("servise giden: user %d book %d girdi %+v", fake.gotUser, fake.gotBook, fake.gotIn)
-			}
-			var body map[string]json.RawMessage
-			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-				t.Fatal(err)
-			}
-			// Faz 15'in sözleşmesi aynen: yayın penceresindeki eski arayüz bu alanları okur.
-			checkContract(t, body, []string{"book_id", "status", "added_at", "updated_at"})
+			runPutLibraryCommand(t, status, added, cmd)
 		})
 	}
 
-	tests := []struct {
-		name, url, body string
-		err             error
-		wantStatus      int
-		wantCode        string
-	}{
+	tests := []putLibraryErrorCase{
 		{"geçersiz durum", "/api/me/library/5", `{"status":"DONE"}`, nil, http.StatusBadRequest, "validation_error"},
 		{"durum yok", "/api/me/library/5", `{}`, nil, http.StatusBadRequest, "validation_error"},
 		{"bilinmeyen alan", "/api/me/library/5", `{"status":"READ","user_id":9}`, nil, http.StatusBadRequest, "invalid_json"},
@@ -84,14 +73,7 @@ func TestPutLibraryEntry(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fake := &fakeShelf{err: tt.err}
-			rec := do(t, shelfRouter(fake), http.MethodPut, tt.url, tt.body)
-			if rec.Code != tt.wantStatus || errorCode(t, rec) != tt.wantCode {
-				t.Errorf("status %d kod %q, istenen %d %q (%s)", rec.Code, errorCode(t, rec), tt.wantStatus, tt.wantCode, rec.Body)
-			}
-			if tt.err == nil && fake.calls != 0 {
-				t.Errorf("geçersiz istek servise ulaşmamalı (%d çağrı)", fake.calls)
-			}
+			runPutLibraryErrorCase(t, tt)
 		})
 	}
 
@@ -109,6 +91,36 @@ func TestPutLibraryEntry(t *testing.T) {
 			t.Errorf("status %d, servis çağrısı %d; istenen 401 ve 0", rec.Code, fake.calls)
 		}
 	})
+}
+
+// runPutLibraryCommand: TestPutLibraryEntry içindeki tablo satırlarının (döngünün) alt testi.
+func runPutLibraryCommand(t *testing.T, status string, added time.Time, cmd library.Command) {
+	fake := &fakeShelf{shelf: library.Shelf{BookID: 5, Entry: &db.LibraryEntry{UserID: 7, BookID: 5, Status: status, CreatedAt: added, UpdatedAt: added}}}
+	rec := do(t, shelfRouter(fake), http.MethodPut, "/api/me/library/5", `{"status":"`+status+`"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d (%s)", rec.Code, rec.Body)
+	}
+	if fake.gotUser != 7 || fake.gotBook != 5 || fake.gotIn == nil || *fake.gotIn != (library.CommandInput{Command: cmd}) {
+		t.Errorf("servise giden: user %d book %d girdi %+v", fake.gotUser, fake.gotBook, fake.gotIn)
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	// Faz 15'in sözleşmesi aynen: yayın penceresindeki eski arayüz bu alanları okur.
+	checkContract(t, body, []string{"book_id", "status", "added_at", "updated_at"})
+}
+
+// runPutLibraryErrorCase: TestPutLibraryEntry içindeki tablo satırlarının (döngünün) alt testi.
+func runPutLibraryErrorCase(t *testing.T, tt putLibraryErrorCase) {
+	fake := &fakeShelf{err: tt.err}
+	rec := do(t, shelfRouter(fake), http.MethodPut, tt.url, tt.body)
+	if rec.Code != tt.wantStatus || errorCode(t, rec) != tt.wantCode {
+		t.Errorf("status %d kod %q, istenen %d %q (%s)", rec.Code, errorCode(t, rec), tt.wantStatus, tt.wantCode, rec.Body)
+	}
+	if tt.err == nil && fake.calls != 0 {
+		t.Errorf("geçersiz istek servise ulaşmamalı (%d çağrı)", fake.calls)
+	}
 }
 
 // TestRemoveLibraryEntry, DELETE /api/me/library/{id}: "çıkar" komutu, Faz 15'teki gibi gövdesiz 204.
@@ -136,19 +148,7 @@ func TestLibraryStatuses(t *testing.T) {
 		}
 	})
 
-	t.Run("tekrarlar ayıklanır, kimlik anahtarlı nesne döner", func(t *testing.T) {
-		fake := &fakeLibrary{statuses: map[int64]string{3: "READ"}}
-		rec := do(t, libraryRouter(fake), http.MethodGet, "/api/me/library/statuses?book_ids=3,3,4", "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status %d (%s)", rec.Code, rec.Body)
-		}
-		if !slices.Equal(fake.gotIDs, []int64{3, 4}) || fake.gotUser != 7 {
-			t.Errorf("depoya giden kimlikler %v, kullanıcı %d", fake.gotIDs, fake.gotUser)
-		}
-		if strings.TrimSpace(rec.Body.String()) != `{"statuses":{"3":"READ"}}` {
-			t.Errorf("gövde %s", rec.Body)
-		}
-	})
+	t.Run("tekrarlar ayıklanır, kimlik anahtarlı nesne döner", testLibraryStatusesDedup)
 
 	many := make([]string, 101)
 	for i := range many {
@@ -165,19 +165,23 @@ func TestLibraryStatuses(t *testing.T) {
 	}
 }
 
+// testLibraryStatusesDedup: TestLibraryStatuses içindeki "tekrarlar ayıklanır, kimlik anahtarlı nesne döner" alt testi.
+func testLibraryStatusesDedup(t *testing.T) {
+	fake := &fakeLibrary{statuses: map[int64]string{3: "READ"}}
+	rec := do(t, libraryRouter(fake), http.MethodGet, "/api/me/library/statuses?book_ids=3,3,4", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d (%s)", rec.Code, rec.Body)
+	}
+	if !slices.Equal(fake.gotIDs, []int64{3, 4}) || fake.gotUser != 7 {
+		t.Errorf("depoya giden kimlikler %v, kullanıcı %d", fake.gotIDs, fake.gotUser)
+	}
+	if strings.TrimSpace(rec.Body.String()) != `{"statuses":{"3":"READ"}}` {
+		t.Errorf("gövde %s", rec.Body)
+	}
+}
+
 func TestListLibrary(t *testing.T) {
-	t.Run("geçerli parametreler süzgece aynen gider", func(t *testing.T) {
-		fake := &fakeLibrary{}
-		rec := do(t, libraryRouter(fake), http.MethodGet,
-			"/api/me/library?status=READ&q=dune&genre=bilim-kurgu&rated=no&sort=title&limit=12&offset=24", "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status %d (%s)", rec.Code, rec.Body)
-		}
-		want := library.ListFilter{Status: "READ", Query: "dune", Genre: "bilim-kurgu", Rated: "no", Sort: "title", Limit: 12, Offset: 24}
-		if fake.gotFilter == nil || *fake.gotFilter != want || fake.gotUser != 7 {
-			t.Errorf("süzgeç %+v, kullanıcı %d; istenen %+v", fake.gotFilter, fake.gotUser, want)
-		}
-	})
+	t.Run("geçerli parametreler süzgece aynen gider", testListLibraryFilterParams)
 
 	for _, q := range []string{"status=DONE", "rated=maybe", "sort=year", "limit=0", "genre=Bilim%20Kurgu", "q=" + strings.Repeat("a", 101), "q=%FF", "q=a%00b"} {
 		t.Run("geçersiz "+q[:min(len(q), 12)], func(t *testing.T) {
@@ -189,71 +193,9 @@ func TestListLibrary(t *testing.T) {
 		})
 	}
 
-	t.Run("öğe: kitap, durum, puanım ve katalog bilgisi", func(t *testing.T) {
-		added := time.Date(2026, 10, 18, 9, 0, 0, 0, time.UTC)
-		fake := &fakeLibrary{total: 2, rows: []db.ListLibraryRow{
-			{BookView: db.BookView{ID: 1, Title: "Dune"}, Status: "READ", AddedAt: added, MyRating: ptr(int16(8)), InCatalog: true},
-			{BookView: db.BookView{ID: 2, Title: "Vakıf"}, Status: "READING", AddedAt: added, InCatalog: false},
-		}}
-		rec := do(t, libraryRouter(fake), http.MethodGet, "/api/me/library", "")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status %d (%s)", rec.Code, rec.Body)
-		}
-		var page struct {
-			Items []struct {
-				Book      struct{ ID int64 } `json:"book"`
-				Status    string             `json:"status"`
-				MyRating  *int               `json:"my_rating"`
-				InCatalog bool               `json:"in_catalog"`
-			} `json:"items"`
-			Total  int64 `json:"total"`
-			Limit  int32 `json:"limit"`
-			Offset int32 `json:"offset"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
-			t.Fatal(err)
-		}
-		if page.Total != 2 || page.Limit != defaultPageLimit || len(page.Items) != 2 {
-			t.Fatalf("sayfa %+v", page)
-		}
-		first, second := page.Items[0], page.Items[1]
-		if first.Book.ID != 1 || first.Status != "READ" || first.MyRating == nil || *first.MyRating != 8 || !first.InCatalog {
-			t.Errorf("ilk öğe %+v", first)
-		}
-		if second.MyRating != nil || second.InCatalog {
-			t.Errorf("ikinci öğe puansız ve katalog dışı olmalı: %+v", second)
-		}
-		if !strings.Contains(rec.Body.String(), `"my_rating":null`) {
-			t.Errorf("puansız öğede my_rating null olmalı: %s", rec.Body)
-		}
-	})
+	t.Run("öğe: kitap, durum, puanım ve katalog bilgisi", testListLibraryItem)
 
-	t.Run("ilerleme yalnız okurken; başka durumdaki bayat değer gitmez", func(t *testing.T) {
-		fake := &fakeLibrary{total: 3, rows: []db.ListLibraryRow{
-			{BookView: db.BookView{ID: 1}, Status: "READING", Unit: new("page"), Progress: new(int32(42)), TotalPages: new(int32(310))},
-			{BookView: db.BookView{ID: 2}, Status: "READING"}, // Faz 15'ten kalan: ilerleme girilmemiş
-			{BookView: db.BookView{ID: 3}, Status: "READ", Unit: new("page"), Progress: new(int32(99)), TotalPages: new(int32(310))},
-		}}
-		rec := do(t, libraryRouter(fake), http.MethodGet, "/api/me/library", "")
-		var page struct {
-			Items []struct {
-				Unit       *string `json:"unit"`
-				Progress   *int32  `json:"progress"`
-				TotalPages *int32  `json:"total_pages"`
-			} `json:"items"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || len(page.Items) != 3 {
-			t.Fatalf("cevap çözülemedi: %v (%s)", err, rec.Body)
-		}
-		if it := page.Items[0]; it.Unit == nil || *it.Unit != "page" || *it.Progress != 42 || *it.TotalPages != 310 {
-			t.Errorf("okunan kitabın ilerlemesi eksik: %+v", it)
-		}
-		for i, it := range page.Items[1:] {
-			if it.Unit != nil || it.Progress != nil || it.TotalPages != nil {
-				t.Errorf("%d. öğede ilerleme null olmalı: %+v", i+2, it)
-			}
-		}
-	})
+	t.Run("ilerleme yalnız okurken; başka durumdaki bayat değer gitmez", testListLibraryProgress)
 
 	t.Run("boş kitaplık → items boş dizi", func(t *testing.T) {
 		rec := do(t, libraryRouter(&fakeLibrary{}), http.MethodGet, "/api/me/library", "")
@@ -261,6 +203,88 @@ func TestListLibrary(t *testing.T) {
 			t.Errorf("status %d gövde %s", rec.Code, rec.Body)
 		}
 	})
+}
+
+// testListLibraryFilterParams: TestListLibrary içindeki "geçerli parametreler süzgece aynen gider" alt testi.
+func testListLibraryFilterParams(t *testing.T) {
+	fake := &fakeLibrary{}
+	rec := do(t, libraryRouter(fake), http.MethodGet,
+		"/api/me/library?status=READ&q=dune&genre=bilim-kurgu&rated=no&sort=title&limit=12&offset=24", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d (%s)", rec.Code, rec.Body)
+	}
+	want := library.ListFilter{Status: "READ", Query: "dune", Genre: "bilim-kurgu", Rated: "no", Sort: "title", Limit: 12, Offset: 24}
+	if fake.gotFilter == nil || *fake.gotFilter != want || fake.gotUser != 7 {
+		t.Errorf("süzgeç %+v, kullanıcı %d; istenen %+v", fake.gotFilter, fake.gotUser, want)
+	}
+}
+
+// testListLibraryItem: TestListLibrary içindeki "öğe: kitap, durum, puanım ve katalog bilgisi" alt testi.
+func testListLibraryItem(t *testing.T) {
+	added := time.Date(2026, 10, 18, 9, 0, 0, 0, time.UTC)
+	fake := &fakeLibrary{total: 2, rows: []db.ListLibraryRow{
+		{BookView: db.BookView{ID: 1, Title: "Dune"}, Status: "READ", AddedAt: added, MyRating: ptr(int16(8)), InCatalog: true},
+		{BookView: db.BookView{ID: 2, Title: "Vakıf"}, Status: "READING", AddedAt: added, InCatalog: false},
+	}}
+	rec := do(t, libraryRouter(fake), http.MethodGet, "/api/me/library", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d (%s)", rec.Code, rec.Body)
+	}
+	var page struct {
+		Items []struct {
+			Book      struct{ ID int64 } `json:"book"`
+			Status    string             `json:"status"`
+			MyRating  *int               `json:"my_rating"`
+			InCatalog bool               `json:"in_catalog"`
+		} `json:"items"`
+		Total  int64 `json:"total"`
+		Limit  int32 `json:"limit"`
+		Offset int32 `json:"offset"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 2 || page.Limit != defaultPageLimit || len(page.Items) != 2 {
+		t.Fatalf("sayfa %+v", page)
+	}
+	first, second := page.Items[0], page.Items[1]
+	if first.Book.ID != 1 || first.Status != "READ" || first.MyRating == nil || *first.MyRating != 8 || !first.InCatalog {
+		t.Errorf("ilk öğe %+v", first)
+	}
+	if second.MyRating != nil || second.InCatalog {
+		t.Errorf("ikinci öğe puansız ve katalog dışı olmalı: %+v", second)
+	}
+	if !strings.Contains(rec.Body.String(), `"my_rating":null`) {
+		t.Errorf("puansız öğede my_rating null olmalı: %s", rec.Body)
+	}
+}
+
+// testListLibraryProgress: TestListLibrary içindeki "ilerleme yalnız okurken; başka durumdaki bayat değer gitmez" alt testi.
+func testListLibraryProgress(t *testing.T) {
+	fake := &fakeLibrary{total: 3, rows: []db.ListLibraryRow{
+		{BookView: db.BookView{ID: 1}, Status: "READING", Unit: new("page"), Progress: new(int32(42)), TotalPages: new(int32(310))},
+		{BookView: db.BookView{ID: 2}, Status: "READING"}, // Faz 15'ten kalan: ilerleme girilmemiş
+		{BookView: db.BookView{ID: 3}, Status: "READ", Unit: new("page"), Progress: new(int32(99)), TotalPages: new(int32(310))},
+	}}
+	rec := do(t, libraryRouter(fake), http.MethodGet, "/api/me/library", "")
+	var page struct {
+		Items []struct {
+			Unit       *string `json:"unit"`
+			Progress   *int32  `json:"progress"`
+			TotalPages *int32  `json:"total_pages"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || len(page.Items) != 3 {
+		t.Fatalf("cevap çözülemedi: %v (%s)", err, rec.Body)
+	}
+	if it := page.Items[0]; it.Unit == nil || *it.Unit != "page" || *it.Progress != 42 || *it.TotalPages != 310 {
+		t.Errorf("okunan kitabın ilerlemesi eksik: %+v", it)
+	}
+	for i, it := range page.Items[1:] {
+		if it.Unit != nil || it.Progress != nil || it.TotalPages != nil {
+			t.Errorf("%d. öğede ilerleme null olmalı: %+v", i+2, it)
+		}
+	}
 }
 
 func TestLibraryStoreErrors(t *testing.T) {

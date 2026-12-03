@@ -77,6 +77,14 @@ func TestObserveSpanAndMetric(t *testing.T) {
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatal(err)
 	}
+	routes := requestDurationRoutes(t, rm)
+	if got := strings.Join(routes, ","); !strings.Contains(got, "/api/books/{id}×1") || !strings.Contains(got, "eşleşmedi×1") || strings.Contains(got, "42") {
+		t.Errorf("metrik serileri rota kalıbıyla olmalı: %s", got)
+	}
+}
+
+// requestDurationRoutes: istek süresi histogramındaki serileri "rota×sayı" biçiminde döner (TestObserveSpanAndMetric).
+func requestDurationRoutes(t *testing.T, rm metricdata.ResourceMetrics) []string {
 	var routes []string
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
@@ -93,9 +101,7 @@ func TestObserveSpanAndMetric(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Join(routes, ","); !strings.Contains(got, "/api/books/{id}×1") || !strings.Contains(got, "eşleşmedi×1") || strings.Contains(got, "42") {
-		t.Errorf("metrik serileri rota kalıbıyla olmalı: %s", got)
-	}
+	return routes
 }
 
 // TestObserveSendsNoRequestData: izler üçüncü bir tarafa gider; CLAUDE.md'deki log kuralı izler için de

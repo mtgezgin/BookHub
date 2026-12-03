@@ -797,58 +797,68 @@ func TestLoginSweepsExpiredTokens(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("başarılı giriş kullanıcının ölü ailelerini ve süresi dolmuş token'larını süpürür", func(t *testing.T) {
-		s, st, now := newTestService(t)
-		u, err := s.Register(ctx, "ali@example.com", "Ali", goodPassword)
-		if err != nil {
-			t.Fatalf("Register: %v", err)
-		}
-		// Çıkış yapılmış (iptal edilmiş) eski bir oturum: bir sonraki girişte süpürülmeli.
-		old, err := s.Login(ctx, "ali@example.com", goodPassword)
-		if err != nil {
-			t.Fatalf("Login: %v", err)
-		}
-		oldFamily, _ := st.familyOf(t, old.RefreshToken)
-		if err := s.Logout(ctx, old.RefreshToken); err != nil {
-			t.Fatalf("Logout: %v", err)
-		}
-		sw := &sweepStore{memStore: st}
-		s.store = sw
-
-		if _, err := s.Login(ctx, "ali@example.com", goodPassword); err != nil {
-			t.Fatalf("Login: %v", err)
-		}
-		if len(sw.sweptFor) != 1 || sw.sweptFor[0] != u.ID {
-			t.Errorf("CleanupRefreshTokens(%d) bir kez çağrılmalıydı, çağrılar %v", u.ID, sw.sweptFor)
-		}
-		// Tek saat: temizlik servisin saatiyle (s.now) koşar, DB'nin now()'ıyla değil.
-		if len(sw.sweptAt) != 1 || !sw.sweptAt[0].Equal(*now) {
-			t.Errorf("temizlik servisin saatini almalı: istenen %v, gelen %v", *now, sw.sweptAt)
-		}
-		if _, ok := st.families[oldFamily]; ok {
-			t.Error("iptal edilmiş eski aile girişte silinmeliydi")
-		}
+		testLoginSweepsDeadFamilies(ctx, t)
 	})
 
 	t.Run("süpürme hatası oturumsuz döner", func(t *testing.T) {
-		s, st, _ := newTestService(t)
-		if _, err := s.Register(ctx, "ali@example.com", "Ali", goodPassword); err != nil {
-			t.Fatalf("Register: %v", err)
-		}
-		sweepErr := errors.New("db down")
-		sw := &sweepStore{memStore: st, sweepErr: sweepErr}
-		s.store = sw
-
-		sess, err := s.Login(ctx, "ali@example.com", goodPassword)
-		if !errors.Is(err, sweepErr) {
-			t.Fatalf("süpürme hatası bekleniyordu, gelen %v", err)
-		}
-		if sess.AccessToken != "" || sess.RefreshToken != "" {
-			t.Errorf("hata durumunda oturum dönmemeli: %+v", sess)
-		}
-		if len(st.tokens) != 0 || len(st.families) != 0 {
-			t.Errorf("hata durumunda aile/token kaydedilmemeli: %d token, %d aile", len(st.tokens), len(st.families))
-		}
+		testLoginSweepFailure(ctx, t)
 	})
+}
+
+// testLoginSweepsDeadFamilies: TestLoginSweepsExpiredTokens içindeki "başarılı giriş kullanıcının ölü ailelerini ve süresi dolmuş token'larını süpürür" alt testi.
+func testLoginSweepsDeadFamilies(ctx context.Context, t *testing.T) {
+	s, st, now := newTestService(t)
+	u, err := s.Register(ctx, "ali@example.com", "Ali", goodPassword)
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	// Çıkış yapılmış (iptal edilmiş) eski bir oturum: bir sonraki girişte süpürülmeli.
+	old, err := s.Login(ctx, "ali@example.com", goodPassword)
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	oldFamily, _ := st.familyOf(t, old.RefreshToken)
+	if err := s.Logout(ctx, old.RefreshToken); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	sw := &sweepStore{memStore: st}
+	s.store = sw
+
+	if _, err := s.Login(ctx, "ali@example.com", goodPassword); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if len(sw.sweptFor) != 1 || sw.sweptFor[0] != u.ID {
+		t.Errorf("CleanupRefreshTokens(%d) bir kez çağrılmalıydı, çağrılar %v", u.ID, sw.sweptFor)
+	}
+	// Tek saat: temizlik servisin saatiyle (s.now) koşar, DB'nin now()'ıyla değil.
+	if len(sw.sweptAt) != 1 || !sw.sweptAt[0].Equal(*now) {
+		t.Errorf("temizlik servisin saatini almalı: istenen %v, gelen %v", *now, sw.sweptAt)
+	}
+	if _, ok := st.families[oldFamily]; ok {
+		t.Error("iptal edilmiş eski aile girişte silinmeliydi")
+	}
+}
+
+// testLoginSweepFailure: TestLoginSweepsExpiredTokens içindeki "süpürme hatası oturumsuz döner" alt testi.
+func testLoginSweepFailure(ctx context.Context, t *testing.T) {
+	s, st, _ := newTestService(t)
+	if _, err := s.Register(ctx, "ali@example.com", "Ali", goodPassword); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	sweepErr := errors.New("db down")
+	sw := &sweepStore{memStore: st, sweepErr: sweepErr}
+	s.store = sw
+
+	sess, err := s.Login(ctx, "ali@example.com", goodPassword)
+	if !errors.Is(err, sweepErr) {
+		t.Fatalf("süpürme hatası bekleniyordu, gelen %v", err)
+	}
+	if sess.AccessToken != "" || sess.RefreshToken != "" {
+		t.Errorf("hata durumunda oturum dönmemeli: %+v", sess)
+	}
+	if len(st.tokens) != 0 || len(st.families) != 0 {
+		t.Errorf("hata durumunda aile/token kaydedilmemeli: %d token, %d aile", len(st.tokens), len(st.families))
+	}
 }
 
 // TestRefreshDeletedUser: refresh token verildikten sonra kullanıcı silindiyse
@@ -972,7 +982,7 @@ func TestInfraErrorsAreNotAuthErrors(t *testing.T) {
 		s.store = es
 		return s, es, sess
 	}
-	assertInfra := func(t *testing.T, sess Session, err error, masked error) {
+	assertInfra := func(t *testing.T, sess Session, err, masked error) {
 		t.Helper()
 		if !errors.Is(err, dbDown) {
 			t.Errorf("altyapı hatası olduğu gibi dönmeli, gelen %v", err)
@@ -1051,10 +1061,12 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
+// newPassword: TestChangePassword'ün alt testlerinde hesabın geçtiği yeni parola.
+const newPassword = "yepyeni-bir-parola"
+
 // TestChangePassword (Faz 13): parola değişiminin servis kuralları.
 func TestChangePassword(t *testing.T) {
 	ctx := context.Background()
-	const newPassword = "yepyeni-bir-parola"
 	setup := func(t *testing.T) (*Service, *memStore, User) {
 		t.Helper()
 		s, st, _ := newTestService(t)
@@ -1076,70 +1088,17 @@ func TestChangePassword(t *testing.T) {
 	}
 
 	t.Run("yanlış mevcut parola → ErrWrongPassword, hiçbir şey değişmez", func(t *testing.T) {
-		s, st, u := setup(t)
-		if _, err := s.Login(ctx, "ali@example.com", goodPassword); err != nil {
-			t.Fatalf("Login: %v", err)
-		}
-		sess, err := s.ChangePassword(ctx, u.ID, "yanlis-parola", newPassword)
-		if !errors.Is(err, ErrWrongPassword) {
-			t.Fatalf("ErrWrongPassword bekleniyordu, gelen %v", err)
-		}
-		if sess.AccessToken != "" || sess.RefreshToken != "" {
-			t.Errorf("hata durumunda oturum dönmemeli: %+v", sess)
-		}
-		// Yanlış parola, var olan oturumları da ÖLDÜRMEMELİ (aksi hâlde çalınmış bir access
-		// token'la yanlış parola yollayan biri kurbanı her cihazdan düşürebilirdi).
-		for id, fam := range st.families {
-			if fam.revoked {
-				t.Errorf("aile %d yanlış parolayla iptal edilmemeliydi", id)
-			}
-		}
-		assertUnchanged(t, s)
+		testChangePasswordWrongCurrent(ctx, t, setup, assertUnchanged)
 	})
 
 	// bcrypt karşılaştırması 72 baytta KIRPAR: "72 baytlık gerçek parola + sonek" doğru sayılırdı.
 	// Kayıt >72'yi reddettiği için böyle bir mevcut parola hiçbir hesabın olamaz → hatalı.
 	t.Run("72 bayttan uzun mevcut parola → ErrWrongPassword (kırpma tuzağı)", func(t *testing.T) {
-		s, _, _ := newTestService(t)
-		pw := strings.Repeat("p", MaxPasswordBytes)
-		u, err := s.Register(ctx, "ali@example.com", "Ali", pw)
-		if err != nil {
-			t.Fatalf("Register: %v", err)
-		}
-		if _, err := s.ChangePassword(ctx, u.ID, pw+"SONEK", newPassword); !errors.Is(err, ErrWrongPassword) {
-			t.Fatalf("72 bayt + sonek reddedilmeli, gelen %v", err)
-		}
-		if _, err := s.Login(ctx, "ali@example.com", newPassword); !errors.Is(err, ErrInvalidCredentials) {
-			t.Errorf("parola DEĞİŞMEMİŞ olmalı, gelen %v", err)
-		}
-		// Tam 72 bayt hâlâ meşru bir mevcut parola.
-		if _, err := s.ChangePassword(ctx, u.ID, pw, newPassword); err != nil {
-			t.Errorf("tam 72 baytlık mevcut parola çalışmalı: %v", err)
-		}
+		testChangePasswordLongCurrent(ctx, t)
 	})
 
 	t.Run("yeni parola kayıtla AYNI politikaya tabi", func(t *testing.T) {
-		tests := []struct{ name, next, wantProblem string }{
-			{"kısa", "1234567", "password en az"},
-			{"72 bayttan uzun", strings.Repeat("ş", 37), "password en fazla 72 bayt"},
-			{"mevcutla aynı", goodPassword, "farklı olmalı"},
-		}
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				s, _, u := setup(t)
-				_, err := s.ChangePassword(ctx, u.ID, goodPassword, tt.next)
-				var ve *ValidationError
-				if !errors.As(err, &ve) {
-					t.Fatalf("ValidationError bekleniyordu, gelen %v", err)
-				}
-				if !strings.Contains(ve.Error(), tt.wantProblem) {
-					t.Errorf("mesaj %q içermeli, gelen %q", tt.wantProblem, ve.Error())
-				}
-				if _, err := s.Login(ctx, "ali@example.com", goodPassword); err != nil {
-					t.Errorf("reddedilen değişim parolayı değiştirmemeli: %v", err)
-				}
-			})
-		}
+		testChangePasswordPolicy(ctx, t, setup)
 	})
 
 	// Yanlış mevcut parola + kusurlu yeni parola: cevap "mevcut parola hatalı" — yeni parolanın
@@ -1152,62 +1111,7 @@ func TestChangePassword(t *testing.T) {
 	})
 
 	t.Run("başarı: tüm eski aileler ölür, bu cihaz yeni aileyle devam eder, eski parola geçmez", func(t *testing.T) {
-		s, st, u := setup(t)
-		deviceA, err := s.Login(ctx, "ali@example.com", goodPassword)
-		if err != nil {
-			t.Fatalf("Login A: %v", err)
-		}
-		deviceB, err := s.Login(ctx, "ali@example.com", goodPassword)
-		if err != nil {
-			t.Fatalf("Login B: %v", err)
-		}
-		famA, _ := st.familyOf(t, deviceA.RefreshToken)
-		famB, _ := st.familyOf(t, deviceB.RefreshToken)
-		logs := captureLogs(t)
-
-		sess, err := s.ChangePassword(ctx, u.ID, goodPassword, newPassword)
-		if err != nil {
-			t.Fatalf("ChangePassword: %v", err)
-		}
-		// Bu cihaz: yeni bir oturum (access token kullanıcıyı taşır, refresh token canlı).
-		if p, err := s.tokens.Verify(sess.AccessToken); err != nil || p.UserID != u.ID {
-			t.Errorf("yeni access token kullanıcıyı taşımalı: %+v, %v", p, err)
-		}
-		if sess.RefreshToken == "" || sess.RefreshToken == deviceA.RefreshToken || sess.RefreshToken == deviceB.RefreshToken {
-			t.Errorf("yeni bir refresh token bekleniyordu, gelen %q", sess.RefreshToken)
-		}
-		if _, err := s.Refresh(ctx, sess.RefreshToken); err != nil {
-			t.Errorf("değişimin verdiği oturum yenilenebilmeli: %v", err)
-		}
-		// Diğer cihazlar: aileleri ölü, token'ları silinmiş, yenileme reddedilir.
-		for name, fam := range map[string]int64{"A": famA, "B": famB} {
-			if !st.families[fam].revoked || st.familyTokens(fam) != 0 {
-				t.Errorf("cihaz %s'nin ailesi iptal edilmiş ve token'sız olmalı: revoked=%v token=%d", name, st.families[fam].revoked, st.familyTokens(fam))
-			}
-		}
-		if _, err := s.Refresh(ctx, deviceA.RefreshToken); !errors.Is(err, ErrInvalidToken) {
-			t.Errorf("cihaz A'nın yenilemesi reddedilmeli, gelen %v", err)
-		}
-		if _, err := s.Refresh(ctx, deviceB.RefreshToken); !errors.Is(err, ErrInvalidToken) {
-			t.Errorf("cihaz B'nin yenilemesi reddedilmeli, gelen %v", err)
-		}
-		// Parola: eskisi ölü, yenisi geçerli.
-		if _, err := s.Login(ctx, "ali@example.com", goodPassword); !errors.Is(err, ErrInvalidCredentials) {
-			t.Errorf("eski parola reddedilmeli, gelen %v", err)
-		}
-		if _, err := s.Login(ctx, "ali@example.com", newPassword); err != nil {
-			t.Errorf("yeni parola çalışmalı: %v", err)
-		}
-		// Operatör izi: kim ve kaç aile; parola/hash/token ASLA.
-		raw := logs.String()
-		if !strings.Contains(raw, `"revoked_families":2`) || !strings.Contains(raw, fmt.Sprintf(`"user_id":%d`, u.ID)) {
-			t.Errorf("INFO log user_id ve revoked_families=2 taşımalı: %s", raw)
-		}
-		for _, secret := range []string{goodPassword, newPassword, sess.RefreshToken, st.users[u.ID].PasswordHash} {
-			if strings.Contains(raw, secret) {
-				t.Errorf("sır loga düştü (%q): %s", secret, raw)
-			}
-		}
+		testChangePasswordSuccess(ctx, t, setup)
 	})
 
 	t.Run("kullanıcı silinmiş → ErrUserNotFound (maskelenmez)", func(t *testing.T) {
@@ -1219,6 +1123,139 @@ func TestChangePassword(t *testing.T) {
 			t.Errorf("ErrUserNotFound bekleniyordu, gelen %v", err)
 		}
 	})
+}
+
+// testChangePasswordSuccess: TestChangePassword içindeki "başarı: tüm eski aileler ölür, bu cihaz yeni aileyle devam eder, eski parola geçmez" alt testi.
+func testChangePasswordSuccess(ctx context.Context, t *testing.T, setup func(t *testing.T) (*Service, *memStore, User)) {
+	s, st, u := setup(t)
+	deviceA, err := s.Login(ctx, "ali@example.com", goodPassword)
+	if err != nil {
+		t.Fatalf("Login A: %v", err)
+	}
+	deviceB, err := s.Login(ctx, "ali@example.com", goodPassword)
+	if err != nil {
+		t.Fatalf("Login B: %v", err)
+	}
+	famA, _ := st.familyOf(t, deviceA.RefreshToken)
+	famB, _ := st.familyOf(t, deviceB.RefreshToken)
+	logs := captureLogs(t)
+
+	sess, err := s.ChangePassword(ctx, u.ID, goodPassword, newPassword)
+	if err != nil {
+		t.Fatalf("ChangePassword: %v", err)
+	}
+	// Bu cihaz: yeni bir oturum (access token kullanıcıyı taşır, refresh token canlı).
+	if p, err := s.tokens.Verify(sess.AccessToken); err != nil || p.UserID != u.ID {
+		t.Errorf("yeni access token kullanıcıyı taşımalı: %+v, %v", p, err)
+	}
+	if sess.RefreshToken == "" || sess.RefreshToken == deviceA.RefreshToken || sess.RefreshToken == deviceB.RefreshToken {
+		t.Errorf("yeni bir refresh token bekleniyordu, gelen %q", sess.RefreshToken)
+	}
+	if _, err := s.Refresh(ctx, sess.RefreshToken); err != nil {
+		t.Errorf("değişimin verdiği oturum yenilenebilmeli: %v", err)
+	}
+	// Diğer cihazlar: aileleri ölü, token'ları silinmiş, yenileme reddedilir.
+	for name, fam := range map[string]int64{"A": famA, "B": famB} {
+		if !st.families[fam].revoked || st.familyTokens(fam) != 0 {
+			t.Errorf("cihaz %s'nin ailesi iptal edilmiş ve token'sız olmalı: revoked=%v token=%d", name, st.families[fam].revoked, st.familyTokens(fam))
+		}
+	}
+	if _, err := s.Refresh(ctx, deviceA.RefreshToken); !errors.Is(err, ErrInvalidToken) {
+		t.Errorf("cihaz A'nın yenilemesi reddedilmeli, gelen %v", err)
+	}
+	if _, err := s.Refresh(ctx, deviceB.RefreshToken); !errors.Is(err, ErrInvalidToken) {
+		t.Errorf("cihaz B'nin yenilemesi reddedilmeli, gelen %v", err)
+	}
+	// Parola: eskisi ölü, yenisi geçerli.
+	if _, err := s.Login(ctx, "ali@example.com", goodPassword); !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("eski parola reddedilmeli, gelen %v", err)
+	}
+	if _, err := s.Login(ctx, "ali@example.com", newPassword); err != nil {
+		t.Errorf("yeni parola çalışmalı: %v", err)
+	}
+	// Operatör izi: kim ve kaç aile; parola/hash/token ASLA.
+	assertPasswordChangeLogged(t, logs, u, sess, st)
+}
+
+// testChangePasswordWrongCurrent: TestChangePassword içindeki "yanlış mevcut parola → ErrWrongPassword, hiçbir şey değişmez" alt testi.
+func testChangePasswordWrongCurrent(ctx context.Context, t *testing.T, setup func(t *testing.T) (*Service, *memStore, User), assertUnchanged func(t *testing.T, s *Service)) {
+	s, st, u := setup(t)
+	if _, err := s.Login(ctx, "ali@example.com", goodPassword); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	sess, err := s.ChangePassword(ctx, u.ID, "yanlis-parola", newPassword)
+	if !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("ErrWrongPassword bekleniyordu, gelen %v", err)
+	}
+	if sess.AccessToken != "" || sess.RefreshToken != "" {
+		t.Errorf("hata durumunda oturum dönmemeli: %+v", sess)
+	}
+	// Yanlış parola, var olan oturumları da ÖLDÜRMEMELİ (aksi hâlde çalınmış bir access
+	// token'la yanlış parola yollayan biri kurbanı her cihazdan düşürebilirdi).
+	for id, fam := range st.families {
+		if fam.revoked {
+			t.Errorf("aile %d yanlış parolayla iptal edilmemeliydi", id)
+		}
+	}
+	assertUnchanged(t, s)
+}
+
+// testChangePasswordLongCurrent: TestChangePassword içindeki "72 bayttan uzun mevcut parola → ErrWrongPassword (kırpma tuzağı)" alt testi.
+func testChangePasswordLongCurrent(ctx context.Context, t *testing.T) {
+	s, _, _ := newTestService(t)
+	pw := strings.Repeat("p", MaxPasswordBytes)
+	u, err := s.Register(ctx, "ali@example.com", "Ali", pw)
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	if _, err := s.ChangePassword(ctx, u.ID, pw+"SONEK", newPassword); !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("72 bayt + sonek reddedilmeli, gelen %v", err)
+	}
+	if _, err := s.Login(ctx, "ali@example.com", newPassword); !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("parola DEĞİŞMEMİŞ olmalı, gelen %v", err)
+	}
+	// Tam 72 bayt hâlâ meşru bir mevcut parola.
+	if _, err := s.ChangePassword(ctx, u.ID, pw, newPassword); err != nil {
+		t.Errorf("tam 72 baytlık mevcut parola çalışmalı: %v", err)
+	}
+}
+
+// testChangePasswordPolicy: TestChangePassword içindeki "yeni parola kayıtla AYNI politikaya tabi" alt testi.
+func testChangePasswordPolicy(ctx context.Context, t *testing.T, setup func(t *testing.T) (*Service, *memStore, User)) {
+	tests := []struct{ name, next, wantProblem string }{
+		{"kısa", "1234567", "password en az"},
+		{"72 bayttan uzun", strings.Repeat("ş", 37), "password en fazla 72 bayt"},
+		{"mevcutla aynı", goodPassword, "farklı olmalı"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, _, u := setup(t)
+			_, err := s.ChangePassword(ctx, u.ID, goodPassword, tt.next)
+			var ve *ValidationError
+			if !errors.As(err, &ve) {
+				t.Fatalf("ValidationError bekleniyordu, gelen %v", err)
+			}
+			if !strings.Contains(ve.Error(), tt.wantProblem) {
+				t.Errorf("mesaj %q içermeli, gelen %q", tt.wantProblem, ve.Error())
+			}
+			if _, err := s.Login(ctx, "ali@example.com", goodPassword); err != nil {
+				t.Errorf("reddedilen değişim parolayı değiştirmemeli: %v", err)
+			}
+		})
+	}
+}
+
+// assertPasswordChangeLogged: parola değişiminin INFO kaydı kullanıcıyı ve iptal edilen aile sayısını taşır, hiçbir sırrı taşımaz (TestChangePassword).
+func assertPasswordChangeLogged(t *testing.T, logs *bytes.Buffer, u User, sess Session, st *memStore) {
+	raw := logs.String()
+	if !strings.Contains(raw, `"revoked_families":2`) || !strings.Contains(raw, fmt.Sprintf(`"user_id":%d`, u.ID)) {
+		t.Errorf("INFO log user_id ve revoked_families=2 taşımalı: %s", raw)
+	}
+	for _, secret := range []string{goodPassword, newPassword, sess.RefreshToken, st.users[u.ID].PasswordHash} {
+		if strings.Contains(raw, secret) {
+			t.Errorf("sır loga düştü (%q): %s", secret, raw)
+		}
+	}
 }
 
 // raceStore, UserByEmail'den SONRA (giriş bcrypt'i eski hash'le doğruladıktan sonra) parolayı

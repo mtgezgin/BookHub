@@ -318,41 +318,50 @@ func TestHandleCreateBookWritesExactParams(t *testing.T) {
 		}
 	})
 
-	t.Run("slug gönderilmezse başlıktan türetilir (Türkçe karakterler dahil)", func(t *testing.T) {
-		fake := &fakeModeration{book: db.BookView{ID: 1}}
-		rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"Şeker Portakalı","author":"José Mauro"}`)
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("durum kodu: istenen 201, gelen %d (%s)", rec.Code, rec.Body)
-		}
-		if fake.gotCreate.Slug != "seker-portakali" {
-			t.Errorf("türetilen slug: istenen %q, gelen %q", "seker-portakali", fake.gotCreate.Slug)
-		}
-	})
+	t.Run("slug gönderilmezse başlıktan türetilir (Türkçe karakterler dahil)", testCreateBookDerivesSlug)
 
 	// REGRESYON (review bulgusu F4): 300 karakterlik GEÇERLİ bir başlıktan türetilen slug
 	// 120 sınırını aşıp isteği reddettiriyordu — istemci slug göndermemişken.
-	t.Run("uzun başlıktan türetilen slug sınıra kesilir", func(t *testing.T) {
-		fake := &fakeModeration{book: db.BookView{ID: 1}}
-		title := strings.TrimSpace(strings.Repeat("Çok Uzun Bir Başlık ", 15)) // ~300 karakter
-		rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"`+title+`","author":"a"}`)
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("durum kodu: istenen 201, gelen %d (%s)", rec.Code, rec.Body)
-		}
-		if n := len(fake.gotCreate.Slug); n == 0 || n > maxSlugLen || strings.HasSuffix(fake.gotCreate.Slug, "-") {
-			t.Errorf("slug 1-%d karakter ve tiresiz bitmeli: %d %q", maxSlugLen, n, fake.gotCreate.Slug)
-		}
-	})
+	t.Run("uzun başlıktan türetilen slug sınıra kesilir", testCreateBookTruncatesSlug)
 
-	t.Run("language gönderilmezse varsayılan tr (DB DEFAULT devreye girmez)", func(t *testing.T) {
-		fake := &fakeModeration{book: db.BookView{ID: 1}}
-		rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"T","slug":"t","author":"a"}`)
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("durum kodu: istenen 201, gelen %d", rec.Code)
-		}
-		if fake.gotCreate.Language != defaultLanguage || fake.gotCreate.PublicationYear != nil || fake.gotCreate.PageCount != nil {
-			t.Errorf("varsayılanlar yanlış: %+v", fake.gotCreate)
-		}
-	})
+	t.Run("language gönderilmezse varsayılan tr (DB DEFAULT devreye girmez)", testCreateBookDefaultLanguage)
+}
+
+// testCreateBookDerivesSlug: TestHandleCreateBookWritesExactParams içindeki "slug gönderilmezse başlıktan türetilir (Türkçe karakterler dahil)" alt testi.
+func testCreateBookDerivesSlug(t *testing.T) {
+	fake := &fakeModeration{book: db.BookView{ID: 1}}
+	rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"Şeker Portakalı","author":"José Mauro"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("durum kodu: istenen 201, gelen %d (%s)", rec.Code, rec.Body)
+	}
+	if fake.gotCreate.Slug != "seker-portakali" {
+		t.Errorf("türetilen slug: istenen %q, gelen %q", "seker-portakali", fake.gotCreate.Slug)
+	}
+}
+
+// testCreateBookTruncatesSlug: TestHandleCreateBookWritesExactParams içindeki "uzun başlıktan türetilen slug sınıra kesilir" alt testi.
+func testCreateBookTruncatesSlug(t *testing.T) {
+	fake := &fakeModeration{book: db.BookView{ID: 1}}
+	title := strings.TrimSpace(strings.Repeat("Çok Uzun Bir Başlık ", 15)) // ~300 karakter
+	rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"`+title+`","author":"a"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("durum kodu: istenen 201, gelen %d (%s)", rec.Code, rec.Body)
+	}
+	if n := len(fake.gotCreate.Slug); n == 0 || n > maxSlugLen || strings.HasSuffix(fake.gotCreate.Slug, "-") {
+		t.Errorf("slug 1-%d karakter ve tiresiz bitmeli: %d %q", maxSlugLen, n, fake.gotCreate.Slug)
+	}
+}
+
+// testCreateBookDefaultLanguage: TestHandleCreateBookWritesExactParams içindeki "language gönderilmezse varsayılan tr (DB DEFAULT devreye girmez)" alt testi.
+func testCreateBookDefaultLanguage(t *testing.T) {
+	fake := &fakeModeration{book: db.BookView{ID: 1}}
+	rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"T","slug":"t","author":"a"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("durum kodu: istenen 201, gelen %d", rec.Code)
+	}
+	if fake.gotCreate.Language != defaultLanguage || fake.gotCreate.PublicationYear != nil || fake.gotCreate.PageCount != nil {
+		t.Errorf("varsayılanlar yanlış: %+v", fake.gotCreate)
+	}
 }
 
 // assertParams, pointer alanlar yüzünden struct'lar == ile karşılaştırılamadığı için

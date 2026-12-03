@@ -91,6 +91,15 @@ func (t fakeTx) QueryRow(ctx context.Context, sql string, args ...interface{}) p
 func (fakeTx) Commit(context.Context) error   { return nil }
 func (fakeTx) Rollback(context.Context) error { return nil }
 
+type getErrorCase struct {
+	name            string
+	row             fakeRow
+	wantErrIs       error  // errors.Is ile YAKALANMALI (nil = hata beklenmiyor)
+	notErrIs        error  // errors.Is ile YAKALANMAMALI
+	wantErrContains string // hata metninde geçmesi beklenen bağlam
+	wantID          int64  // başarı durumunda beklenen kitap id'si
+}
+
 // TestRepositoryGetErrorTranslation, Get'in SÜRÜCÜ hatasını domain sınırından
 // geçirmediğini doğrular: pgx.ErrNoRows → ErrNotFound (sarılmadan, tanınabilir),
 // diğer hatalar ise %w ile bağlam eklenerek sarılır (zincir korunur, ErrNotFound'a
@@ -99,14 +108,7 @@ func (fakeTx) Rollback(context.Context) error { return nil }
 func TestRepositoryGetErrorTranslation(t *testing.T) {
 	errConn := errors.New("bağlantı koptu: çok gizli sürücü detayı")
 
-	tests := []struct {
-		name            string
-		row             fakeRow
-		wantErrIs       error  // errors.Is ile YAKALANMALI (nil = hata beklenmiyor)
-		notErrIs        error  // errors.Is ile YAKALANMAMALI
-		wantErrContains string // hata metninde geçmesi beklenen bağlam
-		wantID          int64  // başarı durumunda beklenen kitap id'si
-	}{
+	tests := []getErrorCase{
 		{
 			name:      "satır yok → ErrNotFound (pgx hatası domain'e geçmez)",
 			row:       fakeRow{err: pgx.ErrNoRows},
@@ -129,30 +131,35 @@ func TestRepositoryGetErrorTranslation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := NewRepository(fakeDBTX{row: tt.row})
-
-			got, err := repo.Get(context.Background(), 42)
-
-			if tt.wantErrIs == nil {
-				if err != nil {
-					t.Fatalf("beklenmeyen hata: %v", err)
-				}
-				if got.ID != tt.wantID {
-					t.Errorf("kitap id: istenen %d, gelen %d", tt.wantID, got.ID)
-				}
-				return
-			}
-
-			if !errors.Is(err, tt.wantErrIs) {
-				t.Fatalf("hata zinciri: %v hatasını taşıması isteniyordu, gelen %v", tt.wantErrIs, err)
-			}
-			if tt.notErrIs != nil && errors.Is(err, tt.notErrIs) {
-				t.Errorf("hata %v'a çözülmemeliydi (sınır sızdırıyor), gelen %v", tt.notErrIs, err)
-			}
-			if tt.wantErrContains != "" && !strings.Contains(err.Error(), tt.wantErrContains) {
-				t.Errorf("hata metni %q içermeliydi, gelen %q", tt.wantErrContains, err.Error())
-			}
+			runGetErrorCase(t, tt)
 		})
+	}
+}
+
+// runGetErrorCase: TestRepositoryGetErrorTranslation içindeki tablo satırlarının (döngünün) alt testi.
+func runGetErrorCase(t *testing.T, tt getErrorCase) {
+	repo := NewRepository(fakeDBTX{row: tt.row})
+
+	got, err := repo.Get(context.Background(), 42)
+
+	if tt.wantErrIs == nil {
+		if err != nil {
+			t.Fatalf("beklenmeyen hata: %v", err)
+		}
+		if got.ID != tt.wantID {
+			t.Errorf("kitap id: istenen %d, gelen %d", tt.wantID, got.ID)
+		}
+		return
+	}
+
+	if !errors.Is(err, tt.wantErrIs) {
+		t.Fatalf("hata zinciri: %v hatasını taşıması isteniyordu, gelen %v", tt.wantErrIs, err)
+	}
+	if tt.notErrIs != nil && errors.Is(err, tt.notErrIs) {
+		t.Errorf("hata %v'a çözülmemeliydi (sınır sızdırıyor), gelen %v", tt.notErrIs, err)
+	}
+	if tt.wantErrContains != "" && !strings.Contains(err.Error(), tt.wantErrContains) {
+		t.Errorf("hata metni %q içermeliydi, gelen %q", tt.wantErrContains, err.Error())
 	}
 }
 
@@ -186,6 +193,14 @@ func TestRepositoryListErrorWrapping(t *testing.T) {
 	}
 }
 
+type createErrorCase struct {
+	name          string
+	rowErr        error
+	wantErrIs     error
+	wantDuplicate bool
+	wantWrapped   bool // "kitap ekleme sorgusu" bağlamıyla sarılmış olmalı
+}
+
 // TestRepositoryCreateErrors, Create'in hata çevirisini doğrular. Kritik iki iddia:
 //
 //  1. Postgres 23505 (unique_violation) → ErrDuplicateSlug, SARILMADAN. Handler bunu
@@ -198,13 +213,7 @@ func TestRepositoryListErrorWrapping(t *testing.T) {
 func TestRepositoryCreateErrors(t *testing.T) {
 	errConn := errors.New("bağlantı koptu")
 
-	tests := []struct {
-		name          string
-		rowErr        error
-		wantErrIs     error
-		wantDuplicate bool
-		wantWrapped   bool // "kitap ekleme sorgusu" bağlamıyla sarılmış olmalı
-	}{
+	tests := []createErrorCase{
 		{
 			name:          "gerçek 23505 PgError → ErrDuplicateSlug (sarılmadan)",
 			rowErr:        &pgconn.PgError{Code: "23505", ConstraintName: "books_slug_key"},
@@ -232,31 +241,36 @@ func TestRepositoryCreateErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := NewRepository(fakeBeginner{fakeDBTX{row: fakeRow{err: tt.rowErr}}})
-
-			got, err := repo.Create(context.Background(), CreateParams{CreateBookParams: db.CreateBookParams{
-				Title: "Yeni Kitap", Slug: "yeni-kitap", Author: "Yazar", Status: StatusApproved,
-			}})
-
-			if err == nil {
-				t.Fatalf("hata bekleniyordu ama gelmedi (gelen kitap: %+v)", got)
-			}
-			if tt.wantErrIs != nil && !errors.Is(err, tt.wantErrIs) {
-				t.Errorf("hata zinciri: %v taşınmalıydı, gelen %v", tt.wantErrIs, err)
-			}
-			if errors.Is(err, ErrDuplicateSlug) != tt.wantDuplicate {
-				t.Errorf("ErrDuplicateSlug: istenen %v, gelen hata %v", tt.wantDuplicate, err)
-			}
-			if errors.Is(err, ErrNotFound) {
-				t.Errorf("Create hatası ErrNotFound'a çözülmemeli, gelen %v", err)
-			}
-			if strings.Contains(err.Error(), "kitap ekleme sorgusu") != tt.wantWrapped {
-				t.Errorf("bağlam sarması: istenen %v, gelen %q", tt.wantWrapped, err.Error())
-			}
-			if got != (db.BookView{}) {
-				t.Errorf("hata yolunda zero-value Book dönmeliydi, gelen %+v", got)
-			}
+			runCreateErrorCase(t, tt)
 		})
+	}
+}
+
+// runCreateErrorCase: TestRepositoryCreateErrors içindeki tablo satırlarının (döngünün) alt testi.
+func runCreateErrorCase(t *testing.T, tt createErrorCase) {
+	repo := NewRepository(fakeBeginner{fakeDBTX{row: fakeRow{err: tt.rowErr}}})
+
+	got, err := repo.Create(context.Background(), CreateParams{CreateBookParams: db.CreateBookParams{
+		Title: "Yeni Kitap", Slug: "yeni-kitap", Author: "Yazar", Status: StatusApproved,
+	}})
+
+	if err == nil {
+		t.Fatalf("hata bekleniyordu ama gelmedi (gelen kitap: %+v)", got)
+	}
+	if tt.wantErrIs != nil && !errors.Is(err, tt.wantErrIs) {
+		t.Errorf("hata zinciri: %v taşınmalıydı, gelen %v", tt.wantErrIs, err)
+	}
+	if errors.Is(err, ErrDuplicateSlug) != tt.wantDuplicate {
+		t.Errorf("ErrDuplicateSlug: istenen %v, gelen hata %v", tt.wantDuplicate, err)
+	}
+	if errors.Is(err, ErrNotFound) {
+		t.Errorf("Create hatası ErrNotFound'a çözülmemeli, gelen %v", err)
+	}
+	if strings.Contains(err.Error(), "kitap ekleme sorgusu") != tt.wantWrapped {
+		t.Errorf("bağlam sarması: istenen %v, gelen %q", tt.wantWrapped, err.Error())
+	}
+	if got != (db.BookView{}) {
+		t.Errorf("hata yolunda zero-value Book dönmeliydi, gelen %+v", got)
 	}
 }
 
@@ -394,19 +408,21 @@ func TestRepositoryListRatingUsesDatabaseAverage(t *testing.T) {
 	}
 }
 
+type searchArgsCase struct {
+	name     string
+	filter   ListFilter
+	wantSort string
+	wantM    float64
+	wantC    float64
+}
+
 // TestRepositorySearchArguments: aramanın sorguya verdiği sıra ve puan parametreleri.
 // Sıra sqlc'nin ürettiği çağrıdakidir: query, sort, m, c, genre, offset, limit.
 //   - Sıra belirtilmemişse (ya da aramasız listeden kalan bir değerse) ilgi sırası gider.
 //   - Puan sırasının C'si List'teki gibi veritabanındaki genel ortalamadır; diğer sıralarda genel
 //     ortalama HİÇ okunmaz (yazarken arama için fazladan bir sorgu olurdu).
 func TestRepositorySearchArguments(t *testing.T) {
-	tests := []struct {
-		name     string
-		filter   ListFilter
-		wantSort string
-		wantM    float64
-		wantC    float64
-	}{
+	tests := []searchArgsCase{
 		{"varsayılan → ilgi sırası", ListFilter{Query: "dune", Limit: 12}, "relevance", 0, 0},
 		{"ilgi sırası açıkça", ListFilter{Query: "dune", Sort: SortRelevance, Limit: 12}, "relevance", 0, 0},
 		{"en yeni", ListFilter{Query: "dune", Sort: SortNewest, Limit: 12}, "newest", 0, 0},
@@ -415,26 +431,31 @@ func TestRepositorySearchArguments(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var args []any
-			// averageRow: genel ortalama okunursa 7.25 döner; okunmazsa C sıfır kalır.
-			repo := NewRepository(captureDBTX{row: averageRow{c: 7.25}, args: &args})
-			hits, total, err := repo.Search(context.Background(), tt.filter)
-			if err != nil {
-				t.Fatalf("arama: %v", err)
-			}
-			if hits == nil || len(hits) != 0 || total != 0 {
-				t.Errorf("boş sonuç nil olmayan boş dilim ve 0 toplam olmalı: %#v, %d", hits, total)
-			}
-			if len(args) != 7 {
-				t.Fatalf("7 argüman bekleniyordu, gelen %v", args)
-			}
-			if args[0] != "dune" || args[1] != tt.wantSort || args[2] != tt.wantM || args[3] != tt.wantC {
-				t.Errorf("argümanlar (query, sort, m, c): gelen %v; istenen dune %s %v %v", args[:4], tt.wantSort, tt.wantM, tt.wantC)
-			}
-			if g, ok := args[4].(*string); !ok || g != nil {
-				t.Errorf("tür verilmediyse NULL gitmeli, gelen %#v", args[4])
-			}
+			runSearchArgsCase(t, tt)
 		})
+	}
+}
+
+// runSearchArgsCase: TestRepositorySearchArguments içindeki tablo satırlarının (döngünün) alt testi.
+func runSearchArgsCase(t *testing.T, tt searchArgsCase) {
+	var args []any
+	// averageRow: genel ortalama okunursa 7.25 döner; okunmazsa C sıfır kalır.
+	repo := NewRepository(captureDBTX{row: averageRow{c: 7.25}, args: &args})
+	hits, total, err := repo.Search(context.Background(), tt.filter)
+	if err != nil {
+		t.Fatalf("arama: %v", err)
+	}
+	if hits == nil || len(hits) != 0 || total != 0 {
+		t.Errorf("boş sonuç nil olmayan boş dilim ve 0 toplam olmalı: %#v, %d", hits, total)
+	}
+	if len(args) != 7 {
+		t.Fatalf("7 argüman bekleniyordu, gelen %v", args)
+	}
+	if args[0] != "dune" || args[1] != tt.wantSort || args[2] != tt.wantM || args[3] != tt.wantC {
+		t.Errorf("argümanlar (query, sort, m, c): gelen %v; istenen dune %s %v %v", args[:4], tt.wantSort, tt.wantM, tt.wantC)
+	}
+	if g, ok := args[4].(*string); !ok || g != nil {
+		t.Errorf("tür verilmediyse NULL gitmeli, gelen %#v", args[4])
 	}
 }
 

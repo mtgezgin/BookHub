@@ -48,17 +48,19 @@ func (f *fakeEditions) SetPrimary(_ context.Context, actor, id int64) (db.Editio
 	return f.ed, f.err
 }
 
+type createEditionCase struct {
+	name       string
+	body       string
+	svcErr     error
+	wantStatus int
+	wantCode   string
+}
+
 func TestCreateEdition(t *testing.T) {
 	const valid = `{"title":"Преступление и наказание","language":"ru","translator":" ","publisher":"Русский вестник",
 		"publication_year":1866,"isbn":"978-5-17-090630-7","page_count":672,"cover_url":"https://example.test/ru.jpg"}`
 
-	tests := []struct {
-		name       string
-		body       string
-		svcErr     error
-		wantStatus int
-		wantCode   string
-	}{
+	tests := []createEditionCase{
 		{name: "geçerli → 201", body: valid, wantStatus: http.StatusCreated},
 		{name: "bilinmeyen alan (is_primary) → 400", body: `{"title":"x","language":"ru","is_primary":true}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
 		{name: "başlık ve dil zorunlu → 400", body: `{"translator":"x"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
@@ -72,36 +74,12 @@ func TestCreateEdition(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fake := &fakeEditions{ed: db.Edition{ID: 9, BookID: 3, Title: "Преступление и наказание", Language: "ru"}, err: tt.svcErr}
-			rec := do(t, adminRouter(deps{editions: fake}), http.MethodPost, "/api/admin/books/3/editions", tt.body)
-			if rec.Code != tt.wantStatus {
-				t.Fatalf("durum kodu: istenen %d, gelen %d (%s)", tt.wantStatus, rec.Code, rec.Body)
-			}
-			if tt.wantCode != "" && errorCode(t, rec) != tt.wantCode {
-				t.Errorf("hata kodu: istenen %q, gelen %q", tt.wantCode, errorCode(t, rec))
-			}
-			if strings.Contains(rec.Body.String(), "gizli ayrıntı") {
-				t.Error("ham hata istemciye sızdı")
-			}
-			if tt.wantStatus == http.StatusBadRequest && len(fake.calls) != 0 {
-				t.Errorf("geçersiz istekte servis çağrılmamalı: %v", fake.calls)
-			}
+			runCreateEditionCase(t, tt)
 		})
 	}
 
 	t.Run("gövde temizlenir; kitap ve aktör URL'den ve token'dan", func(t *testing.T) {
-		fake := &fakeEditions{ed: db.Edition{ID: 9}}
-		rec := do(t, adminRouter(deps{editions: fake}), http.MethodPost, "/api/admin/books/3/editions", valid)
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("durum kodu %d (%s)", rec.Code, rec.Body)
-		}
-		p := fake.gotCreate
-		if fake.gotID != 3 || fake.gotActor != 1 {
-			t.Errorf("kitap 3 ve aktör 1 bekleniyordu: kitap %d, aktör %d", fake.gotID, fake.gotActor)
-		}
-		if p.Isbn != "9785170906307" || p.Translator != "" || p.Language != "ru" || p.PageCount == nil || *p.PageCount != 672 {
-			t.Errorf("ISBN tiresiz, çevirmen kırpılmış olmalı: %+v", p)
-		}
+		testCreateEditionCleansBody(t, valid)
 	})
 
 	t.Run("ISBN-10'un küçük x'i büyür", func(t *testing.T) {
@@ -111,6 +89,40 @@ func TestCreateEdition(t *testing.T) {
 			t.Errorf("durum %d, ISBN %q", rec.Code, fake.gotCreate.Isbn)
 		}
 	})
+}
+
+// runCreateEditionCase: TestCreateEdition içindeki tablo satırlarının (döngünün) alt testi.
+func runCreateEditionCase(t *testing.T, tt createEditionCase) {
+	fake := &fakeEditions{ed: db.Edition{ID: 9, BookID: 3, Title: "Преступление и наказание", Language: "ru"}, err: tt.svcErr}
+	rec := do(t, adminRouter(deps{editions: fake}), http.MethodPost, "/api/admin/books/3/editions", tt.body)
+	if rec.Code != tt.wantStatus {
+		t.Fatalf("durum kodu: istenen %d, gelen %d (%s)", tt.wantStatus, rec.Code, rec.Body)
+	}
+	if tt.wantCode != "" && errorCode(t, rec) != tt.wantCode {
+		t.Errorf("hata kodu: istenen %q, gelen %q", tt.wantCode, errorCode(t, rec))
+	}
+	if strings.Contains(rec.Body.String(), "gizli ayrıntı") {
+		t.Error("ham hata istemciye sızdı")
+	}
+	if tt.wantStatus == http.StatusBadRequest && len(fake.calls) != 0 {
+		t.Errorf("geçersiz istekte servis çağrılmamalı: %v", fake.calls)
+	}
+}
+
+// testCreateEditionCleansBody: TestCreateEdition içindeki "gövde temizlenir; kitap ve aktör URL'den ve token'dan" alt testi.
+func testCreateEditionCleansBody(t *testing.T, valid string) {
+	fake := &fakeEditions{ed: db.Edition{ID: 9}}
+	rec := do(t, adminRouter(deps{editions: fake}), http.MethodPost, "/api/admin/books/3/editions", valid)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("durum kodu %d (%s)", rec.Code, rec.Body)
+	}
+	p := fake.gotCreate
+	if fake.gotID != 3 || fake.gotActor != 1 {
+		t.Errorf("kitap 3 ve aktör 1 bekleniyordu: kitap %d, aktör %d", fake.gotID, fake.gotActor)
+	}
+	if p.Isbn != "9785170906307" || p.Translator != "" || p.Language != "ru" || p.PageCount == nil || *p.PageCount != 672 {
+		t.Errorf("ISBN tiresiz, çevirmen kırpılmış olmalı: %+v", p)
+	}
 }
 
 func TestUpdateEdition(t *testing.T) {

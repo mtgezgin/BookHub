@@ -97,6 +97,21 @@ func TestMigration0015Indexes(t *testing.T) {
 		t.Fatalf("0015 uygulanamadı: %v", err)
 	}
 	got := indexes()
+	assertIndexesAfterUp(t, got, added, removed)
+
+	if _, err := provider.DownTo(ctx, 14); err != nil {
+		t.Fatalf("0015 geri alınamadı: %v", err)
+	}
+	got = indexes()
+	assertIndexesAfterDown(t, got, added, removed)
+	var n int
+	if err := conn.QueryRowContext(ctx, "SELECT count(*) FROM books").Scan(&n); err != nil || n != 1 {
+		t.Errorf("kitap verisi yerinde kalmalı: %d, %v", n, err)
+	}
+}
+
+// assertIndexesAfterUp: 0015 uygulandıktan sonra yeni index'ler var, eskileri yok (TestMigration0015Indexes).
+func assertIndexesAfterUp(t *testing.T, got map[string]bool, added []string, removed []string) {
 	for _, name := range added {
 		if !got[name] {
 			t.Errorf("0015'ten sonra %s olmalı", name)
@@ -107,11 +122,10 @@ func TestMigration0015Indexes(t *testing.T) {
 			t.Errorf("0015'ten sonra %s kalmamalı", name)
 		}
 	}
+}
 
-	if _, err := provider.DownTo(ctx, 14); err != nil {
-		t.Fatalf("0015 geri alınamadı: %v", err)
-	}
-	got = indexes()
+// assertIndexesAfterDown: 0015 geri alındıktan sonra eski index'ler geri gelmiş, yenileri yok (TestMigration0015Indexes).
+func assertIndexesAfterDown(t *testing.T, got map[string]bool, added []string, removed []string) {
 	for _, name := range removed {
 		if !got[name] {
 			t.Errorf("Down'dan sonra %s geri gelmeli", name)
@@ -121,9 +135,5 @@ func TestMigration0015Indexes(t *testing.T) {
 		if got[name] {
 			t.Errorf("Down'dan sonra %s kalmamalı", name)
 		}
-	}
-	var n int
-	if err := conn.QueryRowContext(ctx, "SELECT count(*) FROM books").Scan(&n); err != nil || n != 1 {
-		t.Errorf("kitap verisi yerinde kalmalı: %d, %v", n, err)
 	}
 }

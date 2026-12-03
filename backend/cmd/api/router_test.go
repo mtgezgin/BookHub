@@ -161,6 +161,14 @@ func doWithHeaders(t *testing.T, h http.Handler, method, host, url, body string,
 	return rec
 }
 
+type crossOriginCase struct {
+	name          string
+	method, path  string // "" → POST /api/auth/login (geçerse sahte servis 200 döner)
+	host          string // "" → example.com
+	headers       map[string]string
+	wantForbidden bool
+}
+
 // TestRouter_CrossOriginProtection: tarayıcıdan gelen cross-origin YAZMA istekleri router'da,
 // handler'a ULAŞMADAN 403 + JSON zarfı (cross_origin_request) alır; aynı origin, güvenli
 // method'lar ve başlıksız (tarayıcı dışı) istemciler geçer.
@@ -169,13 +177,7 @@ func doWithHeaders(t *testing.T, h http.Handler, method, host, url, body string,
 // router'la, tarayıcının yazacağı başlıklarla sınanıyor.
 func TestRouter_CrossOriginProtection(t *testing.T) {
 	crossSite := map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}
-	tests := []struct {
-		name          string
-		method, path  string // "" → POST /api/auth/login (geçerse sahte servis 200 döner)
-		host          string // "" → example.com
-		headers       map[string]string
-		wantForbidden bool
-	}{
+	tests := []crossOriginCase{
 		// Sec-Fetch-Site: tüm güncel tarayıcılar yazar; karar önce buna göre verilir.
 		{name: "Sec-Fetch-Site cross-site POST → 403", headers: crossSite, wantForbidden: true},
 		{name: "Sec-Fetch-Site same-site (kardeş alt alan) POST → 403",
@@ -216,34 +218,39 @@ func TestRouter_CrossOriginProtection(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			method, path, body := tt.method, tt.path, ""
-			if method == "" {
-				method, path, body = http.MethodPost, "/api/auth/login", crossOriginLoginBody
-			}
-			svc := &fakeAuth{user: sampleUser, session: auth.Session{AccessToken: "a", User: sampleUser}}
-			h := newRouter(deps{auth: svc, books: fakeBooks{}, tokens: fakeVerifier{}})
-
-			rec := doWithHeaders(t, h, method, tt.host, path, body, tt.headers)
-
-			if !tt.wantForbidden {
-				if rec.Code != http.StatusOK {
-					t.Fatalf("%s %s geçmeliydi: istenen 200, gelen %d (%s)", method, path, rec.Code, rec.Body)
-				}
-				return
-			}
-			if rec.Code != http.StatusForbidden {
-				t.Fatalf("durum kodu: istenen 403, gelen %d (%s)", rec.Code, rec.Body)
-			}
-			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
-				t.Errorf("Content-Type: istenen application/json, gelen %q", ct)
-			}
-			if code := errorCode(t, rec); code != "cross_origin_request" {
-				t.Errorf("error.code: istenen \"cross_origin_request\", gelen %q", code)
-			}
-			if svc.gotEmail != "" {
-				t.Error("reddedilen istek handler'a (servise) ulaşmamalı")
-			}
+			runCrossOriginCase(t, tt)
 		})
+	}
+}
+
+// runCrossOriginCase: TestRouter_CrossOriginProtection içindeki tablo satırlarının (döngünün) alt testi.
+func runCrossOriginCase(t *testing.T, tt crossOriginCase) {
+	method, path, body := tt.method, tt.path, ""
+	if method == "" {
+		method, path, body = http.MethodPost, "/api/auth/login", crossOriginLoginBody
+	}
+	svc := &fakeAuth{user: sampleUser, session: auth.Session{AccessToken: "a", User: sampleUser}}
+	h := newRouter(deps{auth: svc, books: fakeBooks{}, tokens: fakeVerifier{}})
+
+	rec := doWithHeaders(t, h, method, tt.host, path, body, tt.headers)
+
+	if !tt.wantForbidden {
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s geçmeliydi: istenen 200, gelen %d (%s)", method, path, rec.Code, rec.Body)
+		}
+		return
+	}
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("durum kodu: istenen 403, gelen %d (%s)", rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("Content-Type: istenen application/json, gelen %q", ct)
+	}
+	if code := errorCode(t, rec); code != "cross_origin_request" {
+		t.Errorf("error.code: istenen \"cross_origin_request\", gelen %q", code)
+	}
+	if svc.gotEmail != "" {
+		t.Error("reddedilen istek handler'a (servise) ulaşmamalı")
 	}
 }
 

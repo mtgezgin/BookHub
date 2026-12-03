@@ -143,17 +143,22 @@ func TestShelfEveryPairRealDB(t *testing.T) {
 				if err != nil {
 					t.Fatalf("ikinci gönderim hata dönmemeli: %v", err)
 				}
-				if status(second) != status(first) {
-					t.Errorf("ikinci gönderim durumu değiştirdi: %s → %s", status(first), status(second))
-				}
-				if n := logCount(t, pool, f.user, f.book); n != afterFirst {
-					t.Errorf("ikinci gönderim günlüğe yazdı: %d → %d", afterFirst, n)
-				}
-				if first.Entry != nil && second.Entry != nil && second.Entry.Version != first.Entry.Version {
-					t.Errorf("hiçbir şey yapmayan gönderim sürümü artırmamalı: %d → %d", first.Entry.Version, second.Entry.Version)
-				}
+				assertRepeatChangesNothing(t, pool, f, first, second, afterFirst)
 			})
 		}
+	}
+}
+
+// assertRepeatChangesNothing: aynı komutun ikinci gönderimi durumu, günlüğü ve sürümü değiştirmez (TestShelfEveryPairRealDB).
+func assertRepeatChangesNothing(t *testing.T, pool *pgxpool.Pool, f fixture, first library.Shelf, second library.Shelf, afterFirst int) {
+	if status(second) != status(first) {
+		t.Errorf("ikinci gönderim durumu değiştirdi: %s → %s", status(first), status(second))
+	}
+	if n := logCount(t, pool, f.user, f.book); n != afterFirst {
+		t.Errorf("ikinci gönderim günlüğe yazdı: %d → %d", afterFirst, n)
+	}
+	if first.Entry != nil && second.Entry != nil && second.Entry.Version != first.Entry.Version {
+		t.Errorf("hiçbir şey yapmayan gönderim sürümü artırmamalı: %d → %d", first.Entry.Version, second.Entry.Version)
 	}
 }
 
@@ -163,121 +168,156 @@ func TestShelfReadingRealDB(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("başla: varsayılan baskı, sayfa birimi, toplamın görüntüsü, 0 ilerleme", func(t *testing.T) {
-		f := newFixture(t, pool)
-		s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdStart, StartedOn: day(t, "2026-11-20")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		e := s.Entry
-		if *e.EditionID != f.edition || *e.Unit != library.UnitPage || *e.TotalPages != 300 || *e.Progress != 0 ||
-			!e.StartedOn.Equal(*day(t, "2026-11-20")) {
-			t.Errorf("beklenmeyen okuma: %+v", e)
-		}
-		// Kavram 7: admin baskının sayfa sayısını düzeltse de okumanın toplamı değişmez.
-		testdb.Exec(t, pool, `UPDATE editions SET page_count = 500 WHERE id = $1`, f.edition)
-		if s, _ = svc.Get(ctx, f.user, f.book); *s.Entry.TotalPages != 300 {
-			t.Errorf("toplam baskıdan sonradan kopyalanmamalı: %d", *s.Entry.TotalPages)
-		}
+		testShelfStartDefaults(ctx, t, pool, svc)
 	})
 
 	t.Run("başla: sayfası bilinmeyen baskıda yüzde; başka kitabın baskısı reddedilir", func(t *testing.T) {
-		f := newFixture(t, pool)
-		unknown := createEdition(t, pool, f.book, nil, false)
-		s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdStart, EditionID: &unknown})
-		if err != nil || *s.Entry.Unit != library.UnitPercent || s.Entry.TotalPages != nil || s.Entry.StartedOn != nil {
-			t.Errorf("yüzde ve toplamsız başlamalı (tarih verilmedi → bilinmiyor): %+v %v", s.Entry, err)
-		}
-		other := newFixture(t, pool)
-		_, err = svc.Do(ctx, other.user, other.book, library.CommandInput{Command: library.CmdStart, EditionID: &f.edition})
-		if !errors.Is(err, library.ErrInvalidEdition) {
-			t.Errorf("ErrInvalidEdition bekleniyordu, gelen %v", err)
-		}
-		if logCount(t, pool, other.user, other.book) != 0 {
-			t.Error("reddedilen komut bir şey yazmamalı")
-		}
+		testShelfStartUnknownPages(ctx, t, pool, svc)
 	})
 
 	t.Run("devam et: sayfa ve başlangıç geri gelir, günlük satırı kalmaz; baştan başla günlüğü korur (Doğrulama 6)", func(t *testing.T) {
-		f := newFixture(t, pool)
-		putState(t, pool, f, library.StatusAbandoned)
-		s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdStart})
-		if err != nil || *s.Entry.Progress != 42 || !s.Entry.StartedOn.Equal(*day(t, "2026-11-01")) || len(s.Log) != 0 {
-			t.Errorf("devam et: %+v, günlük %d, %v", s.Entry, len(s.Log), err)
-		}
-
-		g := newFixture(t, pool)
-		putState(t, pool, g, library.StatusAbandoned)
-		s, err = svc.Do(ctx, g.user, g.book, library.CommandInput{Command: library.CmdStart, Mode: library.ModeRestart})
-		if err != nil || *s.Entry.Progress != 0 || len(s.Log) != 1 || s.Log[0].Outcome != library.OutcomeAbandoned {
-			t.Errorf("baştan başla: %+v, günlük %+v, %v", s.Entry, s.Log, err)
-		}
+		testShelfResume(ctx, t, pool, svc)
 	})
 
 	t.Run("bitir: günlükte tarih ve ilerleme; bitiş başlangıçtan önce olamaz (Doğrulama 4)", func(t *testing.T) {
-		f := newFixture(t, pool)
-		putState(t, pool, f, library.StatusReading)
-		if _, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdFinish, EndedOn: day(t, "2026-10-01")}); !errors.Is(err, library.ErrInvalidDates) {
-			t.Errorf("ErrInvalidDates bekleniyordu, gelen %v", err)
-		}
-		s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdFinish, EndedOn: day(t, "2026-11-23")})
-		if err != nil || status(s) != library.StatusRead || len(s.Log) != 1 {
-			t.Fatalf("bitir: %+v %v", s, err)
-		}
-		l := s.Log[0]
-		if l.Outcome != library.OutcomeFinished || *l.Progress != 42 || !l.EndedOn.Equal(*day(t, "2026-11-23")) || !l.StartedOn.Equal(*day(t, "2026-11-01")) {
-			t.Errorf("günlük satırı: %+v", l)
-		}
-		if s.Entry.Progress != nil || s.Entry.StartedOn != nil {
-			t.Errorf("okunmuş kitabın okuma alanları boş dönmeli: %+v", s.Entry)
-		}
+		testShelfFinish(ctx, t, pool, svc)
 	})
 
 	t.Run("zaten okudum: verilen tarih yok sayılır (bilinmeyen tarih uydurulmaz)", func(t *testing.T) {
-		f := newFixture(t, pool)
-		s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdMarkRead, EndedOn: day(t, "2026-11-23")})
-		if err != nil || len(s.Log) != 1 || s.Log[0].EndedOn != nil {
-			t.Errorf("tarihsiz FINISHED bekleniyordu: %+v %v", s.Log, err)
-		}
+		testShelfMarkReadIgnoresDate(ctx, t, pool, svc)
 	})
 
 	t.Run("ilerleme yokken ertelemek ve çıkarmak günlüğe yazmaz; çıkarılanın geçmişi kalır (Doğrulama 5)", func(t *testing.T) {
-		f := newFixture(t, pool)
-		for _, c := range []library.Command{library.CmdStart, library.CmdPostpone, library.CmdStart, library.CmdRemove} {
-			if _, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: c}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if n := logCount(t, pool, f.user, f.book); n != 0 {
-			t.Errorf("0 ilerlemeli okuma geçmişe yazılmamalı, satır %d", n)
-		}
-
-		g := newFixture(t, pool)
-		putState(t, pool, g, library.StatusReading)
-		if _, err := svc.Do(ctx, g.user, g.book, library.CommandInput{Command: library.CmdRemove}); err != nil {
-			t.Fatal(err)
-		}
-		s, err := svc.Get(ctx, g.user, g.book)
-		if err != nil || s.Entry != nil || len(s.Log) != 1 || *s.Log[0].Progress != 42 {
-			t.Errorf("çıkarılan kitabın geçmişi görünmeli: %+v %v", s, err)
-		}
+		testShelfNoProgressNoLog(ctx, t, pool, svc)
 	})
 
 	t.Run("yayında olmayan kitap: komutlar 404, çıkarmak çalışır", func(t *testing.T) {
-		f := newFixture(t, pool)
-		putState(t, pool, f, library.StatusReading)
-		testdb.Exec(t, pool, `UPDATE books SET status = 'ARCHIVED' WHERE id = $1`, f.book)
-		for _, c := range []library.Command{library.CmdStart, library.CmdFinish, library.CmdWant} {
-			if _, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: c}); !errors.Is(err, books.ErrNotFound) {
-				t.Errorf("%s: ErrNotFound bekleniyordu, gelen %v", c, err)
-			}
-		}
-		if _, err := svc.Get(ctx, f.user, f.book); !errors.Is(err, books.ErrNotFound) {
-			t.Errorf("raf okuması: ErrNotFound bekleniyordu, gelen %v", err)
-		}
-		if s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdRemove}); err != nil || s.Entry != nil {
-			t.Errorf("çıkarmak çalışmalı: %+v %v", s, err)
-		}
+		testShelfUnpublishedBook(ctx, t, pool, svc)
 	})
+}
+
+// testShelfStartDefaults: TestShelfReadingRealDB içindeki "başla: varsayılan baskı, sayfa birimi, toplamın görüntüsü, 0 ilerleme" alt testi.
+func testShelfStartDefaults(ctx context.Context, t *testing.T, pool *pgxpool.Pool, svc *library.Service) {
+	f := newFixture(t, pool)
+	s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdStart, StartedOn: day(t, "2026-11-20")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := s.Entry
+	if *e.EditionID != f.edition || *e.Unit != library.UnitPage || *e.TotalPages != 300 || *e.Progress != 0 ||
+		!e.StartedOn.Equal(*day(t, "2026-11-20")) {
+		t.Errorf("beklenmeyen okuma: %+v", e)
+	}
+	// Kavram 7: admin baskının sayfa sayısını düzeltse de okumanın toplamı değişmez.
+	testdb.Exec(t, pool, `UPDATE editions SET page_count = 500 WHERE id = $1`, f.edition)
+	if s, _ = svc.Get(ctx, f.user, f.book); *s.Entry.TotalPages != 300 {
+		t.Errorf("toplam baskıdan sonradan kopyalanmamalı: %d", *s.Entry.TotalPages)
+	}
+}
+
+// testShelfStartUnknownPages: TestShelfReadingRealDB içindeki "başla: sayfası bilinmeyen baskıda yüzde; başka kitabın baskısı reddedilir" alt testi.
+func testShelfStartUnknownPages(ctx context.Context, t *testing.T, pool *pgxpool.Pool, svc *library.Service) {
+	f := newFixture(t, pool)
+	unknown := createEdition(t, pool, f.book, nil, false)
+	s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdStart, EditionID: &unknown})
+	if err != nil || *s.Entry.Unit != library.UnitPercent || s.Entry.TotalPages != nil || s.Entry.StartedOn != nil {
+		t.Errorf("yüzde ve toplamsız başlamalı (tarih verilmedi → bilinmiyor): %+v %v", s.Entry, err)
+	}
+	other := newFixture(t, pool)
+	_, err = svc.Do(ctx, other.user, other.book, library.CommandInput{Command: library.CmdStart, EditionID: &f.edition})
+	if !errors.Is(err, library.ErrInvalidEdition) {
+		t.Errorf("ErrInvalidEdition bekleniyordu, gelen %v", err)
+	}
+	if logCount(t, pool, other.user, other.book) != 0 {
+		t.Error("reddedilen komut bir şey yazmamalı")
+	}
+}
+
+// testShelfResume: TestShelfReadingRealDB içindeki "devam et: sayfa ve başlangıç geri gelir, günlük satırı kalmaz; baştan başla günlüğü korur (Doğrulama 6)" alt testi.
+func testShelfResume(ctx context.Context, t *testing.T, pool *pgxpool.Pool, svc *library.Service) {
+	f := newFixture(t, pool)
+	putState(t, pool, f, library.StatusAbandoned)
+	s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdStart})
+	if err != nil || *s.Entry.Progress != 42 || !s.Entry.StartedOn.Equal(*day(t, "2026-11-01")) || len(s.Log) != 0 {
+		t.Errorf("devam et: %+v, günlük %d, %v", s.Entry, len(s.Log), err)
+	}
+
+	g := newFixture(t, pool)
+	putState(t, pool, g, library.StatusAbandoned)
+	s, err = svc.Do(ctx, g.user, g.book, library.CommandInput{Command: library.CmdStart, Mode: library.ModeRestart})
+	if err != nil || *s.Entry.Progress != 0 || len(s.Log) != 1 || s.Log[0].Outcome != library.OutcomeAbandoned {
+		t.Errorf("baştan başla: %+v, günlük %+v, %v", s.Entry, s.Log, err)
+	}
+}
+
+// testShelfFinish: TestShelfReadingRealDB içindeki "bitir: günlükte tarih ve ilerleme; bitiş başlangıçtan önce olamaz (Doğrulama 4)" alt testi.
+func testShelfFinish(ctx context.Context, t *testing.T, pool *pgxpool.Pool, svc *library.Service) {
+	f := newFixture(t, pool)
+	putState(t, pool, f, library.StatusReading)
+	if _, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdFinish, EndedOn: day(t, "2026-10-01")}); !errors.Is(err, library.ErrInvalidDates) {
+		t.Errorf("ErrInvalidDates bekleniyordu, gelen %v", err)
+	}
+	s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdFinish, EndedOn: day(t, "2026-11-23")})
+	if err != nil || status(s) != library.StatusRead || len(s.Log) != 1 {
+		t.Fatalf("bitir: %+v %v", s, err)
+	}
+	l := s.Log[0]
+	if l.Outcome != library.OutcomeFinished || *l.Progress != 42 || !l.EndedOn.Equal(*day(t, "2026-11-23")) || !l.StartedOn.Equal(*day(t, "2026-11-01")) {
+		t.Errorf("günlük satırı: %+v", l)
+	}
+	if s.Entry.Progress != nil || s.Entry.StartedOn != nil {
+		t.Errorf("okunmuş kitabın okuma alanları boş dönmeli: %+v", s.Entry)
+	}
+}
+
+// testShelfMarkReadIgnoresDate: TestShelfReadingRealDB içindeki "zaten okudum: verilen tarih yok sayılır (bilinmeyen tarih uydurulmaz)" alt testi.
+func testShelfMarkReadIgnoresDate(ctx context.Context, t *testing.T, pool *pgxpool.Pool, svc *library.Service) {
+	f := newFixture(t, pool)
+	s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdMarkRead, EndedOn: day(t, "2026-11-23")})
+	if err != nil || len(s.Log) != 1 || s.Log[0].EndedOn != nil {
+		t.Errorf("tarihsiz FINISHED bekleniyordu: %+v %v", s.Log, err)
+	}
+}
+
+// testShelfNoProgressNoLog: TestShelfReadingRealDB içindeki "ilerleme yokken ertelemek ve çıkarmak günlüğe yazmaz; çıkarılanın geçmişi kalır (Doğrulama 5)" alt testi.
+func testShelfNoProgressNoLog(ctx context.Context, t *testing.T, pool *pgxpool.Pool, svc *library.Service) {
+	f := newFixture(t, pool)
+	for _, c := range []library.Command{library.CmdStart, library.CmdPostpone, library.CmdStart, library.CmdRemove} {
+		if _, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := logCount(t, pool, f.user, f.book); n != 0 {
+		t.Errorf("0 ilerlemeli okuma geçmişe yazılmamalı, satır %d", n)
+	}
+
+	g := newFixture(t, pool)
+	putState(t, pool, g, library.StatusReading)
+	if _, err := svc.Do(ctx, g.user, g.book, library.CommandInput{Command: library.CmdRemove}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := svc.Get(ctx, g.user, g.book)
+	if err != nil || s.Entry != nil || len(s.Log) != 1 || *s.Log[0].Progress != 42 {
+		t.Errorf("çıkarılan kitabın geçmişi görünmeli: %+v %v", s, err)
+	}
+}
+
+// testShelfUnpublishedBook: TestShelfReadingRealDB içindeki "yayında olmayan kitap: komutlar 404, çıkarmak çalışır" alt testi.
+func testShelfUnpublishedBook(ctx context.Context, t *testing.T, pool *pgxpool.Pool, svc *library.Service) {
+	f := newFixture(t, pool)
+	putState(t, pool, f, library.StatusReading)
+	testdb.Exec(t, pool, `UPDATE books SET status = 'ARCHIVED' WHERE id = $1`, f.book)
+	for _, c := range []library.Command{library.CmdStart, library.CmdFinish, library.CmdWant} {
+		if _, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: c}); !errors.Is(err, books.ErrNotFound) {
+			t.Errorf("%s: ErrNotFound bekleniyordu, gelen %v", c, err)
+		}
+	}
+	if _, err := svc.Get(ctx, f.user, f.book); !errors.Is(err, books.ErrNotFound) {
+		t.Errorf("raf okuması: ErrNotFound bekleniyordu, gelen %v", err)
+	}
+	if s, err := svc.Do(ctx, f.user, f.book, library.CommandInput{Command: library.CmdRemove}); err != nil || s.Entry != nil {
+		t.Errorf("çıkarmak çalışmalı: %+v %v", s, err)
+	}
 }
 
 func TestShelfUpdateReadingRealDB(t *testing.T) {
@@ -296,30 +336,11 @@ func TestShelfUpdateReadingRealDB(t *testing.T) {
 	}
 
 	t.Run("ilerleme yazılır, sürüm artar; sınır dışı değerler reddedilir (Doğrulama 2)", func(t *testing.T) {
-		f, v := start(t)
-		for _, bad := range []int32{-1, 301} {
-			if _, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: &bad}); !errors.Is(err, library.ErrInvalidProgress) {
-				t.Errorf("%d: ErrInvalidProgress bekleniyordu, gelen %v", bad, err)
-			}
-		}
-		s, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: new(int32(57))})
-		if err != nil || *s.Entry.Progress != 57 || s.Entry.Version != v+1 {
-			t.Errorf("ilerleme: %+v %v", s.Entry, err)
-		}
+		testShelfProgressWrite(ctx, t, svc, start)
 	})
 
 	t.Run("eski sürüm 409 döner ve satırı değiştirmez (Doğrulama 3)", func(t *testing.T) {
-		f, v := start(t)
-		if _, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: new(int32(57))}); err != nil {
-			t.Fatal(err)
-		}
-		_, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: new(int32(12))})
-		if !errors.Is(err, library.ErrVersionConflict) {
-			t.Errorf("ErrVersionConflict bekleniyordu, gelen %v", err)
-		}
-		if s, _ := svc.Get(ctx, f.user, f.book); *s.Entry.Progress != 57 {
-			t.Errorf("çakışan yazım satırı değiştirmemeli: %d", *s.Entry.Progress)
-		}
+		testShelfStaleVersionKeepsRow(ctx, t, svc, start)
 	})
 
 	t.Run("okumuyorsa 404 (sürüm çakışmasıyla karışmaz)", func(t *testing.T) {
@@ -331,20 +352,7 @@ func TestShelfUpdateReadingRealDB(t *testing.T) {
 	})
 
 	t.Run("birim ya da baskı değişince ilerleme sıfırlanır, toplam yeni baskıdan", func(t *testing.T) {
-		f, v := start(t)
-		s, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: new(int32(57))})
-		if err != nil {
-			t.Fatal(err)
-		}
-		s, err = svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: s.Entry.Version, Unit: new(library.UnitPercent)})
-		if err != nil || *s.Entry.Unit != library.UnitPercent || *s.Entry.Progress != 0 || s.Entry.TotalPages != nil {
-			t.Fatalf("yüzdeye geçiş: %+v %v", s.Entry, err)
-		}
-		other := createEdition(t, pool, f.book, new(int32(120)), false)
-		s, err = svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: s.Entry.Version, EditionID: &other, Unit: new(library.UnitPage), Progress: new(int32(30))})
-		if err != nil || *s.Entry.EditionID != other || *s.Entry.TotalPages != 120 || *s.Entry.Progress != 30 {
-			t.Errorf("baskı değişimi: %+v %v", s.Entry, err)
-		}
+		testShelfUnitOrEditionChange(ctx, t, pool, svc, start)
 	})
 
 	t.Run("Faz 15'ten kalan okuma: ilk ilerlemeyle varsayılan baskı ve sayfa birimi (Doğrulama 8)", func(t *testing.T) {
@@ -355,6 +363,53 @@ func TestShelfUpdateReadingRealDB(t *testing.T) {
 			t.Errorf("ilk ilerleme: %+v %v", s.Entry, err)
 		}
 	})
+}
+
+// testShelfProgressWrite: TestShelfUpdateReadingRealDB içindeki "ilerleme yazılır, sürüm artar; sınır dışı değerler reddedilir (Doğrulama 2)" alt testi.
+func testShelfProgressWrite(ctx context.Context, t *testing.T, svc *library.Service, start func(t *testing.T) (fixture, int32)) {
+	f, v := start(t)
+	for _, bad := range []int32{-1, 301} {
+		if _, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: &bad}); !errors.Is(err, library.ErrInvalidProgress) {
+			t.Errorf("%d: ErrInvalidProgress bekleniyordu, gelen %v", bad, err)
+		}
+	}
+	s, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: new(int32(57))})
+	if err != nil || *s.Entry.Progress != 57 || s.Entry.Version != v+1 {
+		t.Errorf("ilerleme: %+v %v", s.Entry, err)
+	}
+}
+
+// testShelfStaleVersionKeepsRow: TestShelfUpdateReadingRealDB içindeki "eski sürüm 409 döner ve satırı değiştirmez (Doğrulama 3)" alt testi.
+func testShelfStaleVersionKeepsRow(ctx context.Context, t *testing.T, svc *library.Service, start func(t *testing.T) (fixture, int32)) {
+	f, v := start(t)
+	if _, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: new(int32(57))}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: new(int32(12))})
+	if !errors.Is(err, library.ErrVersionConflict) {
+		t.Errorf("ErrVersionConflict bekleniyordu, gelen %v", err)
+	}
+	if s, _ := svc.Get(ctx, f.user, f.book); *s.Entry.Progress != 57 {
+		t.Errorf("çakışan yazım satırı değiştirmemeli: %d", *s.Entry.Progress)
+	}
+}
+
+// testShelfUnitOrEditionChange: TestShelfUpdateReadingRealDB içindeki "birim ya da baskı değişince ilerleme sıfırlanır, toplam yeni baskıdan" alt testi.
+func testShelfUnitOrEditionChange(ctx context.Context, t *testing.T, pool *pgxpool.Pool, svc *library.Service, start func(t *testing.T) (fixture, int32)) {
+	f, v := start(t)
+	s, err := svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: v, Progress: new(int32(57))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err = svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: s.Entry.Version, Unit: new(library.UnitPercent)})
+	if err != nil || *s.Entry.Unit != library.UnitPercent || *s.Entry.Progress != 0 || s.Entry.TotalPages != nil {
+		t.Fatalf("yüzdeye geçiş: %+v %v", s.Entry, err)
+	}
+	other := createEdition(t, pool, f.book, new(int32(120)), false)
+	s, err = svc.UpdateReading(ctx, f.user, f.book, library.ReadingPatch{Version: s.Entry.Version, EditionID: &other, Unit: new(library.UnitPage), Progress: new(int32(30))})
+	if err != nil || *s.Entry.EditionID != other || *s.Entry.TotalPages != 120 || *s.Entry.Progress != 30 {
+		t.Errorf("baskı değişimi: %+v %v", s.Entry, err)
+	}
 }
 
 // TestShelfAtomicityRealDB (Doğrulama 7): transaction ortasında hata olursa ne satır ne günlük değişir.

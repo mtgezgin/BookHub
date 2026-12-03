@@ -601,66 +601,81 @@ func TestRotateRefreshTokenCapAndExpiryRealDB(t *testing.T) {
 	t0 := time.Now().Truncate(time.Microsecond)
 
 	t.Run("halefin bitişi ailenin tavanına kırpılır, tavanda aile biter", func(t *testing.T) {
-		userID := createUser(t, pool)
-		capAt := t0.Add(10 * time.Hour)
-		h1, h2, h3 := hashRefreshToken(testdb.Unique("c1")), hashRefreshToken(testdb.Unique("c2")), hashRefreshToken(testdb.Unique("c3"))
-		if err := repo.StartRefreshFamily(ctx, userID, "hash", h1, t0.Add(4*time.Hour), capAt); err != nil {
-			t.Fatalf("StartRefreshFamily: %v", err)
-		}
-
-		rot, err := repo.RotateRefreshToken(ctx, h1, h2, t0.Add(3*time.Hour), t0.Add(7*time.Hour))
-		if err != nil || !rot.ExpiresAt.Equal(t0.Add(7*time.Hour)) {
-			t.Fatalf("tavanın altında pencere aynen uzamalı: %v, %v", rot.ExpiresAt.Sub(t0), err)
-		}
-		rot, err = repo.RotateRefreshToken(ctx, h2, h3, t0.Add(6*time.Hour), t0.Add(11*time.Hour))
-		if err != nil || !rot.ExpiresAt.Equal(capAt) {
-			t.Fatalf("pencere tavanı aşıyorsa tavana kırpılmalı: t0+%v, %v", rot.ExpiresAt.Sub(t0), err)
-		}
-		var stored time.Time
-		if err := pool.QueryRow(ctx, "SELECT expires_at FROM refresh_tokens WHERE token_hash = $1", h3).Scan(&stored); err != nil || !stored.Equal(capAt) {
-			t.Errorf("DB'deki bitiş de tavan olmalı: t0+%v, %v", stored.Sub(t0), err)
-		}
-
-		_, err = repo.RotateRefreshToken(ctx, h3, hashRefreshToken(testdb.Unique("c4")), capAt, capAt.Add(4*time.Hour))
-		if !errors.Is(err, errRefreshNotFound) {
-			t.Errorf("tavan anında errRefreshNotFound bekleniyordu, gelen %v", err)
-		}
+		testRotateCapsSuccessorExpiry(ctx, t, pool, repo, t0)
 	})
 
 	t.Run("tavanı geçmiş aile, token'ın süresi dolmasa da reddedilir ve reuse sayılmaz", func(t *testing.T) {
 		// Aile kontrolünü (adım b) token süresinden (adım d) AYRI sınamak için tutarsız bir
 		// durum kuruyoruz: token t0+5 saate kadar geçerli, ama aile t0+1 saatte bitti.
-		userID := createUser(t, pool)
-		h := hashRefreshToken(testdb.Unique("capped"))
-		fam := insertFamily(t, pool, userID, t0.Add(time.Hour), false, fixtureToken{hash: h, exp: t0.Add(5 * time.Hour)})
-
-		_, err := repo.RotateRefreshToken(ctx, h, hashRefreshToken(testdb.Unique("n")), t0.Add(2*time.Hour), t0.Add(3*time.Hour))
-		if !errors.Is(err, errRefreshNotFound) {
-			t.Fatalf("errRefreshNotFound bekleniyordu, gelen %v", err)
-		}
-		// Tavan bir güvenlik olayı değil: aile iptal EDİLMEZ, token harcanmış sayılmaz.
-		if exists, revoked, n := familyState(t, pool, fam); !exists || revoked || n != 1 {
-			t.Errorf("aile dokunulmadan kalmalı: var=%v iptal=%v token=%d", exists, revoked, n)
-		}
+		testRotateRejectsFamilyPastCap(ctx, t, pool, repo, t0)
 	})
 
 	t.Run("süresi dolmuş token reddedilir, harcanmış işareti geri alınır", func(t *testing.T) {
-		userID := createUser(t, pool)
-		h := hashRefreshToken(testdb.Unique("expired"))
-		if err := repo.StartRefreshFamily(ctx, userID, "hash", h, t0.Add(time.Hour), t0.Add(24*time.Hour)); err != nil {
-			t.Fatalf("StartRefreshFamily: %v", err)
-		}
-		_, err := repo.RotateRefreshToken(ctx, h, hashRefreshToken(testdb.Unique("n")), t0.Add(time.Hour), t0.Add(2*time.Hour))
-		if !errors.Is(err, errRefreshNotFound) {
-			t.Fatalf("tam bitiş anında errRefreshNotFound bekleniyordu, gelen %v", err)
-		}
-		// Rollback used_at'i de geri almalı: aksi hâlde aynı (süresi dolmuş) token'ın bir
-		// sonraki sunumu REUSE sanılır ve aile sebepsiz ölürdü.
-		var used bool
-		if err := pool.QueryRow(ctx, "SELECT used_at IS NOT NULL FROM refresh_tokens WHERE token_hash = $1", h).Scan(&used); err != nil || used {
-			t.Errorf("süresi dolmuş token harcanmış işaretlenmemeli: used=%v err=%v", used, err)
-		}
+		testRotateRejectsExpiredToken(ctx, t, pool, repo, t0)
 	})
+}
+
+// testRotateCapsSuccessorExpiry: TestRotateRefreshTokenCapAndExpiryRealDB içindeki "halefin bitişi ailenin tavanına kırpılır, tavanda aile biter" alt testi.
+func testRotateCapsSuccessorExpiry(ctx context.Context, t *testing.T, pool *pgxpool.Pool, repo *Repository, t0 time.Time) {
+	userID := createUser(t, pool)
+	capAt := t0.Add(10 * time.Hour)
+	h1, h2, h3 := hashRefreshToken(testdb.Unique("c1")), hashRefreshToken(testdb.Unique("c2")), hashRefreshToken(testdb.Unique("c3"))
+	if err := repo.StartRefreshFamily(ctx, userID, "hash", h1, t0.Add(4*time.Hour), capAt); err != nil {
+		t.Fatalf("StartRefreshFamily: %v", err)
+	}
+
+	rot, err := repo.RotateRefreshToken(ctx, h1, h2, t0.Add(3*time.Hour), t0.Add(7*time.Hour))
+	if err != nil || !rot.ExpiresAt.Equal(t0.Add(7*time.Hour)) {
+		t.Fatalf("tavanın altında pencere aynen uzamalı: %v, %v", rot.ExpiresAt.Sub(t0), err)
+	}
+	rot, err = repo.RotateRefreshToken(ctx, h2, h3, t0.Add(6*time.Hour), t0.Add(11*time.Hour))
+	if err != nil || !rot.ExpiresAt.Equal(capAt) {
+		t.Fatalf("pencere tavanı aşıyorsa tavana kırpılmalı: t0+%v, %v", rot.ExpiresAt.Sub(t0), err)
+	}
+	var stored time.Time
+	if err := pool.QueryRow(ctx, "SELECT expires_at FROM refresh_tokens WHERE token_hash = $1", h3).Scan(&stored); err != nil || !stored.Equal(capAt) {
+		t.Errorf("DB'deki bitiş de tavan olmalı: t0+%v, %v", stored.Sub(t0), err)
+	}
+
+	_, err = repo.RotateRefreshToken(ctx, h3, hashRefreshToken(testdb.Unique("c4")), capAt, capAt.Add(4*time.Hour))
+	if !errors.Is(err, errRefreshNotFound) {
+		t.Errorf("tavan anında errRefreshNotFound bekleniyordu, gelen %v", err)
+	}
+}
+
+// testRotateRejectsFamilyPastCap: TestRotateRefreshTokenCapAndExpiryRealDB içindeki "tavanı geçmiş aile, token'ın süresi dolmasa da reddedilir ve reuse sayılmaz" alt testi.
+func testRotateRejectsFamilyPastCap(ctx context.Context, t *testing.T, pool *pgxpool.Pool, repo *Repository, t0 time.Time) {
+	userID := createUser(t, pool)
+	h := hashRefreshToken(testdb.Unique("capped"))
+	fam := insertFamily(t, pool, userID, t0.Add(time.Hour), false, fixtureToken{hash: h, exp: t0.Add(5 * time.Hour)})
+
+	_, err := repo.RotateRefreshToken(ctx, h, hashRefreshToken(testdb.Unique("n")), t0.Add(2*time.Hour), t0.Add(3*time.Hour))
+	if !errors.Is(err, errRefreshNotFound) {
+		t.Fatalf("errRefreshNotFound bekleniyordu, gelen %v", err)
+	}
+	// Tavan bir güvenlik olayı değil: aile iptal EDİLMEZ, token harcanmış sayılmaz.
+	if exists, revoked, n := familyState(t, pool, fam); !exists || revoked || n != 1 {
+		t.Errorf("aile dokunulmadan kalmalı: var=%v iptal=%v token=%d", exists, revoked, n)
+	}
+}
+
+// testRotateRejectsExpiredToken: TestRotateRefreshTokenCapAndExpiryRealDB içindeki "süresi dolmuş token reddedilir, harcanmış işareti geri alınır" alt testi.
+func testRotateRejectsExpiredToken(ctx context.Context, t *testing.T, pool *pgxpool.Pool, repo *Repository, t0 time.Time) {
+	userID := createUser(t, pool)
+	h := hashRefreshToken(testdb.Unique("expired"))
+	if err := repo.StartRefreshFamily(ctx, userID, "hash", h, t0.Add(time.Hour), t0.Add(24*time.Hour)); err != nil {
+		t.Fatalf("StartRefreshFamily: %v", err)
+	}
+	_, err := repo.RotateRefreshToken(ctx, h, hashRefreshToken(testdb.Unique("n")), t0.Add(time.Hour), t0.Add(2*time.Hour))
+	if !errors.Is(err, errRefreshNotFound) {
+		t.Fatalf("tam bitiş anında errRefreshNotFound bekleniyordu, gelen %v", err)
+	}
+	// Rollback used_at'i de geri almalı: aksi hâlde aynı (süresi dolmuş) token'ın bir
+	// sonraki sunumu REUSE sanılır ve aile sebepsiz ölürdü.
+	var used bool
+	if err := pool.QueryRow(ctx, "SELECT used_at IS NOT NULL FROM refresh_tokens WHERE token_hash = $1", h).Scan(&used); err != nil || used {
+		t.Errorf("süresi dolmuş token harcanmış işaretlenmemeli: used=%v err=%v", used, err)
+	}
 }
 
 // TestServiceFlowRealDB: register → login → refresh → logout zinciri gerçek DB'de.

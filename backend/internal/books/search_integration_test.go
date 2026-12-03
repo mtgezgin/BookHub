@@ -119,26 +119,36 @@ func TestSearchMatchingRealDB(t *testing.T) {
 	}
 
 	t.Run("türler aynı sorgudan gelir", func(t *testing.T) {
-		hits, _, err := s.repo.Search(context.Background(), ListFilter{Query: "ince memed", Genre: s.genreSlug, Limit: 5})
-		if err != nil || len(hits) != 1 {
-			t.Fatalf("tek sonuç bekleniyordu: %d sonuç, hata %v", len(hits), err)
-		}
-		if len(hits[0].Genres) != 1 || hits[0].Genres[0].ID != s.genreID || hits[0].Genres[0].Slug != s.genreSlug || hits[0].Genres[0].Name == "" {
-			t.Errorf("kitabın türü sonuçla birlikte dönmeli: %+v", hits[0].Genres)
-		}
+		testSearchReturnsGenres(t, s)
 	})
 
 	t.Run("tür süzgeci olmadan türsüz kitap da bulunur, türleri boş dizidir", func(t *testing.T) {
-		title := "Türsüz " + testdb.Unique("kitap")
-		id := testdb.CreateBook(t, s.pool, title, StatusApproved)
-		hits, total, err := s.repo.Search(context.Background(), ListFilter{Query: title, Limit: 5})
-		if err != nil || total != 1 || len(hits) != 1 || hits[0].Book.ID != id {
-			t.Fatalf("türsüz kitap bulunmalıydı: toplam %d, %d sonuç, hata %v", total, len(hits), err)
-		}
-		if hits[0].Genres == nil || len(hits[0].Genres) != 0 {
-			t.Errorf("türsüz kitapta türler boş dizi olmalı (nil değil): %#v", hits[0].Genres)
-		}
+		testSearchFindsGenrelessBook(t, s)
 	})
+}
+
+// testSearchReturnsGenres: TestSearchMatchingRealDB içindeki "türler aynı sorgudan gelir" alt testi.
+func testSearchReturnsGenres(t *testing.T, s searchFixture) {
+	hits, _, err := s.repo.Search(context.Background(), ListFilter{Query: "ince memed", Genre: s.genreSlug, Limit: 5})
+	if err != nil || len(hits) != 1 {
+		t.Fatalf("tek sonuç bekleniyordu: %d sonuç, hata %v", len(hits), err)
+	}
+	if len(hits[0].Genres) != 1 || hits[0].Genres[0].ID != s.genreID || hits[0].Genres[0].Slug != s.genreSlug || hits[0].Genres[0].Name == "" {
+		t.Errorf("kitabın türü sonuçla birlikte dönmeli: %+v", hits[0].Genres)
+	}
+}
+
+// testSearchFindsGenrelessBook: TestSearchMatchingRealDB içindeki "tür süzgeci olmadan türsüz kitap da bulunur, türleri boş dizidir" alt testi.
+func testSearchFindsGenrelessBook(t *testing.T, s searchFixture) {
+	title := "Türsüz " + testdb.Unique("kitap")
+	id := testdb.CreateBook(t, s.pool, title, StatusApproved)
+	hits, total, err := s.repo.Search(context.Background(), ListFilter{Query: title, Limit: 5})
+	if err != nil || total != 1 || len(hits) != 1 || hits[0].Book.ID != id {
+		t.Fatalf("türsüz kitap bulunmalıydı: toplam %d, %d sonuç, hata %v", total, len(hits), err)
+	}
+	if hits[0].Genres == nil || len(hits[0].Genres) != 0 {
+		t.Errorf("türsüz kitapta türler boş dizi olmalı (nil değil): %#v", hits[0].Genres)
+	}
 }
 
 // TestSearchOrderRealDB: üç sıra. İlgi sırasında kademeler (başlık aynı > başlıkla başlıyor > başlıkta >
@@ -191,19 +201,24 @@ func TestSearchOrderRealDB(t *testing.T) {
 	})
 
 	t.Run("sayfalama: toplam sayfadan bağımsız, sonun ötesinde de doğru", func(t *testing.T) {
-		got, total := s.search(t, ListFilter{Query: "savaş", Limit: 2, Offset: 2})
-		if want := []int64{c, d}; !slices.Equal(got, want) || total != 5 {
-			t.Errorf("ikinci sayfa: gelen %v (toplam %d), istenen %v ve 5", got, total, want)
-		}
-		got, total = s.search(t, ListFilter{Query: "savaş", Limit: 2, Offset: 40})
-		if len(got) != 0 || total != 5 {
-			t.Errorf("sonun ötesi: %d sonuç, toplam %d; istenen 0 ve 5", len(got), total)
-		}
-		got, total = s.search(t, ListFilter{Query: "hiçbirkitaptayokbu", Limit: 2, Offset: 40})
-		if len(got) != 0 || total != 0 {
-			t.Errorf("eşleşmesiz aramada sonun ötesi: %d sonuç, toplam %d; istenen 0 ve 0", len(got), total)
-		}
+		testSearchPaging(t, s, c, d)
 	})
+}
+
+// testSearchPaging: TestSearchOrderRealDB içindeki "sayfalama: toplam sayfadan bağımsız, sonun ötesinde de doğru" alt testi.
+func testSearchPaging(t *testing.T, s searchFixture, c int64, d int64) {
+	got, total := s.search(t, ListFilter{Query: "savaş", Limit: 2, Offset: 2})
+	if want := []int64{c, d}; !slices.Equal(got, want) || total != 5 {
+		t.Errorf("ikinci sayfa: gelen %v (toplam %d), istenen %v ve 5", got, total, want)
+	}
+	got, total = s.search(t, ListFilter{Query: "savaş", Limit: 2, Offset: 40})
+	if len(got) != 0 || total != 5 {
+		t.Errorf("sonun ötesi: %d sonuç, toplam %d; istenen 0 ve 5", len(got), total)
+	}
+	got, total = s.search(t, ListFilter{Query: "hiçbirkitaptayokbu", Limit: 2, Offset: 40})
+	if len(got) != 0 || total != 0 {
+		t.Errorf("eşleşmesiz aramada sonun ötesi: %d sonuç, toplam %d; istenen 0 ve 0", len(got), total)
+	}
 }
 
 // TestSearchFollowsWritesRealDB: arama belgesi uygulamanın yazımlarını izler (tetikleyiciler). Onay

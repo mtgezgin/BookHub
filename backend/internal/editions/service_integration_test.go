@@ -91,26 +91,7 @@ func TestEditionLifecycle(t *testing.T) {
 	})
 
 	t.Run("varsayılan yap: tek varsayılan kalır, kitap kapağı değişir", func(t *testing.T) {
-		if _, err := svc.Update(ctx, admin, ru.ID, db.UpdateEditionParams{CoverUrl: ptr("https://example.test/ru.jpg"), Translator: ptr("")}); err != nil {
-			t.Fatalf("Update: %v", err)
-		}
-		got, err := svc.SetPrimary(ctx, admin, ru.ID)
-		if err != nil {
-			t.Fatalf("SetPrimary: %v", err)
-		}
-		if !got.IsPrimary || primaryCount(t, pool, b.ID) != 1 {
-			t.Fatalf("tek varsayılan olmalı: döndü %+v, sayı %d", got, primaryCount(t, pool, b.ID))
-		}
-		book, err := books.NewRepository(pool).Get(ctx, b.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if book.CoverUrl != "https://example.test/ru.jpg" || book.PageCount != nil {
-			t.Errorf("kitap görünümü yeni varsayılandan okumalı: %q %v", book.CoverUrl, book.PageCount)
-		}
-		if _, err := svc.SetPrimary(ctx, admin, ru.ID); err != nil { // zaten varsayılan: değişiklik yok
-			t.Fatalf("ikinci SetPrimary: %v", err)
-		}
+		testEditionSetPrimary(ctx, t, pool, svc, admin, b, ru)
 	})
 
 	t.Run("eski varsayılan artık silinebilir", func(t *testing.T) {
@@ -124,45 +105,74 @@ func TestEditionLifecycle(t *testing.T) {
 	})
 
 	t.Run("denetim kaydı kitabın geçmişinde", func(t *testing.T) {
-		rows, err := pool.Query(ctx, `SELECT action, details FROM audit_logs WHERE entity_type = 'book' AND entity_id = $1 ORDER BY id`, b.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		var got []string
-		for rows.Next() {
-			var action string
-			var details json.RawMessage
-			if err := rows.Scan(&action, &details); err != nil {
-				t.Fatal(err)
-			}
-			var d struct {
-				EditionID int64    `json:"edition_id"`
-				Fields    []string `json:"fields"`
-			}
-			if err := json.Unmarshal(details, &d); err != nil || d.EditionID == 0 {
-				t.Errorf("%s: details edition_id taşımalı: %s", action, details)
-			}
-			if action == editions.ActionUpdate && len(d.Fields) != 2 {
-				t.Errorf("update yalnız gönderilen alan adlarını yazmalı: %v", d.Fields)
-			}
-			got = append(got, action)
-		}
-		want := []string{editions.ActionCreate, editions.ActionUpdate, editions.ActionSetPrimary, editions.ActionDelete}
-		if len(got) != len(want) {
-			t.Fatalf("eylemler: istenen %v, gelen %v", want, got)
-		}
-		for i := range want {
-			if got[i] != want[i] {
-				t.Fatalf("eylemler: istenen %v, gelen %v", want, got)
-			}
-		}
+		testEditionAuditTrail(ctx, t, pool, b)
 	})
 
 	// Yazımlar: Create, Update, SetPrimary (değişen), Delete. Başarısız ve boş (zaten varsayılan) çağrı
 	// kancayı tetiklese de zararsız; sayılan en az dört başarılı yazım.
 	if hookCalls < 4 {
 		t.Errorf("önbellek kancası her başarılı yazımdan sonra çağrılmalı: %d", hookCalls)
+	}
+}
+
+// testEditionSetPrimary: TestEditionLifecycle içindeki "varsayılan yap: tek varsayılan kalır, kitap kapağı değişir" alt testi.
+func testEditionSetPrimary(ctx context.Context, t *testing.T, pool *pgxpool.Pool, svc *editions.Service, admin int64, b db.BookView, ru db.Edition) {
+	if _, err := svc.Update(ctx, admin, ru.ID, db.UpdateEditionParams{CoverUrl: ptr("https://example.test/ru.jpg"), Translator: ptr("")}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	got, err := svc.SetPrimary(ctx, admin, ru.ID)
+	if err != nil {
+		t.Fatalf("SetPrimary: %v", err)
+	}
+	if !got.IsPrimary || primaryCount(t, pool, b.ID) != 1 {
+		t.Fatalf("tek varsayılan olmalı: döndü %+v, sayı %d", got, primaryCount(t, pool, b.ID))
+	}
+	book, err := books.NewRepository(pool).Get(ctx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if book.CoverUrl != "https://example.test/ru.jpg" || book.PageCount != nil {
+		t.Errorf("kitap görünümü yeni varsayılandan okumalı: %q %v", book.CoverUrl, book.PageCount)
+	}
+	if _, err := svc.SetPrimary(ctx, admin, ru.ID); err != nil { // zaten varsayılan: değişiklik yok
+		t.Fatalf("ikinci SetPrimary: %v", err)
+	}
+}
+
+// testEditionAuditTrail: TestEditionLifecycle içindeki "denetim kaydı kitabın geçmişinde" alt testi.
+func testEditionAuditTrail(ctx context.Context, t *testing.T, pool *pgxpool.Pool, b db.BookView) {
+	rows, err := pool.Query(ctx, `SELECT action, details FROM audit_logs WHERE entity_type = 'book' AND entity_id = $1 ORDER BY id`, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var action string
+		var details json.RawMessage
+		if err := rows.Scan(&action, &details); err != nil {
+			t.Fatal(err)
+		}
+		var d struct {
+			EditionID int64    `json:"edition_id"`
+			Fields    []string `json:"fields"`
+		}
+		if err := json.Unmarshal(details, &d); err != nil || d.EditionID == 0 {
+			t.Errorf("%s: details edition_id taşımalı: %s", action, details)
+		}
+		if action == editions.ActionUpdate && len(d.Fields) != 2 {
+			t.Errorf("update yalnız gönderilen alan adlarını yazmalı: %v", d.Fields)
+		}
+		got = append(got, action)
+	}
+	want := []string{editions.ActionCreate, editions.ActionUpdate, editions.ActionSetPrimary, editions.ActionDelete}
+	if len(got) != len(want) {
+		t.Fatalf("eylemler: istenen %v, gelen %v", want, got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("eylemler: istenen %v, gelen %v", want, got)
+		}
 	}
 }
 

@@ -104,6 +104,21 @@ func TestDemoEditions(t *testing.T) {
 
 	lang := regexp.MustCompile(`^[a-z]{2}(-[A-Z]{2})?$`)
 	url := regexp.MustCompile(`^https://covers\.openlibrary\.org/b/id/[1-9][0-9]*-L\.jpg\?default=false$`)
+	primaryLang := checkPrimaryEditions(t, primary, seedBooks, lang, coverOf)
+	for slug := range coverOf {
+		if _, ok := primaryLang[slug]; !ok {
+			t.Errorf("%s 0009'da kapaklı ama 0012'de varsayılan baskısı yok; taze kurulumda kapak boş kalır", slug)
+		}
+	}
+
+	if len(extra) == 0 {
+		t.Fatal("özgün dil baskısı okunamadı")
+	}
+	checkExtraEditions(t, extra, seedBooks, lang, primaryLang, url)
+}
+
+// checkPrimaryEditions: varsayılan baskı satırlarını denetler ve slug → dil eşlemesini döner (TestDemoEditions).
+func checkPrimaryEditions(t *testing.T, primary [][]string, seedBooks map[string]string, lang *regexp.Regexp, coverOf map[string]string) map[string]string {
 	primaryLang := map[string]string{}
 	for _, r := range primary {
 		slug, author, l, u := r[1], unquote(r[2]), r[3], r[8]
@@ -121,15 +136,11 @@ func TestDemoEditions(t *testing.T) {
 			t.Errorf("%s: kapak 0009'dakiyle aynı olmalı (%q ↔ %q)", slug, u, coverOf[slug])
 		}
 	}
-	for slug := range coverOf {
-		if _, ok := primaryLang[slug]; !ok {
-			t.Errorf("%s 0009'da kapaklı ama 0012'de varsayılan baskısı yok; taze kurulumda kapak boş kalır", slug)
-		}
-	}
+	return primaryLang
+}
 
-	if len(extra) == 0 {
-		t.Fatal("özgün dil baskısı okunamadı")
-	}
+// checkExtraEditions: özgün dil (ek) baskı satırlarını denetler (TestDemoEditions).
+func checkExtraEditions(t *testing.T, extra [][]string, seedBooks map[string]string, lang *regexp.Regexp, primaryLang map[string]string, url *regexp.Regexp) {
 	for _, r := range extra {
 		slug, author, l, u := r[1], unquote(r[2]), r[4], r[9]
 		if seedBooks[slug] != author {

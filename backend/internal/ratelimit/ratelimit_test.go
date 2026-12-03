@@ -100,6 +100,11 @@ func TestRedisSharedAcrossInstances(t *testing.T) {
 	}
 
 	// Memory ile aynı senaryo: sınır instance başına → toplam 6 (dersin karşı örneği).
+	assertMemoryCountsPerInstance(ctx, t, key)
+}
+
+// assertMemoryCountsPerInstance: bellek içi sayaçta sınır instance başınadır, toplam 6 izin çıkar (TestRedisSharedAcrossInstances'ın karşı örneği).
+func assertMemoryCountsPerInstance(ctx context.Context, t *testing.T, key string) {
 	memA, memB := NewMemory(3, time.Minute), NewMemory(3, time.Minute)
 	memAllowed := 0
 	for i := range 6 {

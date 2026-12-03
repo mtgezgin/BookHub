@@ -147,6 +147,13 @@ func TestSetGenresConcurrentReplace(t *testing.T) {
 	}
 }
 
+type listFilterCase struct {
+	name      string
+	filter    ListFilter
+	wantIDs   []int64
+	wantTotal int64
+}
+
 // TestListFiltersRealDB, liste ucunun tür filtresini ve sayfalamasını gerçek Postgres'le doğrular.
 // Kitaplar bu teste özgü bir türe bağlanır ki DB'deki başka satırlar sonucu kirletmesin.
 // Metin araması List'te değil Search'tedir (search_integration_test.go).
@@ -189,36 +196,36 @@ func TestListFiltersRealDB(t *testing.T) {
 	sorted := func(v ...int64) []int64 { sort.Slice(v, func(i, j int) bool { return v[i] < v[j] }); return v }
 	all := sorted(dune.ID, foundation.ID, third.ID)
 
-	tests := []struct {
-		name      string
-		filter    ListFilter
-		wantIDs   []int64
-		wantTotal int64
-	}{
+	tests := []listFilterCase{
 		{"tür filtresi: yalnız onaylılar (PENDING hariç)", ListFilter{Genre: genreSlug, Limit: 50}, all, 3},
 		{"sayfalama: limit 2 → 2 kayıt ama toplam 3", ListFilter{Genre: genreSlug, Limit: 2}, nil, 3},
 		{"Query listeyi süzmez (arama Search'te)", ListFilter{Genre: genreSlug, Query: "dune", Limit: 50}, all, 3},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			list, total, err := f.repo.List(ctx, tt.filter)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tt.wantIDs != nil && !equalIDs(ids(list), tt.wantIDs) {
-				t.Errorf("id'ler: istenen %v, gelen %v", tt.wantIDs, ids(list))
-			}
-			if total != tt.wantTotal {
-				t.Errorf("toplam: istenen %d, gelen %d", tt.wantTotal, total)
-			}
-			if tt.filter.Limit == 2 && len(list) != 2 {
-				t.Errorf("limit 2: istenen 2 kayıt, gelen %d", len(list))
-			}
-			for _, b := range list {
-				if b.Status != StatusApproved {
-					t.Errorf("onaylanmamış kitap listede: %+v", b)
-				}
-			}
+			runListFilterCase(ctx, t, f, tt, ids)
 		})
+	}
+}
+
+// runListFilterCase: TestListFiltersRealDB içindeki tablo satırlarının (döngünün) alt testi.
+func runListFilterCase(ctx context.Context, t *testing.T, f fixture, tt listFilterCase, ids func(list []db.BookView) []int64) {
+	list, total, err := f.repo.List(ctx, tt.filter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tt.wantIDs != nil && !equalIDs(ids(list), tt.wantIDs) {
+		t.Errorf("id'ler: istenen %v, gelen %v", tt.wantIDs, ids(list))
+	}
+	if total != tt.wantTotal {
+		t.Errorf("toplam: istenen %d, gelen %d", tt.wantTotal, total)
+	}
+	if tt.filter.Limit == 2 && len(list) != 2 {
+		t.Errorf("limit 2: istenen 2 kayıt, gelen %d", len(list))
+	}
+	for _, b := range list {
+		if b.Status != StatusApproved {
+			t.Errorf("onaylanmamış kitap listede: %+v", b)
+		}
 	}
 }

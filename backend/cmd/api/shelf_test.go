@@ -96,26 +96,10 @@ func TestShelfCommandRoutes(t *testing.T) {
 }
 
 func TestShelfCommandBodies(t *testing.T) {
-	t.Run("başla: biçim, baskı, birim ve gün servise gider", func(t *testing.T) {
-		fake := &fakeShelf{shelf: library.Shelf{BookID: 5}}
-		rec := do(t, shelfRouter(fake), http.MethodPost, "/api/me/books/5/shelf/start",
-			`{"mode":"restart","edition_id":3,"unit":"page","started_on":"2026-11-24"}`)
-		if rec.Code != http.StatusOK || fake.gotIn == nil {
-			t.Fatalf("status %d (%s)", rec.Code, rec.Body)
-		}
-		in := fake.gotIn
-		if in.Command != library.CmdStart || in.Mode != library.ModeRestart || *in.EditionID != 3 || *in.Unit != "page" ||
-			!in.StartedOn.Equal(*testDay(t, "2026-11-24")) || in.EndedOn != nil {
-			t.Errorf("girdi %+v", in)
-		}
-	})
+	t.Run("başla: biçim, baskı, birim ve gün servise gider", testShelfStartBody)
 	for _, c := range []library.Command{library.CmdFinish, library.CmdAbandon} {
 		t.Run(string(c)+": bitiş günü servise gider", func(t *testing.T) {
-			fake := &fakeShelf{shelf: library.Shelf{BookID: 5}}
-			rec := do(t, shelfRouter(fake), http.MethodPost, "/api/me/books/5/shelf/"+string(c), `{"ended_on":"2026-11-12"}`)
-			if rec.Code != http.StatusOK || fake.gotIn == nil || fake.gotIn.EndedOn == nil || !fake.gotIn.EndedOn.Equal(*testDay(t, "2026-11-12")) {
-				t.Errorf("status %d girdi %+v (%s)", rec.Code, fake.gotIn, rec.Body)
-			}
+			checkShelfEndDay(t, c)
 		})
 	}
 	t.Run("gövdesi olmayan komuta boş nesne", func(t *testing.T) {
@@ -156,6 +140,30 @@ func TestShelfCommandBodies(t *testing.T) {
 			t.Errorf("status %d (%s)", rec.Code, rec.Body)
 		}
 	})
+}
+
+// testShelfStartBody: TestShelfCommandBodies içindeki "başla: biçim, baskı, birim ve gün servise gider" alt testi.
+func testShelfStartBody(t *testing.T) {
+	fake := &fakeShelf{shelf: library.Shelf{BookID: 5}}
+	rec := do(t, shelfRouter(fake), http.MethodPost, "/api/me/books/5/shelf/start",
+		`{"mode":"restart","edition_id":3,"unit":"page","started_on":"2026-11-24"}`)
+	if rec.Code != http.StatusOK || fake.gotIn == nil {
+		t.Fatalf("status %d (%s)", rec.Code, rec.Body)
+	}
+	in := fake.gotIn
+	if in.Command != library.CmdStart || in.Mode != library.ModeRestart || *in.EditionID != 3 || *in.Unit != "page" ||
+		!in.StartedOn.Equal(*testDay(t, "2026-11-24")) || in.EndedOn != nil {
+		t.Errorf("girdi %+v", in)
+	}
+}
+
+// checkShelfEndDay: TestShelfCommandBodies içindeki tablo satırlarının (döngünün) alt testi.
+func checkShelfEndDay(t *testing.T, c library.Command) {
+	fake := &fakeShelf{shelf: library.Shelf{BookID: 5}}
+	rec := do(t, shelfRouter(fake), http.MethodPost, "/api/me/books/5/shelf/"+string(c), `{"ended_on":"2026-11-12"}`)
+	if rec.Code != http.StatusOK || fake.gotIn == nil || fake.gotIn.EndedOn == nil || !fake.gotIn.EndedOn.Equal(*testDay(t, "2026-11-12")) {
+		t.Errorf("status %d girdi %+v (%s)", rec.Code, fake.gotIn, rec.Body)
+	}
 }
 
 func TestPatchReading(t *testing.T) {
@@ -315,27 +323,7 @@ func TestShelfResponseContract(t *testing.T) {
 
 	t.Run("okurken", func(t *testing.T) {
 		body := get(t, library.Shelf{BookID: 5, Entry: reading, Log: []db.ReadingLog{logRow}})
-		var entry map[string]json.RawMessage
-		if err := json.Unmarshal(body["entry"], &entry); err != nil {
-			t.Fatal(err)
-		}
-		checkContract(t, entry, []string{"status", "version", "added_at", "updated_at", "reading"})
-		var r map[string]json.RawMessage
-		if err := json.Unmarshal(entry["reading"], &r); err != nil {
-			t.Fatal(err)
-		}
-		checkContract(t, r, []string{"edition_id", "unit", "progress", "total_pages", "started_on"})
-		if string(r["started_on"]) != `"2026-11-01"` || string(entry["version"]) != "3" {
-			t.Errorf("gün ya da sürüm: %s %s", r["started_on"], entry["version"])
-		}
-		var log []map[string]json.RawMessage
-		if err := json.Unmarshal(body["log"], &log); err != nil || len(log) != 1 {
-			t.Fatalf("log: %v %s", err, body["log"])
-		}
-		checkContract(t, log[0], []string{"id", "edition_id", "outcome", "unit", "progress", "total_pages", "started_on", "ended_on", "created_at"})
-		if string(log[0]["ended_on"]) != "null" || string(log[0]["started_on"]) != `"2026-10-01"` {
-			t.Errorf("günlük günleri: %s %s", log[0]["started_on"], log[0]["ended_on"])
-		}
+		checkReadingShelfContract(t, body)
 	})
 
 	t.Run("okumuyorken reading null", func(t *testing.T) {
@@ -357,4 +345,29 @@ func TestShelfResponseContract(t *testing.T) {
 			t.Errorf("gövde %v", body)
 		}
 	})
+}
+
+// checkReadingShelfContract: okurken dönen raf gövdesinin (entry, reading, log) sözleşmesi (TestShelfResponseContract).
+func checkReadingShelfContract(t *testing.T, body map[string]json.RawMessage) {
+	var entry map[string]json.RawMessage
+	if err := json.Unmarshal(body["entry"], &entry); err != nil {
+		t.Fatal(err)
+	}
+	checkContract(t, entry, []string{"status", "version", "added_at", "updated_at", "reading"})
+	var r map[string]json.RawMessage
+	if err := json.Unmarshal(entry["reading"], &r); err != nil {
+		t.Fatal(err)
+	}
+	checkContract(t, r, []string{"edition_id", "unit", "progress", "total_pages", "started_on"})
+	if string(r["started_on"]) != `"2026-11-01"` || string(entry["version"]) != "3" {
+		t.Errorf("gün ya da sürüm: %s %s", r["started_on"], entry["version"])
+	}
+	var log []map[string]json.RawMessage
+	if err := json.Unmarshal(body["log"], &log); err != nil || len(log) != 1 {
+		t.Fatalf("log: %v %s", err, body["log"])
+	}
+	checkContract(t, log[0], []string{"id", "edition_id", "outcome", "unit", "progress", "total_pages", "started_on", "ended_on", "created_at"})
+	if string(log[0]["ended_on"]) != "null" || string(log[0]["started_on"]) != `"2026-10-01"` {
+		t.Errorf("günlük günleri: %s %s", log[0]["started_on"], log[0]["ended_on"])
+	}
 }
