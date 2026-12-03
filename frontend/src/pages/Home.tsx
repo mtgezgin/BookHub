@@ -19,6 +19,37 @@ import { cn } from "../lib/utils";
 const PAGE = 12;
 const SEARCH_DELAY_MS = 300;
 
+type Sort = "" | "rating" | "newest";
+
+/** Adresteki `sort` değerini okur: "newest" yalnız aramada anlamlıdır, tanınmayan değer varsayılana ("") düşer. */
+function asSort(param: string | null, searching: boolean): Sort {
+  if (param === "rating") return "rating";
+  if (param === "newest" && searching) return "newest";
+  return "";
+}
+
+/** Sıralama düğmeleri. Seçim ana bileşende kalır; burası yalnız hangi düğmenin basılı olduğunu çizer. */
+function SortButtons({ sort, searching, onSelect }: Readonly<{ sort: Sort; searching: boolean; onSelect: (sort: Sort) => void }>) {
+  // "En yeni" düğmesinin değeri: aramada "newest"; aramasız listede varsayılan sıra zaten en yenidir ("").
+  const newest: Sort = searching ? "newest" : "";
+  return (
+    <div role="group" aria-label="Sıralama" className="inline-flex gap-1 rounded-lg border bg-card p-1">
+      {/* Aramada varsayılan sıra ilgi sırasıdır (en iyi eşleşme önce); "En yeni" ayrı bir seçenek olur. */}
+      {searching && (
+        <Button size="sm" variant={sort === "" ? "default" : "ghost"} aria-pressed={sort === ""} onClick={() => onSelect("")}>
+          En ilgili
+        </Button>
+      )}
+      <Button size="sm" variant={sort === newest ? "default" : "ghost"} aria-pressed={sort === newest} onClick={() => onSelect(newest)}>
+        En yeni
+      </Button>
+      <Button size="sm" variant={sort === "rating" ? "default" : "ghost"} aria-pressed={sort === "rating"} onClick={() => onSelect("rating")}>
+        En yüksek puan
+      </Button>
+    </div>
+  );
+}
+
 export function Home() {
   const [params, setParams] = useSearchParams();
   // Elle değiştirilmiş adres (/?offset=abc, /?genre=Bilim Kurgu) API'ye gitmez: bkz. filters.tsx.
@@ -26,8 +57,7 @@ export function Home() {
   const genre = asGenre(params.get("genre"));
   // Sıra: "" varsayılan (aramasız en yeni, aramada en ilgili), "rating" ağırlıklı puan, "newest" yalnız
   // aramada anlamlıdır (aramasız listede zaten varsayılan). Tanınmayan değer varsayılana düşer.
-  const sortParam = params.get("sort");
-  const sort: "" | "rating" | "newest" = sortParam === "rating" ? "rating" : sortParam === "newest" && q !== "" ? "newest" : "";
+  const sort = asSort(params.get("sort"), q !== "");
   const offset = asOffset(params.get("offset"));
 
   const [search, setSearch] = useState(q);
@@ -148,10 +178,12 @@ export function Home() {
           </div>
           <Button type="submit" size="lg" className="h-11">Ara</Button>
         </form>
-        {/* Satır her zaman yerinde (sabit yükseklik): ipucu belirip kaybolurken türler zıplamaz. */}
-        <p id="search-hint" role="status" className="mt-1 h-4 text-xs text-muted-foreground">
+        {/* Satır her zaman yerinde (sabit yükseklik): ipucu belirip kaybolurken türler zıplamaz.
+            <output>: durum bildiriminin HTML'deki kendi öğesi (örtük role="status"); "block" olmadan satır içi
+            kalır ve yüksekliği tutmaz. */}
+        <output id="search-hint" className="mt-1 block h-4 text-xs text-muted-foreground">
           {tooShort && `Yazarken arama ${MIN_AUTO_SEARCH} harfte başlar; daha kısası için Enter'a bas.`}
-        </p>
+        </output>
         <div role="group" aria-label="Türler" className="-mx-1 mt-1 flex gap-2 overflow-x-auto px-1 pb-1">
           <Chip active={genre === ""} onClick={() => select({ genre: "" })}>Tümü</Chip>
           {(genres.data ?? []).map((g) => (
@@ -213,25 +245,7 @@ export function Home() {
             )}
             <div className="flex items-center gap-3">
               <p aria-live="polite" className="text-sm text-muted-foreground">{page.total} kitap</p>
-              <div role="group" aria-label="Sıralama" className="inline-flex gap-1 rounded-lg border bg-card p-1">
-                {/* Aramada varsayılan sıra ilgi sırasıdır (en iyi eşleşme önce); "En yeni" ayrı bir seçenek olur. */}
-                {q !== "" && (
-                  <Button size="sm" variant={sort === "" ? "default" : "ghost"} aria-pressed={sort === ""} onClick={() => select({ sort: "" })}>
-                    En ilgili
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant={sort === (q !== "" ? "newest" : "") ? "default" : "ghost"}
-                  aria-pressed={sort === (q !== "" ? "newest" : "")}
-                  onClick={() => select({ sort: q !== "" ? "newest" : "" })}
-                >
-                  En yeni
-                </Button>
-                <Button size="sm" variant={sort === "rating" ? "default" : "ghost"} aria-pressed={sort === "rating"} onClick={() => select({ sort: "rating" })}>
-                  En yüksek puan
-                </Button>
-              </div>
+              <SortButtons sort={sort} searching={q !== ""} onSelect={(s) => select({ sort: s })} />
             </div>
           </div>
           {page.items.length === 0 ? (

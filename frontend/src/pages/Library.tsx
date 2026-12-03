@@ -159,7 +159,7 @@ export function Library() {
         </div>
       )}
 
-      {page && page.total === 0 && (
+      {page?.total === 0 && (
         filtered ? (
           <EmptyState
             icon={SearchX}

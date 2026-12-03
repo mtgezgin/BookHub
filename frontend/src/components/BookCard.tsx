@@ -10,14 +10,14 @@ import { Badge } from "./ui/badge";
  * link"). Kartı <a> ile sarmak yerine böyle: içerideki tür bağlantıları iç içe <a> olmadan
  * çalışır — onlar `relative z-10` ile o katmanın ÜSTÜNDE durur.
  */
-export function BookCard({ book, extra, status, headingLevel: Heading = "h2" }: {
+export function BookCard({ book, extra, status, headingLevel: Heading = "h2" }: Readonly<{
   book: Book;
   extra?: React.ReactNode;
   /** Giriş yapmış okurun kitaplığındaki durumu; varsa kapağın köşesinde rozet. */
   status?: LibraryStatus;
   /** Katalogda h2; bir bölüm başlığının altında (ör. "Aynı türden") h3. */
   headingLevel?: "h2" | "h3";
-}) {
+}>) {
   return (
     <article className="group relative flex flex-col gap-3">
       <BookCover

@@ -540,7 +540,7 @@ describe("Home", () => {
       type(el, "sa");
       await wait(5000);
       expect(params().has("q")).toBe(false);
-      expect(calls.books.length).toBe(before);
+      expect(calls.books).toHaveLength(before);
       expect(el.querySelector(HINT)!.textContent).toContain("3 harfte başlar");
 
       type(el, "sav");
@@ -575,7 +575,7 @@ describe("Home", () => {
       type(el, "sa");
       await wait(5000);
       expect(params().get("q")).toBe("sava");
-      expect(calls.books.length).toBe(before);
+      expect(calls.books).toHaveLength(before);
       expect(el.querySelector(HINT)!.textContent).not.toBe("");
     });
 
@@ -597,14 +597,14 @@ describe("Home", () => {
       type(el, "ince m");
       await wait(5000);
       expect(params().get("q")).toBe("ince");
-      expect(calls.books.length).toBe(before);
+      expect(calls.books).toHaveLength(before);
       // Kullanıcı kelimenin ortasında: ipucu gösterilmez, bir harf sonra zaten aranacak.
       expect(el.querySelector(HINT)!.textContent).toBe("");
 
       type(el, "ince me");
       await wait(300);
       expect(params().get("q")).toBe("ince me");
-      expect(calls.books.length).toBe(before + 1);
+      expect(calls.books).toHaveLength(before + 1);
     });
 
     it("sondaki boşluk yeni bir istek üretmez", async () => {
@@ -612,7 +612,7 @@ describe("Home", () => {
       const before = calls.books.length;
       type(el, "ince ");
       await wait(5000);
-      expect(calls.books.length).toBe(before);
+      expect(calls.books).toHaveLength(before);
     });
   });
 

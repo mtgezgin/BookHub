@@ -5,10 +5,10 @@ import { EmptyState } from "./EmptyState";
 import { Button } from "./ui/button";
 
 /** Bilinmeyen adres ya da bulunamayan kitap: kullanıcıyı çıkmazda bırakma, kataloğa döndür. */
-export function NotFound({ title = "Sayfa bulunamadı", children = "Aradığın sayfa yok ya da taşınmış olabilir." }: {
+export function NotFound({ title = "Sayfa bulunamadı", children = "Aradığın sayfa yok ya da taşınmış olabilir." }: Readonly<{
   title?: string;
   children?: string;
-}) {
+}>) {
   return (
     <>
       <PageTitle title={title} />

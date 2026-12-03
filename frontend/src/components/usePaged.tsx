@@ -41,13 +41,13 @@ function lastPageOffset(total: number, limit: number): number {
 }
 
 /** Pager: önceki/sonraki düğmeleri ve "a–b / toplam" etiketi. */
-export function Pager<T>({ page, offset, onChange, prev = "← Önceki", next = "Sonraki →" }: {
+export function Pager<T>({ page, offset, onChange, prev = "← Önceki", next = "Sonraki →" }: Readonly<{
   page: Page<T>;
   offset: number;
   onChange: (offset: number) => void;
   prev?: string;
   next?: string;
-}) {
+}>) {
   const last = Math.min(offset + page.limit, page.total);
   const nextOffset = offset + page.limit;
   // Sunucu en çok MAX_OFFSET'e kadar sayfa verir (derin sayfa pahalıdır; Faz 16c). Toplam daha büyükse

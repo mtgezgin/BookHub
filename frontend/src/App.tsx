@@ -26,7 +26,7 @@ const Library = lazy(() => import("./pages/Library").then((m) => ({ default: m.L
  * Rota koruması YALNIZCA kullanıcı deneyimi içindir (girişsiz kullanıcıyı login'e yönlendirir).
  * Asıl yetki kontrolü BACKEND'de: bu bileşen atlatılsa bile /api/admin/* 401/403 döner.
  */
-function RequireRole({ role, children }: { role?: "ADMIN"; children: ReactNode }) {
+function RequireRole({ role, children }: Readonly<{ role?: "ADMIN"; children: ReactNode }>) {
   const { user, ready, uncertain } = useAuth();
   const location = useLocation();
   // Belirsiz oturum: giriş sayfasına ATMA. Sunucuya ulaşılınca sayfa kendiliğinden açılır.
@@ -46,7 +46,7 @@ function RequireRole({ role, children }: { role?: "ADMIN"; children: ReactNode }
 }
 
 /** NavLink bulunulan sayfada aria-current="page" koyar; görünümü de ona bağlı. */
-function NavItem({ to, children, className }: { to: string; children: ReactNode; className?: string }) {
+function NavItem({ to, children, className }: Readonly<{ to: string; children: ReactNode; className?: string }>) {
   return (
     <NavLink
       to={to}

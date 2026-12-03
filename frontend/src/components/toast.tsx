@@ -20,7 +20,7 @@ export function useToast(): Notify {
  * BİLEREK yok: sayfadaki başarı mesajları (Alert role="status") ile aynı rolü taşısaydı
  * `getByRole("status")` iki öğe bulurdu.
  */
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(0);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());

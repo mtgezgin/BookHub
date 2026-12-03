@@ -30,12 +30,12 @@ export function coverPalette(title: string, author: string) {
  * Kitap kapağı (2:3). `src` varsa resim; yoksa ya da resim yüklenemezse üretilmiş kapak.
  * Dekoratiftir (aria-hidden): başlık kartta/sayfada zaten metin olarak var.
  */
-export function BookCover({ title, author, src, className }: {
+export function BookCover({ title, author, src, className }: Readonly<{
   title: string;
   author: string;
   src?: string;
   className?: string;
-}) {
+}>) {
   // Yüklenemeyen ADRES tutulur: aynı kapak başka bir resme geçince eski hata taşınmaz.
   const [broken, setBroken] = useState<string | null>(null);
   const frame = "relative aspect-[2/3] w-full overflow-hidden rounded-md shadow-md";

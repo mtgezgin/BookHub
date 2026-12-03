@@ -1,7 +1,7 @@
 import { cn } from "../lib/utils";
 
 /** Marka işareti: açık kitap. public/favicon.svg ile aynı çizim — ikisi birlikte değişir. */
-export function BrandMark({ className }: { className?: string }) {
+export function BrandMark({ className }: Readonly<{ className?: string }>) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true" className={cn("size-8", className)}>
       <rect width="32" height="32" rx="8" className="fill-primary" />

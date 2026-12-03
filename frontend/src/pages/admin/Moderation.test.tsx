@@ -99,7 +99,7 @@ describe("Moderation", () => {
     await act(async () => button(el, "Onayla")!.click());
     await flush();
     expect(calls.approve).toEqual([[1]]);
-    expect(calls.adminBooks.length).toBe(before + 1);
+    expect(calls.adminBooks).toHaveLength(before + 1);
     expect(alertText(el)).toBeNull();
   });
 
@@ -143,7 +143,7 @@ describe("Moderation", () => {
     await act(async () => dialogButton("Reddet").click());
     await flush();
     expect(calls.reject).toEqual([[1, reason]]);
-    expect(calls.adminBooks.length).toBe(before + 1);
+    expect(calls.adminBooks).toHaveLength(before + 1);
     expect(dialog()).toBeNull();
   });
 
@@ -154,7 +154,7 @@ describe("Moderation", () => {
     await act(async () => button(el, "Geri yayınla")!.click());
     await flush();
     expect(calls.restoreBook).toEqual([[3]]);
-    expect(calls.adminBooks.length).toBe(before + 1);
+    expect(calls.adminBooks).toHaveLength(before + 1);
   });
 
   it("\"Arşivle\" api.archive'ı çağırır ve listeyi yeniden yükler", async () => {
@@ -164,7 +164,7 @@ describe("Moderation", () => {
     await act(async () => button(el, "Arşivle")!.click());
     await flush();
     expect(calls.archive).toEqual([[2]]);
-    expect(calls.adminBooks.length).toBe(before + 1);
+    expect(calls.adminBooks).toHaveLength(before + 1);
   });
 
   it("red gerekçesi olan kitapta \"Red gerekçesi: …\" satırı çizilir", async () => {

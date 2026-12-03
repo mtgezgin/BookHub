@@ -16,7 +16,7 @@ const ITEM =
  * Kapanır: Esc (odak düğmeye döner), dışarı tıklama, sayfa değişimi, bir öğeye tıklama (zaten
  * açık olan sayfanın bağlantısı adresi değiştirmez).
  */
-export function UserMenu({ user, onLogout }: { user: User; onLogout: () => void }) {
+export function UserMenu({ user, onLogout }: Readonly<{ user: User; onLogout: () => void }>) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
