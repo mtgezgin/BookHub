@@ -5,7 +5,8 @@ Kural (2026-11-25): Sonar bulgusu her zaman düzeltilir; düzeltilmeyecekse gere
 Gerekçeler tek tek PR'lara dağılmaz, burada toplanır
 ([#125](https://github.com/mtgezgin/BookHub/issues/125), kabul kriteri 3).
 
-Panelde "Accepted" işaretlemek kullanıcı işidir; asistanın Sonar'da yazma yetkisi yoktur.
+Panelde "Accepted" işaretlemek kullanıcı işidir; asistanın Sonar'da kendi yazma yetkisi yoktur. 2026-12-03'teki
+işaretleme ve dışlama, kullanıcının isteğiyle ve tarayıcıdaki oturumuyla yapıldı.
 `.sonarcloud.properties` bulgu yoksaymayı desteklemez.
 
 ## Durum (2026-12-03)
@@ -15,6 +16,11 @@ Panelde "Accepted" işaretlemek kullanıcı işidir; asistanın Sonar'da yazma y
 - Birleştirmeden sonra panelde `main` için bu 44 bulgunun kalması beklenir: `typescript:S6819` 13,
   `typescript:S6845` 1, `typescript:S6853` 1, `plsql:S1192` 26, `plsql:S1138` 2, `plsql:SelectStarCheck` 1.
   Başka bir bulgu görünürse bu listede yoktur; ayrıca ele alınır.
+- **Birleştirmeden sonra (2026-12-03, `main`'in `29e4eea` analizi): 51 açık bulgu.** 44'ü bu listedekiler;
+  7'si arada birleşen Faz 19B ile gelen yeni `plsql:S1192` bulguları (§5). Panelde yapılanlar:
+  - `plsql:S1192` için dışlama kuruldu: "Ignore Issues on Multiple Criteria", kural `plsql:S1192`, yol
+    `backend/**/*.sql`. Ayar bir sonraki analizde uygulanır; o analize kadar 33 bulgu açık görünür.
+  - Öbür 18 bulgu (grup 1-4 ve 6) tablodaki gerekçeyle "Accepted" işaretlendi.
 - Faz 17A-1'de gerekçesi yazılan 12 bulgunun ([spec](phases/phase-17-reading-reviews.md)) 6'sı test
   karmaşıklığıydı; #125 işinde kodla düzeldi. Kalan 6'sı (`library.sql`'de 5, raf kontrolünün grubu 1)
   bu listenin içindedir.
@@ -112,10 +118,14 @@ Sonar bu dosyaları PL/SQL diye okuyor. Düz SQL dosyasında sabit tanımlanamaz
 
 Dosyalar `backend/sql/queries/` altındadır.
 
-**Karar bekliyor (kullanıcı):** bu kural için tek tek "Accepted" mı, panelde dışlama mı? Her yeni sorgu ve
-her yeni migration aynı bulguyu yeniden üretir. Öneri: panelde Administration → General Settings →
-Analysis Scope → "Ignore Issues on Multiple Criteria" altında kural `plsql:S1192`, yol `backend/**/*.sql`.
-Otomatik analizde bu ayarın uygulandığı ilk analizde doğrulanır; uygulanmazsa 26 bulgu "Accepted" işaretlenir.
+**Sonradan gelenler (7).** Faz 19B (#151) bu iş sürerken birleşti ve aynı kuraldan yedi bulgu getirdi:
+`backend/migrations/0023_demo_literatures.sql:26`-`:31` altı bulgu (demo verideki edebiyat adları) ve
+`backend/sql/queries/literatures.sql:21` bir bulgu (`'APPROVED'`). Gerekçe aynı; toplam 33.
+
+**Karar (kullanıcı, 2026-12-03): panelde dışlama.** Her yeni sorgu ve her yeni migration aynı bulguyu yeniden
+ürettiği için tek tek "Accepted" yerine kural dışlandı: Administration → General Settings → Analysis Scope →
+"Ignore Issues on Multiple Criteria", kural `plsql:S1192`, yol `backend/**/*.sql`. Ayarın otomatik analizde
+uygulandığı, kurulduktan sonraki ilk `main` analizinde doğrulanır; uygulanmazsa 33 bulgu "Accepted" işaretlenir.
 
 Denenmeyen seçenek: sqlc'nin `@ad` kısaltması parametre adlarındaki bulguları kaynağında kaldırabilir. Bütün
 sorgu dosyalarının yazımını değiştirir, `sqlc.narg` için karşılığı yoktur ve Sonar'ın bu yazımı nasıl
