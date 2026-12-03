@@ -88,7 +88,7 @@ func (q *Queries) CountBookAuthors(ctx context.Context, bookID int64) (int64, er
 
 const createAuthor = `-- name: CreateAuthor :one
 INSERT INTO authors (name, slug, bio) VALUES ($1, $2, $3)
-RETURNING id, name, slug, bio, created_at, updated_at
+RETURNING id, name, slug, bio, created_at, updated_at, literature_id
 `
 
 type CreateAuthorParams struct {
@@ -107,14 +107,17 @@ func (q *Queries) CreateAuthor(ctx context.Context, arg CreateAuthorParams) (Aut
 		&i.Bio,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LiteratureID,
 	)
 	return i, err
 }
 
 const getPublicAuthor = `-- name: GetPublicAuthor :one
 
-SELECT a.id, a.name, a.slug, a.bio, c.book_count
+SELECT a.id, a.name, a.slug, a.bio, c.book_count,
+       l.name AS literature_name, l.slug AS literature_slug
 FROM authors a
+LEFT JOIN literatures l ON l.id = a.literature_id
 CROSS JOIN LATERAL (
     SELECT count(*) AS book_count
     FROM book_authors ba
@@ -126,11 +129,13 @@ WHERE a.slug = $1
 `
 
 type GetPublicAuthorRow struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Slug      string `json:"slug"`
-	Bio       string `json:"bio"`
-	BookCount int64  `json:"book_count"`
+	ID             int64   `json:"id"`
+	Name           string  `json:"name"`
+	Slug           string  `json:"slug"`
+	Bio            string  `json:"bio"`
+	BookCount      int64   `json:"book_count"`
+	LiteratureName *string `json:"literature_name"`
+	LiteratureSlug *string `json:"literature_slug"`
 }
 
 // authors.sql — yazar kayıtları ve kitap ↔ yazar ilişkisi (Faz 19A; tablolar 0021_authors.sql'de).
@@ -138,6 +143,8 @@ type GetPublicAuthorRow struct {
 // yalnız onaylanmamış (ya da arşivlenmiş) kitabı olan yazarın sayfası 404'tür. Yoksa bekleyen bir
 // önerinin yazarı, adresi tahmin eden herkese görünürdü (GetApprovedBook'taki kuralın aynısı).
 // Sayım book_authors_author_idx (author_id, book_id) üzerinden; kitap satırına yalnız statü için gidilir.
+// Edebiyat (Faz 19B) yoksa iki alan da NULL'dır. Yayında kitabı olan yazarın edebiyatı da boş
+// değildir (en az bu yazar ve kitapları var), yani bağlantı her zaman açılan bir sayfaya gider.
 func (q *Queries) GetPublicAuthor(ctx context.Context, slug string) (GetPublicAuthorRow, error) {
 	row := q.db.QueryRow(ctx, getPublicAuthor, slug)
 	var i GetPublicAuthorRow
@@ -147,6 +154,8 @@ func (q *Queries) GetPublicAuthor(ctx context.Context, slug string) (GetPublicAu
 		&i.Slug,
 		&i.Bio,
 		&i.BookCount,
+		&i.LiteratureName,
+		&i.LiteratureSlug,
 	)
 	return i, err
 }
@@ -263,7 +272,7 @@ func (q *Queries) ListBooksByAuthor(ctx context.Context, arg ListBooksByAuthorPa
 }
 
 const lockAuthor = `-- name: LockAuthor :one
-SELECT id, name, slug, bio, created_at, updated_at FROM authors WHERE id = $1 FOR UPDATE
+SELECT id, name, slug, bio, created_at, updated_at, literature_id FROM authors WHERE id = $1 FOR UPDATE
 `
 
 // Yönetici okuması ve düzenleme kilidi: yayında kitabı olsun olmasın.
@@ -277,6 +286,7 @@ func (q *Queries) LockAuthor(ctx context.Context, id int64) (Author, error) {
 		&i.Bio,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LiteratureID,
 	)
 	return i, err
 }
@@ -414,27 +424,34 @@ func (q *Queries) SyncBookAuthorText(ctx context.Context, bookID int64) error {
 
 const updateAuthor = `-- name: UpdateAuthor :one
 UPDATE authors
-SET name       = COALESCE($1, name),
-    slug       = COALESCE($2, slug),
-    bio        = COALESCE($3, bio),
-    updated_at = now()
-WHERE id = $4
-RETURNING id, name, slug, bio, created_at, updated_at
+SET name          = COALESCE($1, name),
+    slug          = COALESCE($2, slug),
+    bio           = COALESCE($3, bio),
+    literature_id = CASE WHEN $4::boolean THEN $5 ELSE literature_id END,
+    updated_at    = now()
+WHERE id = $6
+RETURNING id, name, slug, bio, created_at, updated_at, literature_id
 `
 
 type UpdateAuthorParams struct {
-	Name *string `json:"name"`
-	Slug *string `json:"slug"`
-	Bio  *string `json:"bio"`
-	ID   int64   `json:"id"`
+	Name          *string `json:"name"`
+	Slug          *string `json:"slug"`
+	Bio           *string `json:"bio"`
+	SetLiterature bool    `json:"set_literature"`
+	LiteratureID  *int64  `json:"literature_id"`
+	ID            int64   `json:"id"`
 }
 
-// Kısmi güncelleme: NULL = dokunma (UpdateBookDetails'teki desen).
+// Kısmi güncelleme: NULL = dokunma (UpdateBookDetails'teki desen). Edebiyat (Faz 19B) NULL'a da
+// çekilebildiği için ayrı bir bayrakla gelir: set_literature true ise literature_id yazılır (NULL =
+// edebiyatsız), false ise dokunulmaz.
 func (q *Queries) UpdateAuthor(ctx context.Context, arg UpdateAuthorParams) (Author, error) {
 	row := q.db.QueryRow(ctx, updateAuthor,
 		arg.Name,
 		arg.Slug,
 		arg.Bio,
+		arg.SetLiterature,
+		arg.LiteratureID,
 		arg.ID,
 	)
 	var i Author
@@ -445,6 +462,7 @@ func (q *Queries) UpdateAuthor(ctx context.Context, arg UpdateAuthorParams) (Aut
 		&i.Bio,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LiteratureID,
 	)
 	return i, err
 }

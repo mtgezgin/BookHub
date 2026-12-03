@@ -25,23 +25,29 @@ const (
 
 // adminAuthorResponse, yöneticinin gördüğü yazar. Herkese açık authorResponse'tan farkı: kitap
 // sayısı yok (yayında kitabı olmayan yazar da döner) ve zaman damgaları yok (ekran kullanmıyor).
+// literature_id (Faz 19B): yazarın edebiyatı; yoksa null.
 type adminAuthorResponse struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	Slug string `json:"slug"`
-	Bio  string `json:"bio"`
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Slug         string `json:"slug"`
+	Bio          string `json:"bio"`
+	LiteratureID *int64 `json:"literature_id"`
 }
 
 func toAdminAuthorResponse(a db.Author) adminAuthorResponse {
-	return adminAuthorResponse{ID: a.ID, Name: a.Name, Slug: a.Slug, Bio: a.Bio}
+	return adminAuthorResponse{ID: a.ID, Name: a.Name, Slug: a.Slug, Bio: a.Bio, LiteratureID: a.LiteratureID}
 }
 
 // authorRequest, yazar açma (POST) ve kısmi güncelleme (PATCH) gövdesi. Pointer alanlar "gönderilmedi"
 // ile "boş gönderildi"yi ayırır (genreRequest'teki desen).
+//
+// literature_id yalnız PATCH'te anlamlıdır ve üç durumludur (optionalID): yok = dokunma, null =
+// edebiyatsız, sayı = o edebiyat.
 type authorRequest struct {
-	Name *string `json:"name"`
-	Slug *string `json:"slug"`
-	Bio  *string `json:"bio"`
+	Name         *string    `json:"name"`
+	Slug         *string    `json:"slug"`
+	Bio          *string    `json:"bio"`
+	LiteratureID optionalID `json:"literature_id"`
 }
 
 func (req *authorRequest) normalize() {
@@ -66,6 +72,9 @@ func (req authorRequest) validateFields(v *validator) {
 		v.maxLen("bio", *req.Bio, maxAuthorBioLen)
 		v.text("bio", *req.Bio)
 	}
+	if req.LiteratureID.Value != nil {
+		v.check(*req.LiteratureID.Value >= 1, "literature_id pozitif bir id ya da null olmalı")
+	}
 }
 
 // writeAuthorWriteError, yazar yazımlarının hata haritası.
@@ -79,6 +88,8 @@ func writeAuthorWriteError(w http.ResponseWriter, op string, err error) {
 		writeError(w, http.StatusConflict, "slug_conflict", "bu yazar adresi zaten kullanılıyor")
 	case errors.Is(err, authors.ErrInvalidName):
 		writeError(w, http.StatusBadRequest, "validation_error", "yazar adı boş olamaz ve virgül içeremez")
+	case errors.Is(err, authors.ErrUnknownLiterature):
+		writeError(w, http.StatusBadRequest, "validation_error", "literature_id: böyle bir edebiyat yok")
 	default:
 		writeInternalError(w, op, err)
 	}
@@ -102,6 +113,7 @@ func handleCreateAuthor(svc authorAdmin) http.HandlerFunc {
 		if req.Name == nil {
 			v.add("name zorunlu")
 		}
+		v.check(!req.LiteratureID.Set, "literature_id yazar açılırken verilemez; yazarı açtıktan sonra PATCH ile ata")
 		req.validateFields(&v)
 		if err := v.err(); err != nil {
 			writeRequestError(w, err)
@@ -138,7 +150,7 @@ func handleUpdateAuthor(svc authorAdmin) http.HandlerFunc {
 		}
 		req.normalize()
 		var v validator
-		if req.Name == nil && req.Slug == nil && req.Bio == nil {
+		if req.Name == nil && req.Slug == nil && req.Bio == nil && !req.LiteratureID.Set {
 			v.add("en az bir alan gönderilmeli")
 		}
 		req.validateFields(&v)
@@ -146,7 +158,10 @@ func handleUpdateAuthor(svc authorAdmin) http.HandlerFunc {
 			writeRequestError(w, err)
 			return
 		}
-		a, err := svc.Update(r.Context(), actor, id, authors.UpdateParams{Name: req.Name, Slug: req.Slug, Bio: req.Bio})
+		a, err := svc.Update(r.Context(), actor, id, authors.UpdateParams{
+			Name: req.Name, Slug: req.Slug, Bio: req.Bio,
+			SetLiterature: req.LiteratureID.Set, LiteratureID: req.LiteratureID.Value,
+		})
 		if err != nil {
 			writeAuthorWriteError(w, "UpdateAuthor", err)
 			return

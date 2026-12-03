@@ -43,6 +43,8 @@ var testAuthor = authors.Author{ID: 7, Name: "Oğuz Atay", Slug: "oguz-atay", Bi
 func TestHandleGetAuthor(t *testing.T) {
 	t.Run("var → 200 ve yalnız sözleşmedeki alanlar", getAuthorOK)
 
+	t.Run("edebiyatı olan yazar → literature {name, slug}", getAuthorWithLiterature)
+
 	t.Run("yok (ya da yayında kitabı yok) → 404 not_found", getAuthorNotFound)
 
 	t.Run("kalıba uymayan adres → 404, repository'ye gidilmez", getAuthorBadSlug)
@@ -63,13 +65,32 @@ func getAuthorOK(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	checkContract(t, body, []string{"id", "name", "slug", "bio", "book_count"})
+	checkContract(t, body, []string{"id", "name", "slug", "bio", "book_count", "literature"})
+	if string(body["literature"]) != "null" {
+		t.Errorf("edebiyatsız yazarda literature null olmalı: %s", body["literature"])
+	}
 	var got authorResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got != (authorResponse{ID: 7, Name: "Oğuz Atay", Slug: "oguz-atay", Bio: "Türk romancı.", BookCount: 2}) {
 		t.Errorf("beklenmeyen cevap: %+v", got)
+	}
+}
+
+func getAuthorWithLiterature(t *testing.T) {
+	a := testAuthor
+	a.Literature = &authors.LiteratureRef{Name: "Türk edebiyatı", Slug: "turk-edebiyati"}
+	rec := do(t, newRouter(deps{authors: fakeAuthors{author: a}}), http.MethodGet, "/api/authors/oguz-atay", "")
+	var body struct {
+		Literature map[string]json.RawMessage `json:"literature"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	checkContract(t, body.Literature, []string{"name", "slug"})
+	if string(body.Literature["name"]) != `"Türk edebiyatı"` || string(body.Literature["slug"]) != `"turk-edebiyati"` {
+		t.Errorf("beklenmeyen edebiyat: %s", rec.Body)
 	}
 }
 

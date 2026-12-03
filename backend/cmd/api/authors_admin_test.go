@@ -56,6 +56,9 @@ func doAs(t *testing.T, d deps, role, method, url, body string) *httptest.Respon
 	return do(t, userRouter(d), method, url, body)
 }
 
+// adminAuthorFields: yöneticinin gördüğü yazarın sözleşmesi (literature_id Faz 19B).
+var adminAuthorFields = []string{"id", "name", "slug", "bio", "literature_id"}
+
 var storedAuthor = db.Author{ID: 9, Name: "Sabahattin Ali", Slug: "sabahattin-ali", Bio: "Öykücü."}
 
 func TestHandleCreateAuthor(t *testing.T) {
@@ -81,7 +84,7 @@ func createAuthorOK(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	checkContract(t, body, []string{"id", "name", "slug", "bio"})
+	checkContract(t, body, adminAuthorFields)
 }
 
 func createAuthorBadBody(t *testing.T) {

@@ -29,6 +29,8 @@ var (
 	ErrNameTaken = errors.New("bu adla bir yazar zaten var")
 	// ErrDuplicateSlug: sayfa adresi başka bir yazarın.
 	ErrDuplicateSlug = errors.New("bu yazar adresi zaten kullanılıyor")
+	// ErrUnknownLiterature: yazara atanmak istenen edebiyat yok.
+	ErrUnknownLiterature = errors.New("bilinmeyen edebiyat")
 	// ErrInvalidName: ad boş ya da virgül içeriyor. Virgül, yazar metninde adları ayırır; adında
 	// virgül olan bir yazar books.author'a yazılıp geri okunduğunda iki kişiye bölünürdü.
 	ErrInvalidName = errors.New("yazar adı boş olamaz ve virgül içeremez")

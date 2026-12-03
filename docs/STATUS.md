@@ -5,7 +5,7 @@
 
 **Son güncelleme (2026-12-02):** Faz 1–16d canlıda · repo public (MIT) · canlı veritabanının şifreli
 yedeği canlıda · **Faz 17 (okuma takibi ve inceleme) ve 17C (zengin metinli inceleme) canlıda** · **Faz 19A (yazar kaydı ve yazar sayfası) canlıda** ([Sıradaki](#sıradaki)). MVP (Faz 1–7, brief §15;
-`backend/scripts/mvp_smoke.sh` 27/27) + altyapı rayı (Docker, React, CI/CD, NGINX, Kubernetes) + oturum
+`backend/scripts/mvp_smoke.sh` 30/30) + altyapı rayı (Docker, React, CI/CD, NGINX, Kubernetes) + oturum
 sertleştirme (Faz 13) + ürün fazları 14–16d.
 
 - **Canlıda (2026-10-04'ten beri):** Northflank (`web` public, `api` private) + Supabase (Frankfurt) +

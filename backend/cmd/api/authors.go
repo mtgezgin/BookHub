@@ -34,13 +34,22 @@ func toAuthorRefs(list []books.AuthorRef) []authorRef {
 }
 
 // authorResponse, herkese açık yazar sayfası. book_count yalnız yayındaki kitapları sayar; kitap
-// listesinin toplamı da odur.
+// listesinin toplamı da odur. literature (Faz 19B): yazarın edebiyatı; yoksa null (alan her zaman var).
 type authorResponse struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Slug      string `json:"slug"`
-	Bio       string `json:"bio"`
-	BookCount int64  `json:"book_count"`
+	ID         int64          `json:"id"`
+	Name       string         `json:"name"`
+	Slug       string         `json:"slug"`
+	Bio        string         `json:"bio"`
+	BookCount  int64          `json:"book_count"`
+	Literature *literatureRef `json:"literature"`
+}
+
+func toAuthorResponse(a authors.Author) authorResponse {
+	out := authorResponse{ID: a.ID, Name: a.Name, Slug: a.Slug, Bio: a.Bio, BookCount: a.BookCount}
+	if a.Literature != nil {
+		out.Literature = &literatureRef{Name: a.Literature.Name, Slug: a.Literature.Slug}
+	}
+	return out
 }
 
 // authorBySlug, adresteki {slug}'ı doğrular ve yazarı okur. Kalıba uymayan slug sorguya gitmeden
@@ -70,7 +79,7 @@ func handleGetAuthor(store authorStore) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		writeJSON(w, http.StatusOK, authorResponse{ID: a.ID, Name: a.Name, Slug: a.Slug, Bio: a.Bio, BookCount: a.BookCount})
+		writeJSON(w, http.StatusOK, toAuthorResponse(a))
 	}
 }
 
@@ -93,19 +102,6 @@ func handleListAuthorBooks(store authorStore, bookStore bookStore) http.HandlerF
 			writeInternalError(w, "ListAuthorBooks", err)
 			return
 		}
-		ids := make([]int64, 0, len(list))
-		for _, b := range list {
-			ids = append(ids, b.ID)
-		}
-		genresByBook, err := bookStore.GenresForBooks(r.Context(), ids)
-		if err != nil {
-			writeInternalError(w, "GenresForBooks", err)
-			return
-		}
-		items := make([]bookResponse, 0, len(list))
-		for _, b := range list {
-			items = append(items, toBookResponse(b, genresByBook[b.ID]))
-		}
-		writeJSON(w, http.StatusOK, bookPage{Items: items, Total: a.BookCount, Limit: limit, Offset: offset})
+		writeBookPage(w, r, bookStore, list, bookPage{Total: a.BookCount, Limit: limit, Offset: offset})
 	}
 }

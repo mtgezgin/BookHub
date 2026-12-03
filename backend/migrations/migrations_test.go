@@ -157,3 +157,77 @@ func readFile(t *testing.T, name string) string {
 }
 
 func unquote(s string) string { return strings.ReplaceAll(s, "''", "'") }
+
+// TestDemoLiteratures: edebiyat migration'ı (0023, Faz 19B) demo kataloğun yazarlarına ADLA bağlı ve
+// make demo-seed'de psql ile yeniden çalışıyor. Kırılmaması gerekenler:
+//   - her yazar adı seed'de geçer (ad değişirse atama sessizce hiç uygulanmaz);
+//   - her yazarın edebiyatı aynı dosyada açılır, her edebiyatın en az bir yazarı vardır (boş edebiyat
+//     listelenmez; açılmışsa bir yazım hatasıdır);
+//   - bir yazar bir kez geçer; biyografi dolu ve kısa; Down bölümü yok.
+func TestDemoLiteratures(t *testing.T) {
+	sql := readFile(t, "0023_demo_literatures.sql")
+	seed := readFile(t, "../scripts/demo_seed.sql")
+	if strings.Contains(sql, "+goose Down") {
+		t.Error("Down bölümü olmamalı: make demo-seed dosyayı psql ile çalıştırır, Down veriyi geri silerdi")
+	}
+
+	parts := strings.SplitN(sql, "UPDATE authors", 2)
+	if len(parts) != 2 {
+		t.Fatal("dosya iki adımlı olmalı: INSERT INTO literatures, sonra UPDATE authors")
+	}
+	authorsIn := demoLiteratureRows(t, parts[0])
+	if len(authorsIn) != 12 {
+		t.Errorf("12 edebiyat bekleniyordu (spec E1–E2): %d", len(authorsIn))
+	}
+	if n := demoLiteratureAuthors(t, parts[1], seed, authorsIn); n != 33 {
+		t.Errorf("33 yazar bekleniyordu (spec: edebiyatı olan yazarlar): %d", n)
+	}
+	for lit, n := range authorsIn {
+		if n == 0 {
+			t.Errorf("%s edebiyatının yazarı yok; hiçbir zaman listelenmez", lit)
+		}
+	}
+}
+
+// demoTripleRow: 0023'teki üç metinli VALUES satırı ('…', '…', '…').
+var demoTripleRow = regexp.MustCompile(`(?m)^\s+\('((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)'\),?$`)
+
+// demoLiteratureRows, edebiyat satırlarını (ad, adres, açıklama) denetler; adres → 0 eşlemesi döner
+// (yazar sayacı).
+func demoLiteratureRows(t *testing.T, sql string) map[string]int {
+	t.Helper()
+	slugRe := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	out := map[string]int{}
+	for _, m := range demoTripleRow.FindAllStringSubmatch(sql, -1) {
+		if !slugRe.MatchString(m[2]) || unquote(m[1]) == "" || unquote(m[3]) == "" {
+			t.Errorf("edebiyat satırı eksik ya da adresi kalıba uymuyor: %q", m[0])
+		}
+		out[m[2]] = 0
+	}
+	return out
+}
+
+// demoLiteratureAuthors, yazar satırlarını (ad, edebiyat adresi, biyografi) denetler, authorsIn'deki
+// sayaçları artırır ve yazar sayısını döner.
+func demoLiteratureAuthors(t *testing.T, sql, seed string, authorsIn map[string]int) int {
+	t.Helper()
+	seen := map[string]bool{}
+	for _, m := range demoTripleRow.FindAllStringSubmatch(sql, -1) {
+		name, lit, bio := unquote(m[1]), m[2], unquote(m[3])
+		if seen[name] {
+			t.Errorf("%s iki kez geçiyor; bir yazarın tek edebiyatı var", name)
+		}
+		seen[name] = true
+		if _, ok := authorsIn[lit]; !ok {
+			t.Errorf("%s: %q bu dosyada açılmıyor; atama uygulanmaz", name, lit)
+		}
+		authorsIn[lit]++
+		if !strings.Contains(seed, "'"+m[1]+"'") {
+			t.Errorf("%s seed'de tek başına yazar olarak geçmiyor; atama ve biyografi uygulanmaz", name)
+		}
+		if !strings.HasSuffix(bio, ".") || len(bio) > 120 {
+			t.Errorf("%s: biyografi kısa olmalı ve noktayla bitmeli: %q", name, bio)
+		}
+	}
+	return len(seen)
+}

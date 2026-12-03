@@ -303,3 +303,47 @@ func TestLinkRulesRealDB(t *testing.T) {
 		t.Errorf("adsız metin: istenen ErrRequired, gelen %v", err)
 	}
 }
+
+// TestServiceUpdateLiteratureRealDB: yazarın edebiyatı atanır, başka alan güncellenirken yerinde kalır,
+// null ile kaldırılır; olmayan edebiyat ErrUnknownLiterature'dır ve hiçbir şey yazılmaz (Faz 19B).
+func TestServiceUpdateLiteratureRealDB(t *testing.T) {
+	pool := testdb.Pool(t)
+	s := NewService(pool, nil)
+	ctx := context.Background()
+	admin := testdb.CreateUser(t, pool, "Yönetici")
+	tag := tagged(t, pool)
+
+	a, err := s.Create(ctx, admin, CreateParams{Name: "Edebiyatı Atanan " + tag})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var litID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO literatures (name, slug) VALUES ($1, $2) RETURNING id`, "Edebiyat "+tag, testdb.Unique("edebiyat")).Scan(&litID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { testdb.Exec(t, pool, "DELETE FROM literatures WHERE id = $1", litID) })
+
+	got, err := s.Update(ctx, admin, a.ID, UpdateParams{SetLiterature: true, LiteratureID: &litID})
+	if err != nil || got.LiteratureID == nil || *got.LiteratureID != litID {
+		t.Fatalf("atama: %+v, %v", got.LiteratureID, err)
+	}
+	bio := "Kısa."
+	if got, err = s.Update(ctx, admin, a.ID, UpdateParams{Bio: &bio}); err != nil || got.LiteratureID == nil || *got.LiteratureID != litID || got.Bio != bio {
+		t.Errorf("başka alan güncellenirken edebiyat kalmalı: %+v, %v", got, err)
+	}
+	missing := int64(1) << 40
+	if _, err := s.Update(ctx, admin, a.ID, UpdateParams{Bio: new(string), SetLiterature: true, LiteratureID: &missing}); !errors.Is(err, ErrUnknownLiterature) {
+		t.Errorf("olmayan edebiyat: istenen ErrUnknownLiterature, gelen %v", err)
+	}
+	var storedBio string
+	var storedLit *int64
+	if err := pool.QueryRow(ctx, `SELECT bio, literature_id FROM authors WHERE id = $1`, a.ID).Scan(&storedBio, &storedLit); err != nil {
+		t.Fatal(err)
+	}
+	if storedBio != bio || storedLit == nil || *storedLit != litID {
+		t.Errorf("başarısız güncelleme hiçbir şeyi değiştirmemeli: bio %q, edebiyat %v", storedBio, storedLit)
+	}
+	if got, err = s.Update(ctx, admin, a.ID, UpdateParams{SetLiterature: true}); err != nil || got.LiteratureID != nil {
+		t.Errorf("null ile edebiyat kaldırılmalı: %+v, %v", got.LiteratureID, err)
+	}
+}
