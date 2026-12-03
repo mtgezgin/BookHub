@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mtgezgin/bookhub/backend/internal/reqstats"
 )
 
@@ -56,50 +58,60 @@ func TestPoolSettingsRealDB(t *testing.T) {
 	}
 
 	t.Run("süresini aşan sorgu veritabanında sonlanır", func(t *testing.T) {
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		// Testi 10 sn bekletmemek için sınır bu işlemde küçültülür; sınanan şey hata sınıfıdır.
-		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '50ms'"); err != nil {
-			t.Fatal(err)
-		}
-		_, err = tx.Exec(ctx, "SELECT pg_sleep(2)")
-		if !TimedOut(err) {
-			t.Errorf("TimedOut bekleniyordu, gelen %v", err)
-		}
+		testStatementTimeout(ctx, t, pool)
 	})
 
 	t.Run("kilit beklemesi lock_timeout ile döner", func(t *testing.T) {
-		if _, err := pool.Exec(ctx, "CREATE TABLE IF NOT EXISTS pool_lock_probe (id int PRIMARY KEY)"); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _, _ = pool.Exec(ctx, "DROP TABLE IF EXISTS pool_lock_probe") })
-		if _, err := pool.Exec(ctx, "INSERT INTO pool_lock_probe VALUES (1) ON CONFLICT DO NOTHING"); err != nil {
-			t.Fatal(err)
-		}
-		holder, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = holder.Rollback(ctx) }()
-		if _, err := holder.Exec(ctx, "SELECT 1 FROM pool_lock_probe WHERE id = 1 FOR UPDATE"); err != nil {
-			t.Fatal(err)
-		}
-		waiter, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = waiter.Rollback(ctx) }()
-		if _, err := waiter.Exec(ctx, "SET LOCAL lock_timeout = '50ms'"); err != nil {
-			t.Fatal(err)
-		}
-		_, err = waiter.Exec(ctx, "SELECT 1 FROM pool_lock_probe WHERE id = 1 FOR UPDATE")
-		if !TimedOut(err) {
-			t.Errorf("TimedOut bekleniyordu, gelen %v", err)
-		}
+		testLockTimeout(ctx, t, pool)
 	})
+}
+
+// testStatementTimeout: TestPoolSettingsRealDB içindeki "süresini aşan sorgu veritabanında sonlanır" alt testi.
+func testStatementTimeout(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// Testi 10 sn bekletmemek için sınır bu işlemde küçültülür; sınanan şey hata sınıfıdır.
+	if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '50ms'"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, "SELECT pg_sleep(2)")
+	if !TimedOut(err) {
+		t.Errorf("TimedOut bekleniyordu, gelen %v", err)
+	}
+}
+
+// testLockTimeout: TestPoolSettingsRealDB içindeki "kilit beklemesi lock_timeout ile döner" alt testi.
+func testLockTimeout(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
+	if _, err := pool.Exec(ctx, "CREATE TABLE IF NOT EXISTS pool_lock_probe (id int PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, "DROP TABLE IF EXISTS pool_lock_probe") })
+	if _, err := pool.Exec(ctx, "INSERT INTO pool_lock_probe VALUES (1) ON CONFLICT DO NOTHING"); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	if _, err := holder.Exec(ctx, "SELECT 1 FROM pool_lock_probe WHERE id = 1 FOR UPDATE"); err != nil {
+		t.Fatal(err)
+	}
+	waiter, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = waiter.Rollback(ctx) }()
+	if _, err := waiter.Exec(ctx, "SET LOCAL lock_timeout = '50ms'"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = waiter.Exec(ctx, "SELECT 1 FROM pool_lock_probe WHERE id = 1 FOR UPDATE")
+	if !TimedOut(err) {
+		t.Errorf("TimedOut bekleniyordu, gelen %v", err)
+	}
 }
 
 // TestQueryTracerCountsRealDB: isteğin sayacı her sorguyu (BEGIN ve COMMIT dahil) ve süresini görür;

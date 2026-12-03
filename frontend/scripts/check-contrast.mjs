@@ -16,9 +16,41 @@ function block(source, start) {
   throw new Error(`blok bulunamadı: ${start}`);
 }
 
+// Her satırda bir bildirim bekler: `--ad: değer;`. Düzenli ifadeyle taramaz: eski desen
+// (/--([\w-]+):([^;]+);/g) uzun bir girdide geri izleme yüzünden doğrusal üstü yavaşlayabiliyordu.
+// Bu biçime uymayan bir bildirim (satıra sığmayan değer, aynı satırda ikinci bildirim, satırın
+// ortasında başlayan ya da yorum içinde kalan bildirim) ATLANMAZ, hata verir: atlanan bir koyu tema
+// değeri sessizce açık temanın değeriyle ölçülürdü.
+const NAME_CHAR = /[\w-]/;
+
+// declarationAt, satırda `--ad` + (boşluk) + `:` biçiminde başlayan ilk yerin konumunu döner; yoksa -1.
+// `var(--ad)` kullanımı bildirim değildir (adın ardından `:` gelmez).
+function declarationAt(line, from) {
+  let i = line.indexOf("--", from);
+  while (i !== -1) {
+    let j = i + 2;
+    while (j < line.length && NAME_CHAR.test(line[j])) j++;
+    let k = j;
+    while (line[k] === " " || line[k] === "\t") k++;
+    if (j > i + 2 && line[k] === ":") return i;
+    i = line.indexOf("--", j);
+  }
+  return -1;
+}
+
 function tokens(body) {
   const out = {};
-  for (const m of body.matchAll(/--([\w-]+):([^;]+);/g)) out[m[1]] = m[2].trim();
+  for (const [no, line] of body.split("\n").entries()) {
+    const decl = line.trim();
+    if (declarationAt(decl, 0) === -1) continue;
+    const colon = decl.indexOf(":");
+    const end = decl.indexOf(";", colon);
+    const name = decl.slice(2, colon);
+    const fits =
+      decl.startsWith("--") && name === name.trim() && end === decl.length - 1 && declarationAt(decl, colon) === -1;
+    if (!fits) throw new Error(`bildirim tek satırda "--ad: değer;" biçiminde olmalı (blok satırı ${no + 1}): ${decl}`);
+    out[name] = decl.slice(colon + 1, end).trim();
+  }
   return out;
 }
 

@@ -153,7 +153,7 @@ describe("BookDetail — yorum gönderme", () => {
     const before = calls.comments.length;
     await postComment(el, "harika");
     expect(calls.addComment).toEqual([[1, "harika"]]);
-    expect(calls.comments.length).toBe(before + 1);
+    expect(calls.comments).toHaveLength(before + 1);
     expect(calls.comments.at(-1)).toEqual([1, 0]);
   });
 
@@ -179,7 +179,7 @@ describe("BookDetail — başarısız yorum", () => {
     await postComment(el, "kaybolmasın");
     expect(alertText(el)).toBe("çok fazla istek");
     expect(el.querySelector("textarea")!.value).toBe("kaybolmasın");
-    expect(calls.comments.length).toBe(before);
+    expect(calls.comments).toHaveLength(before);
   });
 });
 
@@ -246,7 +246,7 @@ describe("BookDetail — admin yorum silme", () => {
     await flush();
     expect(calls.deleteComment).toEqual([[1]]);
     expect(alertText(el)).toBe("silinemedi");
-    expect(calls.comments.length).toBe(before + 1);
+    expect(calls.comments).toHaveLength(before + 1);
   });
 });
 
@@ -259,7 +259,7 @@ describe("BookDetail — puan verme/kaldırma", () => {
     await flush();
     expect(calls.rate).toEqual([[1, 7]]);
     expect(button(el, "7")!.getAttribute("aria-pressed")).toBe("true");
-    expect(calls.ratingSummary.length).toBe(before + 1);
+    expect(calls.ratingSummary).toHaveLength(before + 1);
   });
 
   it("başarılı puan kısa bir bildirimle onaylanır", async () => {
@@ -287,7 +287,7 @@ describe("BookDetail — puan verme/kaldırma", () => {
     await act(async () => button(el, "kaldır")!.click());
     await flush();
     expect(button(el, "kaldır")).toBeUndefined();
-    expect(calls.ratingSummary.length).toBe(before + 1);
+    expect(calls.ratingSummary).toHaveLength(before + 1);
   });
 
   it("puan kaydedilirken yıldızlar ve 'kaldır' kilitli: hızlı ikinci tık ikinci istek göndermez (F11)", async () => {

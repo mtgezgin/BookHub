@@ -107,44 +107,14 @@ func userRouter(d deps) http.Handler {
 }
 
 func TestSuggestBook(t *testing.T) {
-	t.Run("giriş yapmış kullanıcı → 201 + PENDING, öneren token'dan", func(t *testing.T) {
-		fake := &fakeModeration{book: db.BookView{ID: 9, Title: "Öneri", Status: books.StatusPending}}
-		rec := do(t, userRouter(deps{moderation: fake}), http.MethodPost, "/api/books/suggestions", `{"title":"Öneri","author":"Yazar"}`)
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status: istenen 201, gelen %d (%s)", rec.Code, rec.Body)
-		}
-		if fake.calls[0] != "Suggest" || fake.gotActor != 7 {
-			t.Errorf("Suggest kullanıcı 7 ile çağrılmalı: %v aktör=%d", fake.calls, fake.gotActor)
-		}
-		var got map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-			t.Fatalf("JSON: %v", err)
-		}
-		if got["status"] != books.StatusPending {
-			t.Errorf("öneren statüyü görmeli: %v", got["status"])
-		}
-		for _, internal := range []string{"submitted_by", "rejection_reason", "moderated_by", "moderated_at"} {
-			if _, leaked := got[internal]; leaked {
-				t.Errorf("iç moderasyon alanı %q öneri cevabına sızdı", internal)
-			}
-		}
-	})
+	t.Run("giriş yapmış kullanıcı → 201 + PENDING, öneren token'dan", testSuggestBookCreatesPending)
 	t.Run("token yok → 401", func(t *testing.T) {
 		rec := do(t, newRouter(deps{moderation: &fakeModeration{}, tokens: fakeVerifier{}}), http.MethodPost, "/api/books/suggestions", `{"title":"T","author":"A"}`)
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("401 bekleniyordu, gelen %d", rec.Code)
 		}
 	})
-	t.Run("cover_url → 400, servis çağrılmaz (F37)", func(t *testing.T) {
-		fake := &fakeModeration{}
-		rec := do(t, userRouter(deps{moderation: fake}), http.MethodPost, "/api/books/suggestions", `{"title":"T","author":"A","cover_url":"https://saldirgan.example/k.jpg"}`)
-		if rec.Code != http.StatusBadRequest || len(fake.calls) != 0 {
-			t.Fatalf("400 ve servis çağrısı YOK bekleniyordu: %d %v", rec.Code, fake.calls)
-		}
-		if !strings.Contains(rec.Body.String(), "cover_url") {
-			t.Errorf("hata hangi alanın reddedildiğini söylemeli: %s", rec.Body)
-		}
-	})
+	t.Run("cover_url → 400, servis çağrılmaz (F37)", testSuggestBookRejectsCoverURL)
 	t.Run("boş cover_url → 201 (form alanı boş gönderebilir)", func(t *testing.T) {
 		fake := &fakeModeration{book: db.BookView{ID: 9, Status: books.StatusPending}}
 		rec := do(t, userRouter(deps{moderation: fake}), http.MethodPost, "/api/books/suggestions", `{"title":"T","author":"A","cover_url":"  "}`)
@@ -159,6 +129,42 @@ func TestSuggestBook(t *testing.T) {
 			t.Errorf("400 ve servis çağrısı YOK bekleniyordu: %d %v", rec.Code, fake.calls)
 		}
 	})
+}
+
+// testSuggestBookCreatesPending: TestSuggestBook içindeki "giriş yapmış kullanıcı → 201 + PENDING, öneren token'dan" alt testi.
+func testSuggestBookCreatesPending(t *testing.T) {
+	fake := &fakeModeration{book: db.BookView{ID: 9, Title: "Öneri", Status: books.StatusPending}}
+	rec := do(t, userRouter(deps{moderation: fake}), http.MethodPost, "/api/books/suggestions", `{"title":"Öneri","author":"Yazar"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status: istenen 201, gelen %d (%s)", rec.Code, rec.Body)
+	}
+	if fake.calls[0] != "Suggest" || fake.gotActor != 7 {
+		t.Errorf("Suggest kullanıcı 7 ile çağrılmalı: %v aktör=%d", fake.calls, fake.gotActor)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("JSON: %v", err)
+	}
+	if got["status"] != books.StatusPending {
+		t.Errorf("öneren statüyü görmeli: %v", got["status"])
+	}
+	for _, internal := range []string{"submitted_by", "rejection_reason", "moderated_by", "moderated_at"} {
+		if _, leaked := got[internal]; leaked {
+			t.Errorf("iç moderasyon alanı %q öneri cevabına sızdı", internal)
+		}
+	}
+}
+
+// testSuggestBookRejectsCoverURL: TestSuggestBook içindeki "cover_url → 400, servis çağrılmaz (F37)" alt testi.
+func testSuggestBookRejectsCoverURL(t *testing.T) {
+	fake := &fakeModeration{}
+	rec := do(t, userRouter(deps{moderation: fake}), http.MethodPost, "/api/books/suggestions", `{"title":"T","author":"A","cover_url":"https://saldirgan.example/k.jpg"}`)
+	if rec.Code != http.StatusBadRequest || len(fake.calls) != 0 {
+		t.Fatalf("400 ve servis çağrısı YOK bekleniyordu: %d %v", rec.Code, fake.calls)
+	}
+	if !strings.Contains(rec.Body.String(), "cover_url") {
+		t.Errorf("hata hangi alanın reddedildiğini söylemeli: %s", rec.Body)
+	}
 }
 
 func TestAdminListBooks(t *testing.T) {
@@ -193,12 +199,21 @@ func TestAdminListBooks(t *testing.T) {
 	})
 }
 
+type moderationAction struct {
+	method, path, body, wantCall string
+}
+
+type moderationErrCase struct {
+	name       string
+	err        error
+	wantStatus int
+	wantCode   string
+}
+
 // TestModerationActions: her geçiş ucu doğru servis metodunu, token'daki admin ve URL'deki
 // id ile çağırmalı; servis hataları doğru HTTP koduna çevrilmeli.
 func TestModerationActions(t *testing.T) {
-	actions := []struct {
-		method, path, body, wantCall string
-	}{
+	actions := []moderationAction{
 		{http.MethodPost, "/api/admin/books/5/approve", "", "Approve"},
 		{http.MethodPost, "/api/admin/books/5/reject", `{"reason":"  eksik kaynak  "}`, "Reject"},
 		{http.MethodPost, "/api/admin/books/5/reject", "", "Reject"},
@@ -206,12 +221,7 @@ func TestModerationActions(t *testing.T) {
 		{http.MethodDelete, "/api/admin/books/5", "", "Archive"},
 		{http.MethodPatch, "/api/admin/books/5", `{"title":"Yeni"}`, "Update"},
 	}
-	errCases := []struct {
-		name       string
-		err        error
-		wantStatus int
-		wantCode   string
-	}{
+	errCases := []moderationErrCase{
 		{"başarı", nil, http.StatusOK, ""},
 		{"yok", books.ErrNotFound, http.StatusNotFound, "not_found"},
 		{"geçersiz geçiş", fmt.Errorf("%w: APPROVED ✗ reject", moderation.ErrInvalidTransition), http.StatusConflict, "invalid_transition"},
@@ -220,20 +230,25 @@ func TestModerationActions(t *testing.T) {
 	for _, a := range actions {
 		for _, c := range errCases {
 			t.Run(a.method+" "+a.path+" "+a.body+"/"+c.name, func(t *testing.T) {
-				fake := &fakeModeration{book: db.BookView{ID: 5, Status: books.StatusApproved}, err: c.err}
-				rec := do(t, adminRouter(deps{moderation: fake, books: fakeBooks{}}), a.method, a.path, a.body)
-				if rec.Code != c.wantStatus {
-					t.Fatalf("status: istenen %d, gelen %d (%s)", c.wantStatus, rec.Code, rec.Body)
-				}
-				if len(fake.calls) != 1 || fake.calls[0] != a.wantCall || fake.gotActor != 1 || fake.gotID != 5 {
-					t.Errorf("çağrı: istenen %s(aktör 1, id 5), gelen %v aktör=%d id=%d", a.wantCall, fake.calls, fake.gotActor, fake.gotID)
-				}
-				if c.wantCode != "" {
-					if got := errorCode(t, rec); got != c.wantCode {
-						t.Errorf("code: istenen %q, gelen %q", c.wantCode, got)
-					}
-				}
+				runModerationAction(t, a, c)
 			})
+		}
+	}
+}
+
+// runModerationAction: TestModerationActions içindeki tablo satırlarının (döngünün) alt testi.
+func runModerationAction(t *testing.T, a moderationAction, c moderationErrCase) {
+	fake := &fakeModeration{book: db.BookView{ID: 5, Status: books.StatusApproved}, err: c.err}
+	rec := do(t, adminRouter(deps{moderation: fake, books: fakeBooks{}}), a.method, a.path, a.body)
+	if rec.Code != c.wantStatus {
+		t.Fatalf("status: istenen %d, gelen %d (%s)", c.wantStatus, rec.Code, rec.Body)
+	}
+	if len(fake.calls) != 1 || fake.calls[0] != a.wantCall || fake.gotActor != 1 || fake.gotID != 5 {
+		t.Errorf("çağrı: istenen %s(aktör 1, id 5), gelen %v aktör=%d id=%d", a.wantCall, fake.calls, fake.gotActor, fake.gotID)
+	}
+	if c.wantCode != "" {
+		if got := errorCode(t, rec); got != c.wantCode {
+			t.Errorf("code: istenen %q, gelen %q", c.wantCode, got)
 		}
 	}
 }

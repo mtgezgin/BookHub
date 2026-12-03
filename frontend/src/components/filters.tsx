@@ -35,7 +35,7 @@ export const MIN_AUTO_SEARCH = 3;
 export const autoSearchable = (text: string) => {
   if (text === "") return true;
   const words = text.split(/\s+/);
-  const last = [...words[words.length - 1]].length; // kod noktası: ç, ğ tek harf
+  const last = [...(words.at(-1) ?? "")].length; // kod noktası: ç, ğ tek harf
   return words.length === 1 ? last >= MIN_AUTO_SEARCH : last >= 2;
 };
 
@@ -47,7 +47,7 @@ export const asOffset = (v: string | null) => {
 // 12'lik sayfa her sütun sayısında satırları tam doldurur (2, 3, 4, 6).
 export const GRID = "grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6";
 
-export function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+export function Chip({ active, onClick, children }: Readonly<{ active: boolean; onClick: () => void; children: ReactNode }>) {
   return (
     <Button size="sm" variant={active ? "default" : "outline"} aria-pressed={active} className="shrink-0 rounded-full" onClick={onClick}>
       {children}

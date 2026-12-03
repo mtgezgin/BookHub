@@ -8,7 +8,7 @@ import { Alert } from "./ui/alert";
 export { formatDate } from "../lib/format";
 
 /** Hata mesajı: ApiError'ın kullanıcıya gösterilebilir mesajı, yoksa genel metin. */
-export function ErrorBox({ error, className }: { error: unknown; className?: string }) {
+export function ErrorBox({ error, className }: Readonly<{ error: unknown; className?: string }>) {
   if (!error) return null;
   const msg = error instanceof ApiError ? error.message : "Beklenmeyen bir hata oluştu.";
   return (
@@ -19,7 +19,7 @@ export function ErrorBox({ error, className }: { error: unknown; className?: str
   );
 }
 
-export function Rating({ value, count, className }: { value: number | null; count: number; className?: string }) {
+export function Rating({ value, count, className }: Readonly<{ value: number | null; count: number; className?: string }>) {
   if (value === null) return <span className={cn("text-sm text-muted-foreground", className)}>Henüz puan yok</span>;
   return (
     <span className={cn("inline-flex items-center gap-1 text-sm", className)}>

@@ -23,19 +23,24 @@ func TestNextExhaustive(t *testing.T) {
 	for _, st := range statuses {
 		for _, a := range actions {
 			t.Run(st+"/"+string(a), func(t *testing.T) {
-				got, err := Next(st, a)
-				want, ok := allowed[[2]string{st, string(a)}]
-				if ok {
-					if err != nil || got != want {
-						t.Errorf("istenen %s, gelen %q (err %v)", want, got, err)
-					}
-					return
-				}
-				if !errors.Is(err, ErrInvalidTransition) {
-					t.Errorf("yasak geçiş kabul edildi: %s → %q (err %v)", st, got, err)
-				}
+				checkTransition(t, st, a, allowed)
 			})
 		}
+	}
+}
+
+// checkTransition: TestNextExhaustive içindeki tablo satırlarının (döngünün) alt testi.
+func checkTransition(t *testing.T, st string, a Action, allowed map[[2]string]string) {
+	got, err := Next(st, a)
+	want, ok := allowed[[2]string{st, string(a)}]
+	if ok {
+		if err != nil || got != want {
+			t.Errorf("istenen %s, gelen %q (err %v)", want, got, err)
+		}
+		return
+	}
+	if !errors.Is(err, ErrInvalidTransition) {
+		t.Errorf("yasak geçiş kabul edildi: %s → %q (err %v)", st, got, err)
 	}
 }
 

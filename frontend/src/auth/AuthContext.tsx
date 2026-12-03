@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, subscribeSession } from "../api/client";
 import type { User } from "../api/types";
 
@@ -22,7 +22,7 @@ const AuthContext = createContext<AuthState | null>(null);
 /** Belirsiz oturumda yeniden deneme aralıkları. Sonuncudan sonra yalnız "online" olayı dener. */
 export const RESTORE_RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000];
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -96,25 +96,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // queryClient uygulamada tek ve hiç değişmez (main.tsx); bağımlılık listesinde yalnız kural gereği.
   }, [queryClient]);
 
-  const value: AuthState = {
-    user,
-    ready,
-    uncertain,
-    login: async (email, password) => {
-      const u = await api.login(email, password);
-      setUser(u);
-      // Belirsiz durumdayken yapılan giriş de kesin bir sonuçtur.
-      setUncertain(false);
-      setReady(true);
-    },
-    logout: async () => {
-      await api.logout();
-      // api.logout oturumu düşürürken yukarıdaki abonelik önbelleği zaten temizledi; burada yeniden
-      // yazmak, istemcinin o bildirimi bir gün atlaması durumunda da çıkışı güvenli tutar.
-      queryClient.clear();
-      setUser(null);
-    },
-  };
+  // useMemo: nesne yalnız user, ready ya da uncertain değişince yenilenir. Her çizimde yeni bir nesne
+  // verilseydi, AuthProvider yeniden çizildiğinde useAuth kullanan BÜTÜN bileşenler de yeniden çizilirdi.
+  // login ve logout bu üç değeri okumaz; kullandıkları her şey kararlıdır (state ayarlayıcıları, api
+  // modülü, tek queryClient), bu yüzden eski bir değeri yakalama riski yok.
+  const value = useMemo<AuthState>(
+    () => ({
+      user,
+      ready,
+      uncertain,
+      login: async (email, password) => {
+        const u = await api.login(email, password);
+        setUser(u);
+        // Belirsiz durumdayken yapılan giriş de kesin bir sonuçtur.
+        setUncertain(false);
+        setReady(true);
+      },
+      logout: async () => {
+        await api.logout();
+        // api.logout oturumu düşürürken yukarıdaki abonelik önbelleği zaten temizledi; burada yeniden
+        // yazmak, istemcinin o bildirimi bir gün atlaması durumunda da çıkışı güvenli tutar.
+        queryClient.clear();
+        setUser(null);
+      },
+    }),
+    [user, ready, uncertain, queryClient],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

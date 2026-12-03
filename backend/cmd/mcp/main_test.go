@@ -94,14 +94,16 @@ func TestToolsList(t *testing.T) {
 	}
 }
 
+type toolCallCase struct {
+	name      string
+	tool      string
+	args      map[string]any
+	wantPath  string
+	wantQuery url.Values
+}
+
 func TestToolCalls(t *testing.T) {
-	tests := []struct {
-		name      string
-		tool      string
-		args      map[string]any
-		wantPath  string
-		wantQuery url.Values
-	}{
+	tests := []toolCallCase{
 		{"arama süzgeçleri sorguya geçer", "search_books",
 			map[string]any{"query": "dune", "genre": "bilim-kurgu", "sort": "rating", "limit": 5, "offset": 10},
 			"/api/books", url.Values{"q": {"dune"}, "genre": {"bilim-kurgu"}, "sort": {"rating"}, "limit": {"5"}, "offset": {"10"}}},
@@ -120,32 +122,37 @@ func TestToolCalls(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			const body = `{"items":[{"id":7,"title":"Dune"}],"total":1}`
-			api := &fakeAPI{status: http.StatusOK, body: body}
-			cs := connect(t, api)
-
-			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tt.tool, Arguments: tt.args})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if res.IsError {
-				t.Fatalf("araç hata döndü: %s", textOf(t, res))
-			}
-
-			if api.gotReq.Method != http.MethodGet {
-				t.Errorf("yöntem = %s, GET bekleniyordu", api.gotReq.Method)
-			}
-			if api.gotReq.URL.Path != tt.wantPath {
-				t.Errorf("yol = %s, beklenen %s", api.gotReq.URL.Path, tt.wantPath)
-			}
-			if got := api.gotReq.URL.Query(); got.Encode() != tt.wantQuery.Encode() {
-				t.Errorf("sorgu = %q, beklenen %q", got.Encode(), tt.wantQuery.Encode())
-			}
-			// API'nin JSON'u değişmeden modele ulaşmalı (MCP tarafında DTO kopyası yok).
-			if !json.Valid([]byte(textOf(t, res))) || !strings.Contains(textOf(t, res), `"title":"Dune"`) {
-				t.Errorf("çıktı API gövdesini taşımıyor: %s", textOf(t, res))
-			}
+			runToolCallCase(t, tt)
 		})
+	}
+}
+
+// runToolCallCase: TestToolCalls içindeki tablo satırlarının (döngünün) alt testi.
+func runToolCallCase(t *testing.T, tt toolCallCase) {
+	const body = `{"items":[{"id":7,"title":"Dune"}],"total":1}`
+	api := &fakeAPI{status: http.StatusOK, body: body}
+	cs := connect(t, api)
+
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tt.tool, Arguments: tt.args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IsError {
+		t.Fatalf("araç hata döndü: %s", textOf(t, res))
+	}
+
+	if api.gotReq.Method != http.MethodGet {
+		t.Errorf("yöntem = %s, GET bekleniyordu", api.gotReq.Method)
+	}
+	if api.gotReq.URL.Path != tt.wantPath {
+		t.Errorf("yol = %s, beklenen %s", api.gotReq.URL.Path, tt.wantPath)
+	}
+	if got := api.gotReq.URL.Query(); got.Encode() != tt.wantQuery.Encode() {
+		t.Errorf("sorgu = %q, beklenen %q", got.Encode(), tt.wantQuery.Encode())
+	}
+	// API'nin JSON'u değişmeden modele ulaşmalı (MCP tarafında DTO kopyası yok).
+	if !json.Valid([]byte(textOf(t, res))) || !strings.Contains(textOf(t, res), `"title":"Dune"`) {
+		t.Errorf("çıktı API gövdesini taşımıyor: %s", textOf(t, res))
 	}
 }
 

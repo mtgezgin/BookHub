@@ -274,17 +274,7 @@ func TestHandleRefreshAndLogout(t *testing.T) {
 	})
 	// Gövdedeki token ARTIK GEÇERSİZ bir kanal: kabul etseydik httpOnly'nin anlamı kalmazdı
 	// (XSS'li betik çaldığı değeri gövdede yollayabilirdi).
-	t.Run("çerez yok, token gövdede → 401 + servis çağrılmaz", func(t *testing.T) {
-		svc := &fakeAuth{}
-		rec := do(t, handleRefresh(svc, testCookies), http.MethodPost, "/", `{"refresh_token":"gövdeden"}`)
-		if rec.Code != http.StatusUnauthorized || errorCode(t, rec) != "invalid_token" {
-			t.Fatalf("401 invalid_token bekleniyordu: %d %s", rec.Code, rec.Body)
-		}
-		if svc.gotToken != "" {
-			t.Errorf("servis çağrılmamalıydı, iletilen token %q", svc.gotToken)
-		}
-		assertClearingCookie(t, rec, testCookies)
-	})
+	t.Run("çerez yok, token gövdede → 401 + servis çağrılmaz", testRefreshIgnoresBodyToken)
 	t.Run("logout → 204, gövdesiz + silme çerezi", func(t *testing.T) {
 		svc := &fakeAuth{}
 		rec := doAuth(t, handleLogout(svc, testCookies), http.MethodPost, "/", "", refreshCookie("tok"))
@@ -307,38 +297,12 @@ func TestHandleRefreshAndLogout(t *testing.T) {
 	// ÇEREZSİZ gider, sunucu hiçbir şey iptal etmeden 204 der, istemci bayrağı siler ve aile
 	// mutlak tavana kadar yaşar. Artık kural handleRefresh'inkiyle aynı: 500'de çerez KORUNUR
 	// (iptalin tek anahtarı odur), yalnız BAŞARIDA ve çerezsiz istekte silinir.
-	t.Run("logout servis hatası → 500 ve çerez KORUNUR (yeniden deneme anahtarsız kalmasın)", func(t *testing.T) {
-		noLogoutBackoff(t)
-		svc := &fakeAuth{err: errors.New("db")}
-		rec := doAuth(t, handleLogout(svc, testCookies), http.MethodPost, "/", "", refreshCookie("tok"))
-		if rec.Code != http.StatusInternalServerError {
-			t.Errorf("500 bekleniyordu: %d", rec.Code)
-		}
-		if ck := responseCookie(rec, testCookies.name); ck != nil {
-			t.Errorf("500'de çerez SİLİNMEMELİ, gelen Set-Cookie: %q", ck)
-		}
-		// Sunucu pes etmeden önce kendi kendini onarmayı dener (ilk deneme + 2 tekrar).
-		if svc.logoutCalls != len(logoutRevokeBackoff)+1 {
-			t.Errorf("iptal %d kez denenmeliydi, %d kez denendi", len(logoutRevokeBackoff)+1, svc.logoutCalls)
-		}
-	})
+	t.Run("logout servis hatası → 500 ve çerez KORUNUR (yeniden deneme anahtarsız kalmasın)", testLogoutServiceErrorKeepsCookie)
 
 	// SUNUCU KENDİ KENDİNİ ONARIR: token'ı bu an yalnız biz görebiliyoruz (istemcideki çerez
 	// httpOnly), üstelik context.WithoutCancel ile koşuyoruz — DB'nin bir anlık sarsıntısında
 	// ikinci deneme çoğu zaman tutar ve kullanıcı hiçbir şey fark etmez.
-	t.Run("iptal ilk denemede patlarsa yeniden denenir, tutunca 204 + silme çerezi", func(t *testing.T) {
-		noLogoutBackoff(t)
-		svc := &fakeAuth{logoutErrs: []error{errors.New("db geçici")}} // 2. çağrı nil döner
-		rec := doAuth(t, handleLogout(svc, testCookies), http.MethodPost, "/", "", refreshCookie("tok"))
-		if rec.Code != http.StatusNoContent {
-			t.Errorf("204 bekleniyordu: %d %s", rec.Code, rec.Body)
-		}
-		if svc.logoutCalls != 2 {
-			t.Errorf("iptal 2 kez denenmeliydi, %d", svc.logoutCalls)
-		}
-		// Aile gerçekten öldüğü için çerez artık ölü bir sır: silinir.
-		assertClearingCookie(t, rec, testCookies)
-	})
+	t.Run("iptal ilk denemede patlarsa yeniden denenir, tutunca 204 + silme çerezi", testLogoutRetriesRevoke)
 
 	// İSTEMCİ KOPSA DA AİLE ÖLMELİ: sekme kapanırken atılan çıkış isteğinde (istemci onu
 	// keepalive ile yolluyor) bağlantı cevap dönmeden kopabilir. handleLogout iptali
@@ -346,33 +310,81 @@ func TestHandleRefreshAndLogout(t *testing.T) {
 	// iptal olur, DB'deki iptal transaction'ı kesilir ve "çıkış yaptım" diyen kullanıcının
 	// ailesi mutlak tavana kadar yaşar. İddianın mutantı öldüren kısmı ctx.Err()==nil:
 	// sahte servis context'i umursamadığı için durum kodu/çerez tek başına fark etmez.
-	t.Run("istemci bağlantıyı koparsa iptal yine de tamamlanır", func(t *testing.T) {
-		svc := &fakeAuth{}
-		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(""))
-		req.AddCookie(refreshCookie("tok"))
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel() // istemci koptu
-		req = req.WithContext(ctx)
+	t.Run("istemci bağlantıyı koparsa iptal yine de tamamlanır", testLogoutSurvivesClientDisconnect)
+}
 
-		rec := httptest.NewRecorder()
-		handleLogout(svc, testCookies).ServeHTTP(rec, req)
+// testRefreshIgnoresBodyToken: TestHandleRefreshAndLogout içindeki "çerez yok, token gövdede → 401 + servis çağrılmaz" alt testi.
+func testRefreshIgnoresBodyToken(t *testing.T) {
+	svc := &fakeAuth{}
+	rec := do(t, handleRefresh(svc, testCookies), http.MethodPost, "/", `{"refresh_token":"gövdeden"}`)
+	if rec.Code != http.StatusUnauthorized || errorCode(t, rec) != "invalid_token" {
+		t.Fatalf("401 invalid_token bekleniyordu: %d %s", rec.Code, rec.Body)
+	}
+	if svc.gotToken != "" {
+		t.Errorf("servis çağrılmamalıydı, iletilen token %q", svc.gotToken)
+	}
+	assertClearingCookie(t, rec, testCookies)
+}
 
-		if svc.logoutCalls != 1 {
-			t.Fatalf("Logout 1 kez çağrılmalıydı, %d", svc.logoutCalls)
-		}
-		if svc.logoutCtxErr != nil {
-			t.Errorf("Logout iptal EDİLMEMİŞ bir context ile çağrılmalıydı, gelen: %v", svc.logoutCtxErr)
-		}
-		// Kopma bağımsızlığı context'i SÜRESİZ bırakmak pahasına alınmamalı: 5 sn'lik bütçe
-		// (ve onunla birlikte "sızan goroutine yok" güvencesi) de yerinde durmalı.
-		if !svc.logoutCtxDeadline {
-			t.Error("Logout context'i zaman sınırlı olmalıydı (5 sn'lik bütçe)")
-		}
-		if rec.Code != http.StatusNoContent {
-			t.Errorf("204 bekleniyordu: %d", rec.Code)
-		}
-		assertClearingCookie(t, rec, testCookies)
-	})
+// testLogoutServiceErrorKeepsCookie: TestHandleRefreshAndLogout içindeki "logout servis hatası → 500 ve çerez KORUNUR (yeniden deneme anahtarsız kalmasın)" alt testi.
+func testLogoutServiceErrorKeepsCookie(t *testing.T) {
+	noLogoutBackoff(t)
+	svc := &fakeAuth{err: errors.New("db")}
+	rec := doAuth(t, handleLogout(svc, testCookies), http.MethodPost, "/", "", refreshCookie("tok"))
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("500 bekleniyordu: %d", rec.Code)
+	}
+	if ck := responseCookie(rec, testCookies.name); ck != nil {
+		t.Errorf("500'de çerez SİLİNMEMELİ, gelen Set-Cookie: %q", ck)
+	}
+	// Sunucu pes etmeden önce kendi kendini onarmayı dener (ilk deneme + 2 tekrar).
+	if svc.logoutCalls != len(logoutRevokeBackoff)+1 {
+		t.Errorf("iptal %d kez denenmeliydi, %d kez denendi", len(logoutRevokeBackoff)+1, svc.logoutCalls)
+	}
+}
+
+// testLogoutRetriesRevoke: TestHandleRefreshAndLogout içindeki "iptal ilk denemede patlarsa yeniden denenir, tutunca 204 + silme çerezi" alt testi.
+func testLogoutRetriesRevoke(t *testing.T) {
+	noLogoutBackoff(t)
+	svc := &fakeAuth{logoutErrs: []error{errors.New("db geçici")}} // 2. çağrı nil döner
+	rec := doAuth(t, handleLogout(svc, testCookies), http.MethodPost, "/", "", refreshCookie("tok"))
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("204 bekleniyordu: %d %s", rec.Code, rec.Body)
+	}
+	if svc.logoutCalls != 2 {
+		t.Errorf("iptal 2 kez denenmeliydi, %d", svc.logoutCalls)
+	}
+	// Aile gerçekten öldüğü için çerez artık ölü bir sır: silinir.
+	assertClearingCookie(t, rec, testCookies)
+}
+
+// testLogoutSurvivesClientDisconnect: TestHandleRefreshAndLogout içindeki "istemci bağlantıyı koparsa iptal yine de tamamlanır" alt testi.
+func testLogoutSurvivesClientDisconnect(t *testing.T) {
+	svc := &fakeAuth{}
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(""))
+	req.AddCookie(refreshCookie("tok"))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // istemci koptu
+	req = req.WithContext(ctx)
+
+	rec := httptest.NewRecorder()
+	handleLogout(svc, testCookies).ServeHTTP(rec, req)
+
+	if svc.logoutCalls != 1 {
+		t.Fatalf("Logout 1 kez çağrılmalıydı, %d", svc.logoutCalls)
+	}
+	if svc.logoutCtxErr != nil {
+		t.Errorf("Logout iptal EDİLMEMİŞ bir context ile çağrılmalıydı, gelen: %v", svc.logoutCtxErr)
+	}
+	// Kopma bağımsızlığı context'i SÜRESİZ bırakmak pahasına alınmamalı: 5 sn'lik bütçe
+	// (ve onunla birlikte "sızan goroutine yok" güvencesi) de yerinde durmalı.
+	if !svc.logoutCtxDeadline {
+		t.Error("Logout context'i zaman sınırlı olmalıydı (5 sn'lik bütçe)")
+	}
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("204 bekleniyordu: %d", rec.Code)
+	}
+	assertClearingCookie(t, rec, testCookies)
 }
 
 // TestSleepCtxRespectsBudget: sleepCtx'in İKİ dalı da doğrudan sınanır.
@@ -505,40 +517,14 @@ func TestHandleLoginRevokesOldCookie(t *testing.T) {
 	sess := auth.Session{AccessToken: "acc", RefreshToken: "yeni-refresh", User: sampleUser}
 
 	t.Run("eski çerezin ailesi iptal edilir", func(t *testing.T) {
-		svc := &fakeAuth{session: sess}
-		rec := doAuth(t, handleLogin(svc, testCookies), http.MethodPost, "/api/auth/login", body, refreshCookie("eski-refresh"))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("200 bekleniyordu: %d %s", rec.Code, rec.Body)
-		}
-		if svc.gotToken != "eski-refresh" {
-			t.Errorf("Logout eski çerez değeriyle çağrılmalıydı, gelen %q", svc.gotToken)
-		}
-		if ck := responseCookie(rec, testCookies.name); ck == nil || ck.Value != "yeni-refresh" {
-			t.Errorf("cevap YENİ çerezi taşımalı: %v", ck)
-		}
+		testLoginRevokesOldFamily(t, sess, body)
 	})
 	t.Run("çerezsiz girişte iptal denenmez", func(t *testing.T) {
-		svc := &fakeAuth{session: sess}
-		if rec := do(t, handleLogin(svc, testCookies), http.MethodPost, "/api/auth/login", body); rec.Code != http.StatusOK {
-			t.Fatalf("200 bekleniyordu: %d %s", rec.Code, rec.Body)
-		}
-		if svc.gotToken != "" {
-			t.Errorf("Logout çağrılmamalıydı, gelen %q", svc.gotToken)
-		}
+		testLoginWithoutCookieSkipsRevoke(t, sess, body)
 	})
 	// Yanlış parola başkasının oturumunu ÖLDÜREMEMELİ: iptal yalnız başarılı girişte.
 	t.Run("başarısız girişte iptal denenmez", func(t *testing.T) {
-		svc := &fakeAuth{err: auth.ErrInvalidCredentials}
-		rec := doAuth(t, handleLogin(svc, testCookies), http.MethodPost, "/api/auth/login", body, refreshCookie("eski-refresh"))
-		if rec.Code != http.StatusUnauthorized {
-			t.Fatalf("401 bekleniyordu: %d %s", rec.Code, rec.Body)
-		}
-		if svc.gotToken != "" {
-			t.Errorf("Logout çağrılmamalıydı, gelen %q", svc.gotToken)
-		}
-		if ck := responseCookie(rec, testCookies.name); ck != nil {
-			t.Errorf("başarısız giriş çerez YAZMAMALI: %v", ck)
-		}
+		testFailedLoginSkipsRevoke(t, body)
 	})
 	// EN İYİ ÇABA'nın sınandığı yer burası: iptal PATLASA da giriş başarılıdır. Bu dala
 	// kazara bir return/writeInternalError girseydi (ör. "hatayı yutma, bildir" refleksiyle),
@@ -549,20 +535,66 @@ func TestHandleLoginRevokesOldCookie(t *testing.T) {
 	t.Run("iptal patlasa da giriş başarılı: 200 + yeni çerez", func(t *testing.T) {
 		// Hata logoutErrs ile veriliyor, fakeAuth.err ile DEĞİL: err olsaydı aynı hata
 		// Login'den de dönerdi ve test, iptalin değil girişin hatasını sınardı.
-		svc := &fakeAuth{session: sess, logoutErrs: []error{errors.New("db")}}
-		rec := doAuth(t, handleLogin(svc, testCookies), http.MethodPost, "/api/auth/login", body, refreshCookie("eski-refresh"))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("iptal patlasa da 200 bekleniyordu: %d %s", rec.Code, rec.Body)
-		}
-		if svc.logoutCalls != 1 {
-			t.Errorf("iptal bir kez denenmeliydi, %d kez denendi", svc.logoutCalls)
-		}
-		// Asıl kırılma noktası: hata dalından erken dönülseydi Set-Cookie hiç yazılmazdı ve
-		// kullanıcı 200 alsa bile bir sonraki yenilemede oturumunu kaybederdi.
-		if ck := responseCookie(rec, testCookies.name); ck == nil || ck.Value != "yeni-refresh" {
-			t.Errorf("cevap YENİ refresh çerezini taşımalı: %v", ck)
-		}
+		testLoginSurvivesRevokeFailure(t, sess, body)
 	})
+}
+
+// testLoginRevokesOldFamily: TestHandleLoginRevokesOldCookie içindeki "eski çerezin ailesi iptal edilir" alt testi.
+func testLoginRevokesOldFamily(t *testing.T, sess auth.Session, body string) {
+	svc := &fakeAuth{session: sess}
+	rec := doAuth(t, handleLogin(svc, testCookies), http.MethodPost, "/api/auth/login", body, refreshCookie("eski-refresh"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("200 bekleniyordu: %d %s", rec.Code, rec.Body)
+	}
+	if svc.gotToken != "eski-refresh" {
+		t.Errorf("Logout eski çerez değeriyle çağrılmalıydı, gelen %q", svc.gotToken)
+	}
+	if ck := responseCookie(rec, testCookies.name); ck == nil || ck.Value != "yeni-refresh" {
+		t.Errorf("cevap YENİ çerezi taşımalı: %v", ck)
+	}
+}
+
+// testLoginWithoutCookieSkipsRevoke: TestHandleLoginRevokesOldCookie içindeki "çerezsiz girişte iptal denenmez" alt testi.
+func testLoginWithoutCookieSkipsRevoke(t *testing.T, sess auth.Session, body string) {
+	svc := &fakeAuth{session: sess}
+	if rec := do(t, handleLogin(svc, testCookies), http.MethodPost, "/api/auth/login", body); rec.Code != http.StatusOK {
+		t.Fatalf("200 bekleniyordu: %d %s", rec.Code, rec.Body)
+	}
+	if svc.gotToken != "" {
+		t.Errorf("Logout çağrılmamalıydı, gelen %q", svc.gotToken)
+	}
+}
+
+// testFailedLoginSkipsRevoke: TestHandleLoginRevokesOldCookie içindeki "başarısız girişte iptal denenmez" alt testi.
+func testFailedLoginSkipsRevoke(t *testing.T, body string) {
+	svc := &fakeAuth{err: auth.ErrInvalidCredentials}
+	rec := doAuth(t, handleLogin(svc, testCookies), http.MethodPost, "/api/auth/login", body, refreshCookie("eski-refresh"))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("401 bekleniyordu: %d %s", rec.Code, rec.Body)
+	}
+	if svc.gotToken != "" {
+		t.Errorf("Logout çağrılmamalıydı, gelen %q", svc.gotToken)
+	}
+	if ck := responseCookie(rec, testCookies.name); ck != nil {
+		t.Errorf("başarısız giriş çerez YAZMAMALI: %v", ck)
+	}
+}
+
+// testLoginSurvivesRevokeFailure: TestHandleLoginRevokesOldCookie içindeki "iptal patlasa da giriş başarılı: 200 + yeni çerez" alt testi.
+func testLoginSurvivesRevokeFailure(t *testing.T, sess auth.Session, body string) {
+	svc := &fakeAuth{session: sess, logoutErrs: []error{errors.New("db")}}
+	rec := doAuth(t, handleLogin(svc, testCookies), http.MethodPost, "/api/auth/login", body, refreshCookie("eski-refresh"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("iptal patlasa da 200 bekleniyordu: %d %s", rec.Code, rec.Body)
+	}
+	if svc.logoutCalls != 1 {
+		t.Errorf("iptal bir kez denenmeliydi, %d kez denendi", svc.logoutCalls)
+	}
+	// Asıl kırılma noktası: hata dalından erken dönülseydi Set-Cookie hiç yazılmazdı ve
+	// kullanıcı 200 alsa bile bir sonraki yenilemede oturumunu kaybederdi.
+	if ck := responseCookie(rec, testCookies.name); ck == nil || ck.Value != "yeni-refresh" {
+		t.Errorf("cevap YENİ refresh çerezini taşımalı: %v", ck)
+	}
 }
 
 // TestReadRefreshCookieRejections: servise HİÇ gitmeden 401 verilen çerez biçimleri.
@@ -646,44 +678,50 @@ func TestDuplicateRefreshCookieWarns(t *testing.T) {
 // (Ad ayarlı olmasaydı aynı makinedeki compose ve kind yığınları tek "localhost" çerez
 // kavanozunu paylaşıp birbirinin oturumunu ezerdi — çerezler PORT'a göre kapsanmaz.)
 func TestRefreshCookieSettings(t *testing.T) {
-	t.Run("COOKIE_NAME hem yazmada hem okumada kullanılır", func(t *testing.T) {
-		cookies := cookieSettings{name: "bookhub_refresh_k8s", secure: true}
-		svc := &fakeAuth{session: auth.Session{AccessToken: "acc", RefreshToken: "r1", User: sampleUser}}
-
-		// Varsayılan adla gelen çerez artık "bizim" çerezimiz DEĞİL → 401.
-		rec := doAuth(t, handleRefresh(svc, cookies), http.MethodPost, "/", "", &http.Cookie{Name: "bookhub_refresh", Value: "eski"})
-		if rec.Code != http.StatusUnauthorized || svc.gotToken != "" {
-			t.Errorf("başka adlı çerez okunmamalı: %d (token %q)", rec.Code, svc.gotToken)
-		}
-		if ck := responseCookie(rec, "bookhub_refresh_k8s"); ck == nil {
-			t.Errorf("silme çerezi YAPILANDIRILMIŞ adla yazılmalı: %v", rec.Header().Values("Set-Cookie"))
-		}
-
-		rec = doAuth(t, handleRefresh(svc, cookies), http.MethodPost, "/", "", &http.Cookie{Name: "bookhub_refresh_k8s", Value: "dogru"})
-		if rec.Code != http.StatusOK || svc.gotToken != "dogru" {
-			t.Fatalf("yapılandırılmış adlı çerez okunmalı: %d (token %q)", rec.Code, svc.gotToken)
-		}
-		if ck := responseCookie(rec, "bookhub_refresh_k8s"); ck == nil || ck.Value != "r1" {
-			t.Errorf("yeni çerez yapılandırılmış adla yazılmalı: %v", ck)
-		}
-	})
+	t.Run("COOKIE_NAME hem yazmada hem okumada kullanılır", testCookieNameOnReadAndWrite)
 
 	// COOKIE_SECURE=false YALNIZ lokal içindir (ör. Safari'de düz http denemesi): Secure
 	// özniteliği olmayan bir çerez, HTTPS olmayan bir bağlantıda düz metin gider.
-	t.Run("COOKIE_SECURE=false → Secure yok (silme çerezinde de)", func(t *testing.T) {
-		cookies := cookieSettings{name: "bookhub_refresh", secure: false}
-		svc := &fakeAuth{session: auth.Session{AccessToken: "acc", RefreshToken: "r1", User: sampleUser}}
+	t.Run("COOKIE_SECURE=false → Secure yok (silme çerezinde de)", testCookieSecureOff)
+}
 
-		rec := do(t, handleLogin(svc, cookies), http.MethodPost, "/api/auth/login", `{"email":"a@b.co","password":"x"}`)
-		ck := responseCookie(rec, cookies.name)
-		if ck == nil || ck.Secure {
-			t.Errorf("Secure olmamalı: %v", ck)
-		}
-		if ck != nil && !ck.HttpOnly {
-			t.Error("Secure kapalıyken bile HttpOnly durmalı")
-		}
-		assertClearingCookie(t, do(t, handleLogout(svc, cookies), http.MethodPost, "/", ""), cookies)
-	})
+// testCookieNameOnReadAndWrite: TestRefreshCookieSettings içindeki "COOKIE_NAME hem yazmada hem okumada kullanılır" alt testi.
+func testCookieNameOnReadAndWrite(t *testing.T) {
+	cookies := cookieSettings{name: "bookhub_refresh_k8s", secure: true}
+	svc := &fakeAuth{session: auth.Session{AccessToken: "acc", RefreshToken: "r1", User: sampleUser}}
+
+	// Varsayılan adla gelen çerez artık "bizim" çerezimiz DEĞİL → 401.
+	rec := doAuth(t, handleRefresh(svc, cookies), http.MethodPost, "/", "", &http.Cookie{Name: "bookhub_refresh", Value: "eski"})
+	if rec.Code != http.StatusUnauthorized || svc.gotToken != "" {
+		t.Errorf("başka adlı çerez okunmamalı: %d (token %q)", rec.Code, svc.gotToken)
+	}
+	if responseCookie(rec, "bookhub_refresh_k8s") == nil {
+		t.Errorf("silme çerezi YAPILANDIRILMIŞ adla yazılmalı: %v", rec.Header().Values("Set-Cookie"))
+	}
+
+	rec = doAuth(t, handleRefresh(svc, cookies), http.MethodPost, "/", "", &http.Cookie{Name: "bookhub_refresh_k8s", Value: "dogru"})
+	if rec.Code != http.StatusOK || svc.gotToken != "dogru" {
+		t.Fatalf("yapılandırılmış adlı çerez okunmalı: %d (token %q)", rec.Code, svc.gotToken)
+	}
+	if ck := responseCookie(rec, "bookhub_refresh_k8s"); ck == nil || ck.Value != "r1" {
+		t.Errorf("yeni çerez yapılandırılmış adla yazılmalı: %v", ck)
+	}
+}
+
+// testCookieSecureOff: TestRefreshCookieSettings içindeki "COOKIE_SECURE=false → Secure yok (silme çerezinde de)" alt testi.
+func testCookieSecureOff(t *testing.T) {
+	cookies := cookieSettings{name: "bookhub_refresh", secure: false}
+	svc := &fakeAuth{session: auth.Session{AccessToken: "acc", RefreshToken: "r1", User: sampleUser}}
+
+	rec := do(t, handleLogin(svc, cookies), http.MethodPost, "/api/auth/login", `{"email":"a@b.co","password":"x"}`)
+	ck := responseCookie(rec, cookies.name)
+	if ck == nil || ck.Secure {
+		t.Errorf("Secure olmamalı: %v", ck)
+	}
+	if ck != nil && !ck.HttpOnly {
+		t.Error("Secure kapalıyken bile HttpOnly durmalı")
+	}
+	assertClearingCookie(t, do(t, handleLogout(svc, cookies), http.MethodPost, "/", ""), cookies)
 }
 
 // TestRouterWiresCookieSettings: config'ten gelen deps.cookies GERÇEKTEN Set-Cookie'ye
@@ -698,28 +736,33 @@ func TestRouterWiresCookieSettings(t *testing.T) {
 	}
 	for _, c := range tests {
 		t.Run(c.name, func(t *testing.T) {
-			svc := &fakeAuth{session: auth.Session{AccessToken: "acc", RefreshToken: "r1", User: sampleUser}}
-			h := newRouter(deps{auth: svc, cookies: c})
-
-			rec := doAuth(t, h, http.MethodPost, "/api/auth/login", `{"email":"a@b.co","password":"x"}`)
-			ck := responseCookie(rec, c.name)
-			if ck == nil {
-				t.Fatalf("router yapılandırılmış adla çerez yazmalı: %v", rec.Header().Values("Set-Cookie"))
-			}
-			// Path yine sabitle değil değeriyle sınanır (bkz. TestHandleLoginSetsRefreshCookie).
-			if ck.Secure != c.secure || !ck.HttpOnly || ck.SameSite != http.SameSiteStrictMode || ck.Path != "/api/auth" {
-				t.Errorf("router çerez ayarlarını olduğu gibi geçirmeli: %q", ck)
-			}
-
-			// Okuma tarafı da aynı adı kullanmalı (yoksa yenileme hep 401 olurdu).
-			rec = doAuth(t, h, http.MethodPost, "/api/auth/refresh", "", &http.Cookie{Name: c.name, Value: "tok"})
-			if rec.Code != http.StatusOK || svc.gotToken != "tok" {
-				t.Fatalf("yapılandırılmış adlı çerez okunmalı: %d (token %q)", rec.Code, svc.gotToken)
-			}
-			if ck := responseCookie(rec, c.name); ck == nil || ck.Secure != c.secure {
-				t.Errorf("yenilenen çerez de aynı Secure değerini taşımalı: %v", ck)
-			}
+			runCookieWiringCase(t, c)
 		})
+	}
+}
+
+// runCookieWiringCase: TestRouterWiresCookieSettings içindeki tablo satırlarının (döngünün) alt testi.
+func runCookieWiringCase(t *testing.T, c cookieSettings) {
+	svc := &fakeAuth{session: auth.Session{AccessToken: "acc", RefreshToken: "r1", User: sampleUser}}
+	h := newRouter(deps{auth: svc, cookies: c})
+
+	rec := doAuth(t, h, http.MethodPost, "/api/auth/login", `{"email":"a@b.co","password":"x"}`)
+	ck := responseCookie(rec, c.name)
+	if ck == nil {
+		t.Fatalf("router yapılandırılmış adla çerez yazmalı: %v", rec.Header().Values("Set-Cookie"))
+	}
+	// Path yine sabitle değil değeriyle sınanır (bkz. TestHandleLoginSetsRefreshCookie).
+	if ck.Secure != c.secure || !ck.HttpOnly || ck.SameSite != http.SameSiteStrictMode || ck.Path != "/api/auth" {
+		t.Errorf("router çerez ayarlarını olduğu gibi geçirmeli: %q", ck)
+	}
+
+	// Okuma tarafı da aynı adı kullanmalı (yoksa yenileme hep 401 olurdu).
+	rec = doAuth(t, h, http.MethodPost, "/api/auth/refresh", "", &http.Cookie{Name: c.name, Value: "tok"})
+	if rec.Code != http.StatusOK || svc.gotToken != "tok" {
+		t.Fatalf("yapılandırılmış adlı çerez okunmalı: %d (token %q)", rec.Code, svc.gotToken)
+	}
+	if ck := responseCookie(rec, c.name); ck == nil || ck.Secure != c.secure {
+		t.Errorf("yenilenen çerez de aynı Secure değerini taşımalı: %v", ck)
 	}
 }
 
@@ -749,14 +792,7 @@ func TestHandleRefreshReuse(t *testing.T) {
 		return doAuth(t, newRouter(deps{auth: &fakeAuth{err: err}, cookies: testCookies}), http.MethodPost, "/api/auth/refresh", "", refreshCookie(token))
 	}
 	warnLines := func(buf *bytes.Buffer) []map[string]any {
-		t.Helper()
-		var out []map[string]any
-		for _, l := range logLines(t, buf) {
-			if l["level"] == "WARN" {
-				out = append(out, l)
-			}
-		}
-		return out
+		return warnLogLines(t, buf)
 	}
 
 	buf := captureLogs(t)
@@ -804,15 +840,29 @@ func TestHandleRefreshReuse(t *testing.T) {
 	}
 }
 
+// warnLogLines: tampondaki JSON günlük satırlarından WARN düzeyinde olanları döner (TestHandleRefreshReuse).
+func warnLogLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, l := range logLines(t, buf) {
+		if l["level"] == "WARN" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+type meRouterCase struct {
+	name       string
+	header     string // ham Authorization başlığı
+	svcErr     error
+	wantStatus int
+	wantCode   string
+}
+
 // TestMeThroughRouter: /api/auth/me gerçek router + requireAuth zinciriyle.
 func TestMeThroughRouter(t *testing.T) {
-	tests := []struct {
-		name       string
-		header     string // ham Authorization başlığı
-		svcErr     error
-		wantStatus int
-		wantCode   string
-	}{
+	tests := []meRouterCase{
 		{name: "başlık yok → 401", wantStatus: http.StatusUnauthorized, wantCode: "missing_token"},
 		{name: "Basic şema → 401", header: "Basic YWxpOjEyMw==", wantStatus: http.StatusUnauthorized, wantCode: "missing_token"},
 		{name: "boş Bearer → 401", header: "Bearer ", wantStatus: http.StatusUnauthorized, wantCode: "missing_token"},
@@ -823,33 +873,38 @@ func TestMeThroughRouter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := &fakeAuth{user: sampleUser, err: tt.svcErr}
-			h := newRouter(deps{auth: svc, tokens: fakeVerifier{}})
-			req := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
-			if tt.header != "" {
-				req.Header.Set("Authorization", tt.header)
-			}
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
-
-			if rec.Code != tt.wantStatus {
-				t.Fatalf("status: istenen %d, gelen %d (%s)", tt.wantStatus, rec.Code, rec.Body)
-			}
-			if tt.wantStatus == http.StatusUnauthorized && rec.Header().Get("WWW-Authenticate") == "" {
-				t.Error("401 cevabı WWW-Authenticate başlığı taşımalı (RFC 6750)")
-			}
-			if tt.wantCode != "" {
-				if got := errorCode(t, rec); got != tt.wantCode {
-					t.Errorf("code: istenen %q, gelen %q", tt.wantCode, got)
-				}
-				return
-			}
-			if svc.gotUserID != 7 {
-				t.Errorf("servis token'daki kullanıcıyla çağrılmalı, gelen %d", svc.gotUserID)
-			}
-			assertUserKeys(t, rec.Body.Bytes())
+			runMeRouterCase(t, tt)
 		})
 	}
+}
+
+// runMeRouterCase: TestMeThroughRouter içindeki tablo satırlarının (döngünün) alt testi.
+func runMeRouterCase(t *testing.T, tt meRouterCase) {
+	svc := &fakeAuth{user: sampleUser, err: tt.svcErr}
+	h := newRouter(deps{auth: svc, tokens: fakeVerifier{}})
+	req := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+	if tt.header != "" {
+		req.Header.Set("Authorization", tt.header)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != tt.wantStatus {
+		t.Fatalf("status: istenen %d, gelen %d (%s)", tt.wantStatus, rec.Code, rec.Body)
+	}
+	if tt.wantStatus == http.StatusUnauthorized && rec.Header().Get("WWW-Authenticate") == "" {
+		t.Error("401 cevabı WWW-Authenticate başlığı taşımalı (RFC 6750)")
+	}
+	if tt.wantCode != "" {
+		if got := errorCode(t, rec); got != tt.wantCode {
+			t.Errorf("code: istenen %q, gelen %q", tt.wantCode, got)
+		}
+		return
+	}
+	if svc.gotUserID != 7 {
+		t.Errorf("servis token'daki kullanıcıyla çağrılmalı, gelen %d", svc.gotUserID)
+	}
+	assertUserKeys(t, rec.Body.Bytes())
 }
 
 // TestHandleRefreshUnexpectedError: beklenmeyen servis hatası → 500 internal; hatanın
@@ -900,20 +955,22 @@ func TestHandleMeWithoutPrincipal(t *testing.T) {
 	}
 }
 
+type changePasswordCase struct {
+	name       string
+	header     string
+	body       string
+	svcErr     error
+	wantStatus int
+	wantCode   string
+}
+
 // TestHandleChangePassword: uç, servisin her hata türünü DOĞRU HTTP koduna çevirmeli.
 // En kritik satır "yanlış mevcut parola → 403": 401 verilseydi istemci (client.ts) onu
 // "access token bitti" sayıp /refresh'e gider, isteği tekrarlar ve kullanıcı gerçek nedeni
 // (parolayı yanlış yazdı) hiç görmezdi.
 func TestHandleChangePassword(t *testing.T) {
 	const valid = `{"current_password":"eski-parola","new_password":"yeni-parola"}`
-	tests := []struct {
-		name       string
-		header     string
-		body       string
-		svcErr     error
-		wantStatus int
-		wantCode   string
-	}{
+	tests := []changePasswordCase{
 		{name: "kimliksiz → 401 (servise hiç gitmez)", body: valid,
 			wantStatus: http.StatusUnauthorized, wantCode: "missing_token"},
 		{name: "yanlış mevcut parola → 403", header: "Bearer good-user", body: valid, svcErr: auth.ErrWrongPassword,
@@ -937,32 +994,37 @@ func TestHandleChangePassword(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := &fakeAuth{user: sampleUser, err: tt.svcErr}
-			h := newRouter(deps{auth: svc, tokens: fakeVerifier{}, cookies: testCookies})
-			req := httptest.NewRequest(http.MethodPost, "/api/auth/password", strings.NewReader(tt.body))
-			if tt.header != "" {
-				req.Header.Set("Authorization", tt.header)
-			}
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
-
-			if rec.Code != tt.wantStatus {
-				t.Fatalf("status: istenen %d, gelen %d (%s)", tt.wantStatus, rec.Code, rec.Body)
-			}
-			if tt.wantCode != "" {
-				if got := errorCode(t, rec); got != tt.wantCode {
-					t.Errorf("code: istenen %q, gelen %q", tt.wantCode, got)
-				}
-			}
-			// Başarısız hiçbir yol çerez YAZMAMALI: yazsaydı, parolası değişmemiş bir
-			// kullanıcının tarayıcısına sahte bir oturum çerezi konurdu.
-			if ck := responseCookie(rec, testCookies.name); ck != nil {
-				t.Errorf("hata yolunda Set-Cookie olmamalı: %q", ck)
-			}
-			if tt.header == "" && svc.gotNewPassword != "" {
-				t.Error("kimliksiz istek servise ulaşmamalı")
-			}
+			runChangePasswordCase(t, tt)
 		})
+	}
+}
+
+// runChangePasswordCase: TestHandleChangePassword içindeki tablo satırlarının (döngünün) alt testi.
+func runChangePasswordCase(t *testing.T, tt changePasswordCase) {
+	svc := &fakeAuth{user: sampleUser, err: tt.svcErr}
+	h := newRouter(deps{auth: svc, tokens: fakeVerifier{}, cookies: testCookies})
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/password", strings.NewReader(tt.body))
+	if tt.header != "" {
+		req.Header.Set("Authorization", tt.header)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != tt.wantStatus {
+		t.Fatalf("status: istenen %d, gelen %d (%s)", tt.wantStatus, rec.Code, rec.Body)
+	}
+	if tt.wantCode != "" {
+		if got := errorCode(t, rec); got != tt.wantCode {
+			t.Errorf("code: istenen %q, gelen %q", tt.wantCode, got)
+		}
+	}
+	// Başarısız hiçbir yol çerez YAZMAMALI: yazsaydı, parolası değişmemiş bir
+	// kullanıcının tarayıcısına sahte bir oturum çerezi konurdu.
+	if ck := responseCookie(rec, testCookies.name); ck != nil {
+		t.Errorf("hata yolunda Set-Cookie olmamalı: %q", ck)
+	}
+	if tt.header == "" && svc.gotNewPassword != "" {
+		t.Error("kimliksiz istek servise ulaşmamalı")
 	}
 }
 
@@ -1036,7 +1098,7 @@ func TestChangePasswordRateLimitIsSeparate(t *testing.T) {
 		t.Fatalf("ikinci parola denemesi 429 olmalı: %d", got)
 	}
 	// Parola kovası dolu ama LOGIN kovası dokunulmamış olmalı.
-	if got := post("/api/auth/login", `{"email":"a@b.co","password":"x"}`, ""); got == http.StatusTooManyRequests {
+	if post("/api/auth/login", `{"email":"a@b.co","password":"x"}`, "") == http.StatusTooManyRequests {
 		t.Error("login kotası parola denemelerinden etkilenmemeli")
 	}
 }

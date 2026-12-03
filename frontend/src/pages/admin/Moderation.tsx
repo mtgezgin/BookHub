@@ -118,7 +118,7 @@ export function Moderation() {
           ))}
         </div>
         <ErrorBox error={error ?? queue.error} className="mt-4" />
-        {page && page.items.length === 0 && <EmptyState icon={Inbox} title="Bu listede kitap yok." className="mt-4" />}
+        {page?.items.length === 0 && <EmptyState icon={Inbox} title="Bu listede kitap yok." className="mt-4" />}
         <ul aria-label="Moderasyon kuyruğu" className="mt-4 flex flex-col gap-3">
           {page?.items.map((b) => (
             <li key={b.id}>

@@ -9,7 +9,7 @@ import { BookCover } from "./BookCover";
  * Kapak dekoratif (BookCover aria-hidden); ekran okuyucu her öğeyi metinden okur: baskının adı
  * (görsel olarak gizli; kapakta zaten yazıyor), dil, yıl ve varsa çevirmen.
  */
-export function EditionStrip({ editions, author }: { editions: Edition[]; author: string }) {
+export function EditionStrip({ editions, author }: Readonly<{ editions: Edition[]; author: string }>) {
   const others = editions.filter((e) => !e.is_primary);
   if (others.length === 0) return null;
   return (
@@ -45,7 +45,7 @@ export function EditionStrip({ editions, author }: { editions: Edition[]; author
  * ("Türkçe baskı · Yediveren Yayınları"). Yalnız kitabın birden çok baskısı varsa: tek baskıda bilgi
  * taşımaz, kalabalık yapar.
  */
-export function PrimaryEditionNote({ editions }: { editions: Edition[] }) {
+export function PrimaryEditionNote({ editions }: Readonly<{ editions: Edition[] }>) {
   const primary = editions.find((e) => e.is_primary);
   if (!primary || editions.length < 2) return null;
   const text = [`${languageName(primary.language)} baskı`, primary.publisher].filter(Boolean).join(" · ");

@@ -26,9 +26,11 @@ func adminRouter(d deps) http.Handler {
 	})
 }
 
+type adminRoute struct{ method, path string }
+
 // adminRoutes, /api/admin altındaki TÜM rotalar. Yeni admin rotası eklenince buraya da
 // eklenmeli — eklenmezse korumasız kalma riski testsiz kalır.
-var adminRoutes = []struct{ method, path string }{
+var adminRoutes = []adminRoute{
 	{http.MethodGet, "/api/admin/books"},
 	{http.MethodPost, "/api/admin/books"},
 	{http.MethodGet, "/api/admin/books/1"},
@@ -62,32 +64,37 @@ func TestAdminRoutesAreGuarded(t *testing.T) {
 	h := newRouter(deps{tokens: fakeVerifier{}})
 	for _, rt := range adminRoutes {
 		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
-			cases := []struct {
-				name       string
-				token      string
-				wantStatus int
-				wantCode   string
-			}{
-				{"token yok", "", http.StatusUnauthorized, "missing_token"},
-				{"geçersiz token", "sahte", http.StatusUnauthorized, "invalid_token"},
-				{"USER token", "good-user", http.StatusForbidden, "forbidden"},
-			}
-			for _, c := range cases {
-				req := httptest.NewRequest(rt.method, rt.path, nil)
-				if c.token != "" {
-					req.Header.Set("Authorization", "Bearer "+c.token)
-				}
-				rec := httptest.NewRecorder()
-				h.ServeHTTP(rec, req)
-				if rec.Code != c.wantStatus {
-					t.Errorf("%s: status istenen %d, gelen %d (%s)", c.name, c.wantStatus, rec.Code, rec.Body)
-					continue
-				}
-				if got := errorCode(t, rec); got != c.wantCode {
-					t.Errorf("%s: code istenen %q, gelen %q", c.name, c.wantCode, got)
-				}
-			}
+			checkAdminRouteGuard(t, rt, h)
 		})
+	}
+}
+
+// checkAdminRouteGuard: TestAdminRoutesAreGuarded içindeki tablo satırlarının (döngünün) alt testi.
+func checkAdminRouteGuard(t *testing.T, rt adminRoute, h http.Handler) {
+	cases := []struct {
+		name       string
+		token      string
+		wantStatus int
+		wantCode   string
+	}{
+		{"token yok", "", http.StatusUnauthorized, "missing_token"},
+		{"geçersiz token", "sahte", http.StatusUnauthorized, "invalid_token"},
+		{"USER token", "good-user", http.StatusForbidden, "forbidden"},
+	}
+	for _, c := range cases {
+		req := httptest.NewRequest(rt.method, rt.path, nil)
+		if c.token != "" {
+			req.Header.Set("Authorization", "Bearer "+c.token)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.wantStatus {
+			t.Errorf("%s: status istenen %d, gelen %d (%s)", c.name, c.wantStatus, rec.Code, rec.Body)
+			continue
+		}
+		if got := errorCode(t, rec); got != c.wantCode {
+			t.Errorf("%s: code istenen %q, gelen %q", c.name, c.wantCode, got)
+		}
 	}
 }
 

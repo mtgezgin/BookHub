@@ -28,13 +28,22 @@ fail() {
 }
 warn() { echo "⚠ $1" >&2; }
 
+# bad_mode: MODE'a göre dallanan yerlerin varsayılan dalı. Betiğin sonundaki case bu yerlere yalnız
+# staged ve range'de gelir. Başka bir kipte gelinirse boş çıktı "kural uygulanmadı" demek olurdu
+# (ör. file_at boş dönünce Go sürümü kuralı sessizce atlanır); sessiz kalmak yerine dur.
+bad_mode() {
+	echo "checks.sh: '$MODE' kipinde staged/range'e özgü bir denetim çağrıldı" >&2
+	exit 2
+}
+
 # need <araç>: araç varsa 0. Yoksa CI'da hata, yerelde uyarı (1 döner, kontrol atlanır).
 need() {
-	command -v "$1" >/dev/null 2>&1 && return 0
+	local tool="$1"
+	command -v "$tool" >/dev/null 2>&1 && return 0
 	if [[ "$MODE" == range ]]; then
-		fail "$1 kurulu değil (CI'da zorunlu)"
+		fail "$tool kurulu değil (CI'da zorunlu)"
 	else
-		warn "$1 kurulu değil; bu kontrol atlandı (CI yine denetler). Kur: brew install $1"
+		warn "$tool kurulu değil; bu kontrol atlandı (CI yine denetler). Kur: brew install $tool"
 	fi
 	return 1
 }
@@ -48,30 +57,37 @@ changes() {
 	# Üç nokta: PR'da base, dal açıldıktan sonra ilerlemiş main olabilir; yalnız dalın KENDİ
 	# değişiklikleri (ortak ata → head) denetlenir.
 	range) git diff --name-status -M "$BASE...$HEAD" ;;
+	*) bad_mode ;;
 	esac
 }
 
 # blob_at <yol>: denetlenen hâlin blob kimliği (staged'de index, range'de HEAD).
 blob_at() {
+	local path="$1"
 	case "$MODE" in
-	staged) git rev-parse -q --verify ":$1" || true ;;
-	range) git rev-parse -q --verify "$HEAD:$1" || true ;;
+	staged) git rev-parse -q --verify ":$path" || true ;;
+	range) git rev-parse -q --verify "$HEAD:$path" || true ;;
+	*) bad_mode ;;
 	esac
 }
 
 # tree_files <klasör/>: denetlenen ağaçtaki dosyalar (staged'de index, range'de HEAD).
 tree_files() {
+	local dir="$1"
 	case "$MODE" in
-	staged) git ls-files -- "$1" ;;
-	range) git ls-tree -r --name-only "$HEAD" -- "$1" ;;
+	staged) git ls-files -- "$dir" ;;
+	range) git ls-tree -r --name-only "$HEAD" -- "$dir" ;;
+	*) bad_mode ;;
 	esac
 }
 
 # file_at <yol>: denetlenen hâl — staged'de index, range'de HEAD, ikisi de yoksa boş.
 file_at() {
+	local path="$1"
 	case "$MODE" in
-	staged) git show ":$1" 2>/dev/null || true ;;
-	range) git show "$HEAD:$1" 2>/dev/null || true ;;
+	staged) git show ":$path" 2>/dev/null || true ;;
+	range) git show "$HEAD:$path" 2>/dev/null || true ;;
+	*) bad_mode ;;
 	esac
 }
 
@@ -81,10 +97,9 @@ check_forbidden_paths() {
 	while IFS=$'\t' read -r status path new; do
 		[[ "$status" == D* ]] && continue
 		[[ -n "${new:-}" ]] && path="$new"
-		case "$path" in
-		supabase/* | */supabase/*)
-			fail "yasak yol: $path — Supabase'in GitHub entegrasyonu supabase/ klasörünü canlı veritabanına uygulayabilir" ;;
-		esac
+		if [[ "$path" == supabase/* || "$path" == */supabase/* ]]; then
+			fail "yasak yol: $path — Supabase'in GitHub entegrasyonu supabase/ klasörünü canlı veritabanına uygulayabilir"
+		fi
 		local base="${path##*/}"
 		if [[ "$base" == .env || ("$base" == .env.* && "$base" != .env.example) ]]; then
 			fail "yasak yol: $path — sırlar repoya girmez; yalnız .env.example (herkese açık dev değerleri)"
@@ -141,22 +156,29 @@ check_migrations() {
 }
 
 # released <yol>: dosya canlıda (origin/release'te) var mı.
-released() { git cat-file -e "origin/release:$1" 2>/dev/null; }
+released() {
+	local path="$1"
+	git cat-file -e "origin/release:$path" 2>/dev/null
+}
 
 # same_as_release <yol>: denetlenen hâl canlıdakiyle birebir aynı mı.
-same_as_release() { [[ "$(blob_at "$1")" == "$(git rev-parse "origin/release:$1")" ]]; }
+same_as_release() {
+	local path="$1"
+	[[ "$(blob_at "$path")" == "$(git rev-parse "origin/release:$path")" ]]
+}
 
 # check_added_migration <yol> <kullanılmış numaralar>: dala yeni gelen (eklenen ya da taşınan) dosya.
 check_added_migration() {
-	if released "$1"; then
+	local path="$1" taken="$2"
+	if released "$path"; then
 		# main'i dala birleştirirken canlıdaki dosya da "eklenmiş" görünür: numara zaten onun; yalnız
 		# içerik canlıdakiyle aynı kalmalı.
-		if ! same_as_release "$1"; then
-			fail "canlıya çıkmış migration değişmez: $1 — düzeltme yeni bir migration'dır"
+		if ! same_as_release "$path"; then
+			fail "canlıya çıkmış migration değişmez: $path — düzeltme yeni bir migration'dır"
 		fi
 	else
-		check_migration_number "$1" "$2"
-		check_migration_order "$1"
+		check_migration_number "$path" "$taken"
+		check_migration_order "$path"
 	fi
 }
 
@@ -165,10 +187,11 @@ check_added_migration() {
 # birleşen bir 0014 canlıya uygulanamaz ve yayın durur. Dosya zaten main'deyse (main'i dala
 # birleştirirken "eklenmiş" görünür) numara onundur; denetlenmez.
 check_migration_order() {
-	local name="${1##*/}" num max=0 ref n gone
+	local path="$1"
+	local name="${path##*/}" num max=0 ref n gone
 	num="${name%%_*}"
 	[[ "$num" =~ ^[0-9]+$ ]] || return 0
-	if git cat-file -e "origin/main:$1" 2>/dev/null; then return 0; fi
+	if git cat-file -e "origin/main:$path" 2>/dev/null; then return 0; fi
 	# Bu değişikliğin sildiği ya da taşıdığı yollar sayılmaz: main'deki yayınlanmamış bir migration'ı
 	# yeniden adlandırmak, kendi eski adıyla yarışmasın.
 	gone="$(awk -F'	' '$1 ~ /^[DR]/ {print $2}' <<<"$CHANGES")"
@@ -179,22 +202,23 @@ check_migration_order() {
 		done < <(git ls-tree --name-only "$ref" backend/migrations/ | { grep -vxF -e "${gone:-/}" || true; } | sed -nE 's|^backend/migrations/([0-9]+)_[^/]*\.sql$|\1|p')
 	done
 	if ((10#$num <= max)); then
-		fail "migration numarası sıra dışı: $1 ($num) — main ve canlıdaki en büyük numara $max; daha büyük bir numara al (goose sırasız migration'ı reddeder)"
+		fail "migration numarası sıra dışı: $path ($num) — main ve canlıdaki en büyük numara $max; daha büyük bir numara al (goose sırasız migration'ı reddeder)"
 	fi
 }
 
 # check_migration_number <yol> <"numara yol" satırları>: numara başka bir dosyada kullanılmış mı (aynı
 # yoldaki dosya kendisidir; main'i birleştirirken gelir).
 check_migration_number() {
-	local name="${1##*/}" num n p
+	local path="$1" taken="$2"
+	local name="${path##*/}" num n p
 	num="${name%%_*}"
 	[[ "$num" =~ ^[0-9]+$ ]] || return 0
 	while read -r n p; do
-		if [[ -n "$n" && "$p" != "$1" ]] && ((10#$n == 10#$num)); then
-			fail "migration numarası kullanılmış: $1 ($num, $p) — yeni bir numara al"
+		if [[ -n "$n" && "$p" != "$path" ]] && ((10#$n == 10#$num)); then
+			fail "migration numarası kullanılmış: $path ($num, $p) — yeni bir numara al"
 			return
 		fi
-	done <<<"$2"
+	done <<<"$taken"
 }
 
 # Kural: commit mesajında atlama bayrağı olmaz; Northflank aynı push'taki tek bir bayrak yüzünden
@@ -274,6 +298,7 @@ check_telemetry_privacy() {
 	case "$MODE" in
 	staged) hits="$(git grep --cached -nE "$pattern" -- 'backend/*.go' ':!backend/*_test.go' 2>/dev/null || true)" ;;
 	range) hits="$(git grep -nE "$pattern" "$HEAD" -- 'backend/*.go' ':!backend/*_test.go' 2>/dev/null || true)" ;;
+	*) bad_mode ;;
 	esac
 	if [[ -n "$hits" ]]; then
 		fail "telemetri istek verisi taşıyabilir (izler sorgu dizesi, SQL argümanı, Redis anahtarı içermez): $(head -n 3 <<<"$hits" | tr '\n' ' ')"
@@ -293,6 +318,7 @@ check_raw_html() {
 	case "$MODE" in
 	staged) hits="$(git grep --cached -nE "$pattern" -- 'frontend/src/*.ts' 'frontend/src/*.tsx' 2>/dev/null || true)" ;;
 	range) hits="$(git grep -nE "$pattern" "$HEAD" -- 'frontend/src/*.ts' 'frontend/src/*.tsx' 2>/dev/null || true)" ;;
+	*) bad_mode ;;
 	esac
 	if [[ -n "$hits" ]]; then
 		fail "arayüz ham HTML basıyor (metin React öğesi olarak çizilir, HTML olarak değil): $(head -n 3 <<<"$hits" | tr '\n' ' ')"
@@ -308,6 +334,7 @@ check_action_pinning() {
 	case "$MODE" in
 	staged) hits="$(git grep --cached -nE '^[[:space:]-]*uses:' -- '.github/workflows/*.yml' '.github/workflows/*.yaml' 2>/dev/null || true)" ;;
 	range) hits="$(git grep -nE '^[[:space:]-]*uses:' "$HEAD" -- '.github/workflows/*.yml' '.github/workflows/*.yaml' 2>/dev/null || true)" ;;
+	*) bad_mode ;;
 	esac
 	hits="$(grep -vE "uses:[[:space:]]*[\"']?(\./|docker://)" <<<"$hits" | grep -vE "@[0-9a-f]{40}([[:space:]\"']|$)" || true)"
 	if [[ -n "$hits" ]]; then
@@ -350,32 +377,38 @@ check_secrets() {
 	case "$MODE" in
 	staged) out="$(gitleaks git --pre-commit --staged --redact --no-banner . 2>&1)" || fail "gitleaks sır buldu:"$'\n'"$out" ;;
 	range) out="$(gitleaks git --log-opts="$BASE..$HEAD" --redact --no-banner . 2>&1)" || fail "gitleaks sır buldu:"$'\n'"$out" ;;
+	*) bad_mode ;;
 	esac
 }
 
-changed_matching() { printf '%s\n' "$CHANGES" | cut -f2- | tr '\t' '\n' | grep -E "$1" || true; }
+# changed_matching <desen>: değişen yollardan (yeniden adlandırmada iki yol da) desene uyanlar.
+changed_matching() {
+	local pattern="$1"
+	printf '%s\n' "$CHANGES" | cut -f2- | tr '\t' '\n' | grep -E "$pattern" || true
+}
 
-# sqlc'nin ürettiği kod sorgularla, go.mod/go.sum bağımlılıklarla uyumlu mu.
+# sqlc'nin ürettiği kod sorgularla, go.mod/go.sum bağımlılıklarla uyumlu mu. Araç ancak ilgili dosya
+# değiştiyse aranır (need yalnız o zaman uyarır ya da hata verir).
 check_generated() {
-	if [[ -f backend/sqlc.yaml && -n "$(changed_matching '^backend/(sql/|migrations/|internal/db/|sqlc\.yaml)')" ]]; then
-		if need sqlc; then (cd backend && sqlc diff) >/dev/null 2>&1 || fail "sqlc çıktısı güncel değil — backend'de 'sqlc generate' çalıştır"; fi
+	if [[ -f backend/sqlc.yaml && -n "$(changed_matching '^backend/(sql/|migrations/|internal/db/|sqlc\.yaml)')" ]] && need sqlc; then
+		(cd backend && sqlc diff) >/dev/null 2>&1 || fail "sqlc çıktısı güncel değil — backend'de 'sqlc generate' çalıştır"
 	fi
-	if [[ -f backend/go.sum && -n "$(changed_matching '^backend/go\.(mod|sum)$')" ]]; then
-		if need go; then (cd backend && go mod tidy -diff) >/dev/null 2>&1 || fail "go.mod/go.sum düzenli değil — backend'de 'go mod tidy' çalıştır"; fi
+	if [[ -f backend/go.sum && -n "$(changed_matching '^backend/go\.(mod|sum)$')" ]] && need go; then
+		(cd backend && go mod tidy -diff) >/dev/null 2>&1 || fail "go.mod/go.sum düzenli değil — backend'de 'go mod tidy' çalıştır"
 	fi
 }
 
 # İş akışı ve shell betiği lint'i.
 check_lint() {
-	if [[ -n "$(changed_matching '^\.github/(workflows/.*\.ya?ml|actionlint\.yaml)$')" ]]; then
-		if need actionlint; then actionlint || fail "actionlint bulgu verdi"; fi
+	if [[ -n "$(changed_matching '^\.github/(workflows/.*\.ya?ml|actionlint\.yaml)$')" ]] && need actionlint; then
+		actionlint || fail "actionlint bulgu verdi"
 	fi
 	local scripts
 	# Silinen ya da adı değişen betik diskte yok; döngü yine 0 dönmeli (set -e + pipefail).
 	scripts="$(changed_matching '(\.sh$|^\.githooks/)' | while read -r f; do if [[ -f "$f" ]]; then echo "$f"; fi; done)"
-	if [[ -n "$scripts" ]]; then
+	if [[ -n "$scripts" ]] && need shellcheck; then
 		# shellcheck disable=SC2086 # dosya adları boşluksuz
-		if need shellcheck; then shellcheck $scripts || fail "shellcheck bulgu verdi"; fi
+		shellcheck $scripts || fail "shellcheck bulgu verdi"
 	fi
 }
 

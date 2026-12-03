@@ -198,26 +198,32 @@ func TestRatingReadAndRemove(t *testing.T) {
 			t.Errorf("200 + null ortalama: %d %s", rec.Code, rec.Body)
 		}
 	})
-	t.Run("özet herkese açık, 10 satırlık dağılım", func(t *testing.T) {
-		sum := ratings.Summary{Stats: ratings.Stats{Count: 3}}
-		sum.Distribution[9] = 3
-		rec := do(t, newRouter(deps{ratings: &fakeRatings{summary: sum}}), http.MethodGet, "/api/books/5/ratings/summary", "")
-		var got summaryResponse
-		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
-			t.Fatalf("%d %v", rec.Code, err)
+	t.Run("özet herkese açık, 10 satırlık dağılım", testRatingSummaryIsPublic)
+	t.Run("yazma uçları token ister", testRatingWritesNeedToken)
+}
+
+// testRatingSummaryIsPublic: TestRatingReadAndRemove içindeki "özet herkese açık, 10 satırlık dağılım" alt testi.
+func testRatingSummaryIsPublic(t *testing.T) {
+	sum := ratings.Summary{Stats: ratings.Stats{Count: 3}}
+	sum.Distribution[9] = 3
+	rec := do(t, newRouter(deps{ratings: &fakeRatings{summary: sum}}), http.MethodGet, "/api/books/5/ratings/summary", "")
+	var got summaryResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("%d %v", rec.Code, err)
+	}
+	if len(got.Distribution) != 10 || got.Distribution[0].Score != 1 || got.Distribution[9].Score != 10 || got.Distribution[9].Votes != 3 {
+		t.Errorf("dağılım: %+v", got.Distribution)
+	}
+}
+
+// testRatingWritesNeedToken: TestRatingReadAndRemove içindeki "yazma uçları token ister" alt testi.
+func testRatingWritesNeedToken(t *testing.T) {
+	h := newRouter(deps{ratings: &fakeRatings{}, tokens: fakeVerifier{}})
+	for _, m := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
+		if rec := do(t, h, m, "/api/books/5/rating", `{"score":5}`); rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s token'sız 401 olmalı: %d", m, rec.Code)
 		}
-		if len(got.Distribution) != 10 || got.Distribution[0].Score != 1 || got.Distribution[9].Score != 10 || got.Distribution[9].Votes != 3 {
-			t.Errorf("dağılım: %+v", got.Distribution)
-		}
-	})
-	t.Run("yazma uçları token ister", func(t *testing.T) {
-		h := newRouter(deps{ratings: &fakeRatings{}, tokens: fakeVerifier{}})
-		for _, m := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
-			if rec := do(t, h, m, "/api/books/5/rating", `{"score":5}`); rec.Code != http.StatusUnauthorized {
-				t.Errorf("%s token'sız 401 olmalı: %d", m, rec.Code)
-			}
-		}
-	})
+	}
 }
 
 func TestTopRated(t *testing.T) {

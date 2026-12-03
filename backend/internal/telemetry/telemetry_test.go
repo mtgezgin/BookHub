@@ -105,6 +105,11 @@ func TestPgxSpansCarryNoArgumentsRealDB(t *testing.T) {
 	}
 	parent.End()
 
+	assertQuerySpansCarryNoArguments(t, spans)
+}
+
+// assertQuerySpansCarryNoArguments: sorgu span'leri argüman ve bağlantı bilgisi taşımaz; sqlc adıyla bir span vardır (TestPgxSpansCarryNoArgumentsRealDB).
+func assertQuerySpansCarryNoArguments(t *testing.T, spans *tracetest.SpanRecorder) {
 	var found bool
 	for _, s := range spans.Ended() {
 		text := dump(s)

@@ -20,14 +20,16 @@ func chain(h http.HandlerFunc) http.Handler {
 	return requestLogger(recoverer(requestBudget(h)))
 }
 
+type requestBudgetCase struct {
+	method       string
+	wantDetached bool
+	wantBudget   time.Duration
+}
+
 // TestRequestBudget: okumalar istemci iptalinden ayrılır ve 5 sn'lik bütçe alır; yazmalar iptale
 // bağlı kalır ve 9 sn'lik bütçe alır (REVIEW_FEEDBACK F21, F08).
 func TestRequestBudget(t *testing.T) {
-	tests := []struct {
-		method       string
-		wantDetached bool
-		wantBudget   time.Duration
-	}{
+	tests := []requestBudgetCase{
 		{http.MethodGet, true, readBudget},
 		{http.MethodHead, true, readBudget},
 		{http.MethodPost, false, writeBudget},
@@ -35,39 +37,44 @@ func TestRequestBudget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.method, func(t *testing.T) {
-			var (
-				ctxErr   error
-				until    time.Duration
-				gone     bool
-				hasStats bool
-			)
-			h := chain(func(w http.ResponseWriter, r *http.Request) {
-				ctxErr = r.Context().Err()
-				if d, ok := r.Context().Deadline(); ok {
-					until = time.Until(d)
-				}
-				gone = clientGone(r)
-				hasStats = reqstats.From(r.Context()) != nil
-				w.WriteHeader(http.StatusNoContent)
-			})
-			req := httptest.NewRequest(tt.method, "/x", nil)
-			ctx, cancel := context.WithCancel(req.Context())
-			cancel() // istemci gitti
-			h.ServeHTTP(httptest.NewRecorder(), req.WithContext(ctx))
-
-			if detached := ctxErr == nil; detached != tt.wantDetached {
-				t.Errorf("iptalden ayrılmış mı: %v, istenen %v (ctx hatası %v)", detached, tt.wantDetached, ctxErr)
-			}
-			if until <= 0 || until > tt.wantBudget {
-				t.Errorf("süre bütçesi (0, %v] aralığında olmalı, gelen %v", tt.wantBudget, until)
-			}
-			if !gone {
-				t.Error("clientGone, istemcinin gittiğini görmeli")
-			}
-			if !hasStats {
-				t.Error("istek sayacı ayrılmış context'e de taşınmalı")
-			}
+			runRequestBudgetCase(t, tt)
 		})
+	}
+}
+
+// runRequestBudgetCase: TestRequestBudget içindeki tablo satırlarının (döngünün) alt testi.
+func runRequestBudgetCase(t *testing.T, tt requestBudgetCase) {
+	var (
+		ctxErr   error
+		until    time.Duration
+		gone     bool
+		hasStats bool
+	)
+	h := chain(func(w http.ResponseWriter, r *http.Request) {
+		ctxErr = r.Context().Err()
+		if d, ok := r.Context().Deadline(); ok {
+			until = time.Until(d)
+		}
+		gone = clientGone(r)
+		hasStats = reqstats.From(r.Context()) != nil
+		w.WriteHeader(http.StatusNoContent)
+	})
+	req := httptest.NewRequest(tt.method, "/x", nil)
+	ctx, cancel := context.WithCancel(req.Context())
+	cancel() // istemci gitti
+	h.ServeHTTP(httptest.NewRecorder(), req.WithContext(ctx))
+
+	if detached := ctxErr == nil; detached != tt.wantDetached {
+		t.Errorf("iptalden ayrılmış mı: %v, istenen %v (ctx hatası %v)", detached, tt.wantDetached, ctxErr)
+	}
+	if until <= 0 || until > tt.wantBudget {
+		t.Errorf("süre bütçesi (0, %v] aralığında olmalı, gelen %v", tt.wantBudget, until)
+	}
+	if !gone {
+		t.Error("clientGone, istemcinin gittiğini görmeli")
+	}
+	if !hasStats {
+		t.Error("istek sayacı ayrılmış context'e de taşınmalı")
 	}
 }
 
@@ -143,16 +150,18 @@ func TestRecovererWritesEnvelope(t *testing.T) {
 	})
 }
 
+type internalErrorCase struct {
+	name       string
+	err        error
+	wantStatus int
+	wantCode   string
+	wantLevel  string
+}
+
 // TestWriteInternalErrorCancelAndTimeout: iptal 499 ve INFO'dur (ERROR değil); süre aşımı 503 timeout
 // ve Retry-After'dır (REVIEW_FEEDBACK F21, F08).
 func TestWriteInternalErrorCancelAndTimeout(t *testing.T) {
-	tests := []struct {
-		name       string
-		err        error
-		wantStatus int
-		wantCode   string
-		wantLevel  string
-	}{
+	tests := []internalErrorCase{
 		{"istemci iptali", fmt.Errorf("sorgu: %w", context.Canceled), statusClientClosedRequest, "", "INFO"},
 		{"context süresi doldu", fmt.Errorf("sorgu: %w", context.DeadlineExceeded), http.StatusServiceUnavailable, "timeout", "ERROR"},
 		{"statement_timeout (57014)", &pgconn.PgError{Code: "57014"}, http.StatusServiceUnavailable, "timeout", "ERROR"},
@@ -161,25 +170,30 @@ func TestWriteInternalErrorCancelAndTimeout(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			buf := captureLogs(t)
-			rec := httptest.NewRecorder()
-			writeInternalError(rec, "Test", tt.err)
-			if rec.Code != tt.wantStatus {
-				t.Fatalf("durum %d, istenen %d", rec.Code, tt.wantStatus)
-			}
-			if tt.wantCode == "" {
-				if rec.Body.Len() != 0 {
-					t.Errorf("giden istemciye gövde yazılmamalı: %s", rec.Body)
-				}
-			} else if errorCode(t, rec) != tt.wantCode {
-				t.Errorf("kod %s, istenen %s", rec.Body, tt.wantCode)
-			}
-			if tt.wantCode == "timeout" && rec.Header().Get("Retry-After") == "" {
-				t.Error("Retry-After bekleniyordu")
-			}
-			if l := logLines(t, buf); len(l) != 1 || l[0]["level"] != tt.wantLevel {
-				t.Errorf("tek %s satırı bekleniyordu: %v", tt.wantLevel, l)
-			}
+			runInternalErrorCase(t, tt)
 		})
+	}
+}
+
+// runInternalErrorCase: TestWriteInternalErrorCancelAndTimeout içindeki tablo satırlarının (döngünün) alt testi.
+func runInternalErrorCase(t *testing.T, tt internalErrorCase) {
+	buf := captureLogs(t)
+	rec := httptest.NewRecorder()
+	writeInternalError(rec, "Test", tt.err)
+	if rec.Code != tt.wantStatus {
+		t.Fatalf("durum %d, istenen %d", rec.Code, tt.wantStatus)
+	}
+	if tt.wantCode == "" {
+		if rec.Body.Len() != 0 {
+			t.Errorf("giden istemciye gövde yazılmamalı: %s", rec.Body)
+		}
+	} else if errorCode(t, rec) != tt.wantCode {
+		t.Errorf("kod %s, istenen %s", rec.Body, tt.wantCode)
+	}
+	if tt.wantCode == "timeout" && rec.Header().Get("Retry-After") == "" {
+		t.Error("Retry-After bekleniyordu")
+	}
+	if l := logLines(t, buf); len(l) != 1 || l[0]["level"] != tt.wantLevel {
+		t.Errorf("tek %s satırı bekleniyordu: %v", tt.wantLevel, l)
 	}
 }

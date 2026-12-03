@@ -50,9 +50,9 @@ func (v *validator) required(field, value string) {
 	}
 }
 
-func (v *validator) maxLen(field, value string, max int) {
-	if utf8.RuneCountInString(value) > max {
-		v.add("%s en fazla %d karakter olabilir", field, max)
+func (v *validator) maxLen(field, value string, limit int) {
+	if utf8.RuneCountInString(value) > limit {
+		v.add("%s en fazla %d karakter olabilir", field, limit)
 	}
 }
 

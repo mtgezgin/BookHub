@@ -46,14 +46,17 @@ die() {
 
 # in_container: imajda (age kurularak) bir kabuk komutu çalıştırır. Ek docker argümanları "--"dan önce.
 in_container() {
-	local args=()
-	while [[ $# -gt 0 && "$1" != "--" ]]; do
-		args+=("$1")
+	local args=() arg script
+	while [[ $# -gt 0 ]]; do
+		arg="$1"
 		shift
+		if [[ "$arg" == "--" ]]; then break; fi
+		args+=("$arg")
 	done
-	shift
+	[[ $# -gt 0 ]] || die "in_container: '--' ve ardından çalıştırılacak komut gerekli"
+	script="$1"
 	# shellcheck disable=SC2086 # PG_DOCKER_ARGS bilerek kelimelere bölünür
-	docker run --rm -i $PG_DOCKER_ARGS "${args[@]}" "$IMAGE" sh -euc "apk add -q --no-progress age >/dev/null; $1"
+	docker run --rm -i $PG_DOCKER_ARGS "${args[@]}" "$IMAGE" sh -euc "apk add -q --no-progress age >/dev/null; $script"
 }
 
 # Döküm biçimi: özel biçim (-Fc, sıkıştırılmış, pg_restore ile seçmeli geri yüklenebilir), yalnız
