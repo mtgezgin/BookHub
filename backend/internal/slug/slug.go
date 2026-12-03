@@ -60,19 +60,19 @@ func Make(s string) string {
 	return b.String()
 }
 
-// Truncate, slug'ı en fazla max karaktere indirir; kelimeyi ortadan bölmemek için son
+// Truncate, slug'ı en fazla limit karaktere indirir; kelimeyi ortadan bölmemek için son
 // tireden keser. (Slug yalnızca ASCII içerdiği için bayt = karakter.)
 //
 // Neden: 300 karakterlik geçerli bir başlıktan türetilen slug, 120'lik slug sınırını
 // aşıp isteği reddettiriyordu — istemci hiç slug göndermemişken "slug çok uzun" hatası.
-func Truncate(s string, max int) string {
-	if len(s) <= max {
+func Truncate(s string, limit int) string {
+	if len(s) <= limit {
 		return s
 	}
-	if s[max] == '-' { // tam kelime sınırı
-		return s[:max]
+	if s[limit] == '-' { // tam kelime sınırı
+		return s[:limit]
 	}
-	cut := s[:max]
+	cut := s[:limit]
 	if i := strings.LastIndexByte(cut, '-'); i > 0 {
 		cut = cut[:i]
 	}

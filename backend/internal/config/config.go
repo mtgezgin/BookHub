@@ -163,18 +163,13 @@ func Load() (Config, error) {
 // Baştaki (c *Config) = POINTER receiver: 'c', çağrılan ORİJİNAL Config'e işaret
 // eder, dolayısıyla onu DEĞİŞTİREBİLİR. (Value receiver `(c Config)` olsaydı
 // kopyayı değiştirirdi, orijinal etkilenmezdi — bu yüzden burada pointer şart.)
+//
+// Denetimlerin SIRASI bilinçlidir: birden çok değer hatalıysa ilk hata raporlanır. Yardımcılar
+// (validatePort, validateOTLPEndpoint, validateLifetimeOrder) bu sırayı bozmadan araya girer.
 func (c *Config) validate() error {
-	n, err := strconv.Atoi(c.Port) // Port sayıya çevrilebiliyor mu?
-	if err != nil {
-		return fmt.Errorf("PORT bir sayı olmalı, gelen %q", c.Port)
+	if err := c.validatePort(); err != nil {
+		return err
 	}
-	if n < 1 || n > 65535 {
-		return fmt.Errorf("PORT 1-65535 aralığında olmalı, gelen %d", n)
-	}
-	// Normalize: strconv.Atoi "+8080"/"08080" gibi kanonik-olmayan biçimleri de
-	// kabul eder. Kanonik hâli ("8080") geri yazarak addr=":+8080" gibi geçersiz
-	// değerlerin sunucuya sızmasını önleriz. (Pointer receiver sayesinde mümkün.)
-	c.Port = strconv.Itoa(n)
 	if c.DatabaseURL == "" {
 		return fmt.Errorf("DATABASE_URL zorunlu - dev için .env.example'daki değeri kullan")
 	}
@@ -190,12 +185,8 @@ func (c *Config) validate() error {
 	if c.DBMaxConns < 1 || c.DBMaxConns > 100 {
 		return fmt.Errorf("DB_MAX_CONNS 1-100 arasında olmalı, gelen %d", c.DBMaxConns)
 	}
-	if c.OTLPEndpoint != "" {
-		u, err := url.Parse(c.OTLPEndpoint)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			// Değer loglanmaz: adres kimlik bilgisi taşıyabilir.
-			return fmt.Errorf("OTEL_EXPORTER_OTLP_ENDPOINT http:// ya da https:// ile başlayan bir adres olmalı")
-		}
+	if err := validateOTLPEndpoint(c.OTLPEndpoint); err != nil {
+		return err
 	}
 	if c.AuthRateLimit < 1 {
 		return fmt.Errorf("AUTH_RATE_LIMIT_PER_MIN en az 1 olmalı, gelen %d", c.AuthRateLimit)
@@ -203,6 +194,48 @@ func (c *Config) validate() error {
 	if c.RatingMinVotes < 0 {
 		return fmt.Errorf("RATING_MIN_VOTES negatif olamaz, gelen %d", c.RatingMinVotes)
 	}
+	if err := c.validateLifetimeOrder(); err != nil {
+		return err
+	}
+	if err := validateCookieName(c.CookieName, c.CookieSecure); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// validatePort, PORT'u denetler ve kanonik hâline çevirir (normalize).
+func (c *Config) validatePort() error {
+	n, err := strconv.Atoi(c.Port) // Port sayıya çevrilebiliyor mu?
+	if err != nil {
+		return fmt.Errorf("PORT bir sayı olmalı, gelen %q", c.Port)
+	}
+	if n < 1 || n > 65535 {
+		return fmt.Errorf("PORT 1-65535 aralığında olmalı, gelen %d", n)
+	}
+	// Normalize: strconv.Atoi "+8080"/"08080" gibi kanonik-olmayan biçimleri de
+	// kabul eder. Kanonik hâli ("8080") geri yazarak addr=":+8080" gibi geçersiz
+	// değerlerin sunucuya sızmasını önleriz. (Pointer receiver sayesinde mümkün.)
+	c.Port = strconv.Itoa(n)
+	return nil
+}
+
+// validateOTLPEndpoint: boş değer "telemetri kapalı" demektir ve geçerlidir; doluysa http(s) adresi olmalı.
+func validateOTLPEndpoint(endpoint string) error {
+	if endpoint == "" {
+		return nil
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		// Değer loglanmaz: adres kimlik bilgisi taşıyabilir.
+		return fmt.Errorf("OTEL_EXPORTER_OTLP_ENDPOINT http:// ya da https:// ile başlayan bir adres olmalı")
+	}
+	return nil
+}
+
+// validateLifetimeOrder, token ömürlerinin birbirine göre sırasını denetler:
+// access < refresh <= oturum tavanı.
+func (c *Config) validateLifetimeOrder() error {
 	if c.AccessTokenTTL >= c.RefreshTokenTTL {
 		return fmt.Errorf("JWT_ACCESS_TTL (%s), JWT_REFRESH_TTL'den (%s) kısa olmalı", c.AccessTokenTTL, c.RefreshTokenTTL)
 	}
@@ -215,10 +248,6 @@ func (c *Config) validate() error {
 	if c.SessionMaxAge < c.RefreshTokenTTL {
 		return fmt.Errorf("JWT_SESSION_MAX_AGE (%s), JWT_REFRESH_TTL'den (%s) kısa olamaz", c.SessionMaxAge, c.RefreshTokenTTL)
 	}
-	if err := validateCookieName(c.CookieName, c.CookieSecure); err != nil {
-		return err
-	}
-
 	return nil
 }
 

@@ -292,87 +292,9 @@ func (r *Repository) RotateRefreshToken(ctx context.Context, oldHash, newHash []
 		reuse *ReuseError
 	)
 	err := database.WithTx(ctx, r.conn, func(tx pgx.Tx) error {
-		q := db.New(tx)
-
-		// (a)
-		familyID, err := q.GetRefreshTokenFamily(ctx, oldHash)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errRefreshNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("refresh token okunamadı: %w", err)
-		}
-
-		// (b) ÖNCE aile (ebeveyn) — token satırına ancak aile kilidi elimizdeyken dokunuyoruz.
-		fam, err := q.LockRefreshFamily(ctx, familyID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errRefreshNotFound // aile bu arada silindi (temizlik / kullanıcı silme)
-		}
-		if err != nil {
-			return fmt.Errorf("refresh token ailesi kilitlenemedi: %w", err)
-		}
-		if fam.RevokedAt != nil || !now.Before(fam.AbsoluteExpiresAt) {
-			return errRefreshNotFound
-		}
-
-		// (c) SONRA token.
-		tok, err := q.MarkRefreshTokenUsed(ctx, db.MarkRefreshTokenUsedParams{Now: now, TokenHash: oldHash})
-		if errors.Is(err, pgx.ErrNoRows) {
-			usedAt, err := q.GetRefreshTokenUsedAt(ctx, oldHash)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return errRefreshNotFound
-			}
-			if err != nil {
-				return fmt.Errorf("refresh token okunamadı: %w", err)
-			}
-			if usedAt == nil {
-				// Aile kilidi elimizdeyken "duruyor, kullanılmamış ama işaretlenemedi" olamaz;
-				// yine de olursa KAPALI başarısız ol (token'ı geçerli sayma).
-				return errRefreshNotFound
-			}
-			// REUSE. Hangisinin hırsız olduğunu bilemeyiz → ailenin tamamı ölür.
-			if err := revokeFamily(ctx, q, familyID, now); err != nil {
-				return err
-			}
-			// TUZAK: burada hatayı DÖNMÜYORUZ. WithTx, closure hata dönerse ROLLBACK eder — iptal
-			// de geri alınırdı ve "tespit ettik" dediğimiz aile yaşamaya devam ederdi. Sonucu
-			// dıştaki değişkene yazıp nil dönüyoruz (COMMIT); hatayı WithTx'ten SONRA veriyoruz.
-			reuse = &ReuseError{UserID: fam.UserID, FamilyID: familyID}
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("refresh token kullanılamadı: %w", err)
-		}
-
-		// (d) Süre kontrolü işaretten SONRA ama aynı tx'te: süresi dolmuş token'ı geri çeviririz
-		// ve rollback used_at'i de siler (süresi dolmuş token "harcanmış" sayılmaz).
-		if !now.Before(tok.ExpiresAt) {
-			return errRefreshNotFound
-		}
-
-		// (e) Halef. Kayan pencere (newExp) ailenin mutlak tavanını geçemez.
-		exp := earliest(newExp, fam.AbsoluteExpiresAt)
-		err = q.CreateRefreshToken(ctx, db.CreateRefreshTokenParams{
-			UserID:    tok.UserID,
-			FamilyID:  familyID,
-			TokenHash: newHash,
-			ExpiresAt: exp,
-		})
-		if err != nil {
-			return fmt.Errorf("yeni refresh token kaydedilemedi: %w", err)
-		}
-		// Kullanıcıyı AYNI tx'te oku (bkz. Rotation.User): commit'ten sonra yapacak iş kalmasın.
-		// Düz SELECT — kilit almaz, kilit sırası değişmezini etkilemez.
-		u, err := q.GetUserByID(ctx, tok.UserID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errRefreshNotFound // hesap silinmiş (cascade token'ları da götürür)
-		}
-		if err != nil {
-			return fmt.Errorf("kullanıcı okunamadı: %w", err)
-		}
-
-		rot = Rotation{UserID: tok.UserID, FamilyID: familyID, ExpiresAt: exp, User: u}
-		return nil
+		var err error
+		rot, reuse, err = rotateInTx(ctx, db.New(tx), oldHash, newHash, now, newExp)
+		return err
 	})
 	if err != nil {
 		return Rotation{}, err
@@ -381,6 +303,98 @@ func (r *Repository) RotateRefreshToken(ctx context.Context, oldHash, newHash []
 		return Rotation{}, reuse
 	}
 	return rot, nil
+}
+
+// rotateInTx, RotateRefreshToken'ın transaction içindeki adımlarıdır (a-e; nedenleri yukarıda).
+//
+// Üç sonuçtan biri döner: başarılı rotasyon (Rotation), reuse tespiti (*ReuseError) ya da hata.
+// Reuse'ta hata nil'dir; transaction COMMIT edilir (bkz. revokeIfReused'daki TUZAK notu).
+func rotateInTx(ctx context.Context, q *db.Queries, oldHash, newHash []byte, now, newExp time.Time) (Rotation, *ReuseError, error) {
+	// (a)
+	familyID, err := q.GetRefreshTokenFamily(ctx, oldHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Rotation{}, nil, errRefreshNotFound
+	}
+	if err != nil {
+		return Rotation{}, nil, fmt.Errorf("refresh token okunamadı: %w", err)
+	}
+
+	// (b) ÖNCE aile (ebeveyn) — token satırına ancak aile kilidi elimizdeyken dokunuyoruz.
+	fam, err := q.LockRefreshFamily(ctx, familyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Rotation{}, nil, errRefreshNotFound // aile bu arada silindi (temizlik / kullanıcı silme)
+	}
+	if err != nil {
+		return Rotation{}, nil, fmt.Errorf("refresh token ailesi kilitlenemedi: %w", err)
+	}
+	if fam.RevokedAt != nil || !now.Before(fam.AbsoluteExpiresAt) {
+		return Rotation{}, nil, errRefreshNotFound
+	}
+
+	// (c) SONRA token.
+	tok, err := q.MarkRefreshTokenUsed(ctx, db.MarkRefreshTokenUsedParams{Now: now, TokenHash: oldHash})
+	if errors.Is(err, pgx.ErrNoRows) {
+		reuse, err := revokeIfReused(ctx, q, oldHash, familyID, fam.UserID, now)
+		return Rotation{}, reuse, err
+	}
+	if err != nil {
+		return Rotation{}, nil, fmt.Errorf("refresh token kullanılamadı: %w", err)
+	}
+
+	// (d) Süre kontrolü işaretten SONRA ama aynı tx'te: süresi dolmuş token'ı geri çeviririz
+	// ve rollback used_at'i de siler (süresi dolmuş token "harcanmış" sayılmaz).
+	if !now.Before(tok.ExpiresAt) {
+		return Rotation{}, nil, errRefreshNotFound
+	}
+
+	// (e) Halef. Kayan pencere (newExp) ailenin mutlak tavanını geçemez.
+	exp := earliest(newExp, fam.AbsoluteExpiresAt)
+	err = q.CreateRefreshToken(ctx, db.CreateRefreshTokenParams{
+		UserID:    tok.UserID,
+		FamilyID:  familyID,
+		TokenHash: newHash,
+		ExpiresAt: exp,
+	})
+	if err != nil {
+		return Rotation{}, nil, fmt.Errorf("yeni refresh token kaydedilemedi: %w", err)
+	}
+	// Kullanıcıyı AYNI tx'te oku (bkz. Rotation.User): commit'ten sonra yapacak iş kalmasın.
+	// Düz SELECT — kilit almaz, kilit sırası değişmezini etkilemez.
+	u, err := q.GetUserByID(ctx, tok.UserID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Rotation{}, nil, errRefreshNotFound // hesap silinmiş (cascade token'ları da götürür)
+	}
+	if err != nil {
+		return Rotation{}, nil, fmt.Errorf("kullanıcı okunamadı: %w", err)
+	}
+
+	return Rotation{UserID: tok.UserID, FamilyID: familyID, ExpiresAt: exp, User: u}, nil, nil
+}
+
+// revokeIfReused, (c) adımında MarkRefreshTokenUsed satır döndürmediğinde çalışır: token ya yoktur
+// ya da ZATEN kullanılmıştır. Kullanılmışsa bu bir REUSE'tur: aile iptal edilir ve *ReuseError döner.
+//
+// TUZAK: reuse'ta hata DÖNMÜYORUZ (ikinci değer nil). WithTx, closure hata dönerse ROLLBACK eder —
+// iptal de geri alınırdı ve "tespit ettik" dediğimiz aile yaşamaya devam ederdi. *ReuseError ayrı
+// değerde taşınır (COMMIT); RotateRefreshToken onu hata olarak WithTx'ten SONRA verir.
+func revokeIfReused(ctx context.Context, q *db.Queries, tokenHash []byte, familyID, userID int64, now time.Time) (*ReuseError, error) {
+	usedAt, err := q.GetRefreshTokenUsedAt(ctx, tokenHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errRefreshNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("refresh token okunamadı: %w", err)
+	}
+	if usedAt == nil {
+		// Aile kilidi elimizdeyken "duruyor, kullanılmamış ama işaretlenemedi" olamaz;
+		// yine de olursa KAPALI başarısız ol (token'ı geçerli sayma).
+		return nil, errRefreshNotFound
+	}
+	// REUSE. Hangisinin hırsız olduğunu bilemeyiz → ailenin tamamı ölür.
+	if err := revokeFamily(ctx, q, familyID, now); err != nil {
+		return nil, err
+	}
+	return &ReuseError{UserID: userID, FamilyID: familyID}, nil
 }
 
 // RevokeRefreshFamily, token'ın AİLESİNİN tamamını öldürür (çıkış). İdempotent: bilinmeyen

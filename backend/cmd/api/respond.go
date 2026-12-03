@@ -173,27 +173,40 @@ func hasNUL(v reflect.Value) bool {
 	case reflect.Pointer, reflect.Interface:
 		return !v.IsNil() && hasNUL(v.Elem())
 	case reflect.Struct:
-		for i := range v.NumField() {
-			if hasNUL(v.Field(i)) {
-				return true
-			}
-		}
+		return fieldsHaveNUL(v)
 	case reflect.Slice, reflect.Array:
 		// Bayt dilimi metin değildir (json.RawMessage: inceleme belgesi). İçindeki metinleri kendi
 		// doğrulayıcısı denetler (internal/richtext); 100 KiB'lık dilimi bayt bayt gezmeye gerek yok.
-		if v.Type().Elem().Kind() == reflect.Uint8 {
-			return false
-		}
-		for i := range v.Len() {
-			if hasNUL(v.Index(i)) {
-				return true
-			}
-		}
+		return v.Type().Elem().Kind() != reflect.Uint8 && elemsHaveNUL(v)
 	case reflect.Map:
-		for it := v.MapRange(); it.Next(); {
-			if hasNUL(it.Key()) || hasNUL(it.Value()) {
-				return true
-			}
+		return entriesHaveNUL(v)
+	}
+	return false
+}
+
+// fieldsHaveNUL, elemsHaveNUL, entriesHaveNUL: hasNUL'un struct, dilim/dizi ve map için gezen kısımları.
+func fieldsHaveNUL(v reflect.Value) bool {
+	for i := range v.NumField() {
+		if hasNUL(v.Field(i)) {
+			return true
+		}
+	}
+	return false
+}
+
+func elemsHaveNUL(v reflect.Value) bool {
+	for i := range v.Len() {
+		if hasNUL(v.Index(i)) {
+			return true
+		}
+	}
+	return false
+}
+
+func entriesHaveNUL(v reflect.Value) bool {
+	for it := v.MapRange(); it.Next(); {
+		if hasNUL(it.Key()) || hasNUL(it.Value()) {
+			return true
 		}
 	}
 	return false

@@ -63,39 +63,45 @@ func observe() func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			start := time.Now()
-			// Gelen istek bir izin parçasıysa (traceparent başlığı) o izi sürdür; değilse yenisini başlat.
-			ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
-			ctx, span := tracer.Start(ctx, r.Method, trace.WithSpanKind(trace.SpanKindServer))
-			defer span.End()
-
-			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-			next.ServeHTTP(ww, r.WithContext(ctx))
-
-			status := ww.Status()
-			if status == 0 {
-				status = http.StatusOK
-			}
-			if errors.Is(r.Context().Err(), context.Canceled) {
-				status = statusClientClosedRequest // istemci gitti (bkz. requestLogger)
-			}
-			// Rota kalıbı ancak yönlendirme bittikten SONRA bilinir. Eşleşmeyen yollar (taramalar,
-			// botlar) tek bir ada toplanır; her biri ayrı bir seri olmasın.
-			route := chi.RouteContext(r.Context()).RoutePattern()
-			if route == "" {
-				route = "eşleşmedi"
-			}
-			attrs := []attribute.KeyValue{
-				attribute.String("http.request.method", r.Method),
-				attribute.String("http.route", route),
-				attribute.Int("http.response.status_code", status),
-			}
-			span.SetName(r.Method + " " + route)
-			span.SetAttributes(attrs...)
-			if status >= 500 {
-				span.SetStatus(codes.Error, http.StatusText(status))
-			}
-			duration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attrs...))
+			observeRequest(tracer, duration, next, w, r)
 		})
 	}
+}
+
+// observeRequest, tek bir isteği izler: span'i açar, isteği çalıştırır, sonucu span'e ve histograma
+// yazar. observe'un HER İSTEKTE çalışan kısmıdır; kurulum (tracer, histogram) observe'da bir kez yapılır.
+func observeRequest(tracer trace.Tracer, duration metric.Float64Histogram, next http.Handler, w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	// Gelen istek bir izin parçasıysa (traceparent başlığı) o izi sürdür; değilse yenisini başlat.
+	ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+	ctx, span := tracer.Start(ctx, r.Method, trace.WithSpanKind(trace.SpanKindServer))
+	defer span.End()
+
+	ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+	next.ServeHTTP(ww, r.WithContext(ctx))
+
+	status := ww.Status()
+	if status == 0 {
+		status = http.StatusOK
+	}
+	if errors.Is(r.Context().Err(), context.Canceled) {
+		status = statusClientClosedRequest // istemci gitti (bkz. requestLogger)
+	}
+	// Rota kalıbı ancak yönlendirme bittikten SONRA bilinir. Eşleşmeyen yollar (taramalar,
+	// botlar) tek bir ada toplanır; her biri ayrı bir seri olmasın.
+	route := chi.RouteContext(r.Context()).RoutePattern()
+	if route == "" {
+		route = "eşleşmedi"
+	}
+	attrs := []attribute.KeyValue{
+		attribute.String("http.request.method", r.Method),
+		attribute.String("http.route", route),
+		attribute.Int("http.response.status_code", status),
+	}
+	span.SetName(r.Method + " " + route)
+	span.SetAttributes(attrs...)
+	if status >= 500 {
+		span.SetStatus(codes.Error, http.StatusText(status))
+	}
+	duration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attrs...))
 }
