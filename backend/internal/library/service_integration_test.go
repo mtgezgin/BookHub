@@ -150,7 +150,7 @@ func TestShelfEveryPairRealDB(t *testing.T) {
 }
 
 // assertRepeatChangesNothing: aynı komutun ikinci gönderimi durumu, günlüğü ve sürümü değiştirmez (TestShelfEveryPairRealDB).
-func assertRepeatChangesNothing(t *testing.T, pool *pgxpool.Pool, f fixture, first library.Shelf, second library.Shelf, afterFirst int) {
+func assertRepeatChangesNothing(t *testing.T, pool *pgxpool.Pool, f fixture, first, second library.Shelf, afterFirst int) {
 	if status(second) != status(first) {
 		t.Errorf("ikinci gönderim durumu değiştirdi: %s → %s", status(first), status(second))
 	}

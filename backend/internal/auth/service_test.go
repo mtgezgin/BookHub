@@ -984,15 +984,7 @@ func TestInfraErrorsAreNotAuthErrors(t *testing.T) {
 	}
 	assertInfra := func(t *testing.T, sess Session, err, masked error) {
 		t.Helper()
-		if !errors.Is(err, dbDown) {
-			t.Errorf("altyapı hatası olduğu gibi dönmeli, gelen %v", err)
-		}
-		if errors.Is(err, masked) {
-			t.Errorf("altyapı hatası %v olarak maskelenmemeli", masked)
-		}
-		if sess.AccessToken != "" || sess.RefreshToken != "" {
-			t.Errorf("hata durumunda oturum dönmemeli: %+v", sess)
-		}
+		assertInfraError(t, sess, err, dbDown, masked)
 	}
 
 	t.Run("Login: UserByEmail kesintisi", func(t *testing.T) {
@@ -1048,6 +1040,21 @@ func TestInfraErrorsAreNotAuthErrors(t *testing.T) {
 		sess, err := s.ChangePassword(ctx, 1, goodPassword, "yepyeni-bir-parola")
 		assertInfra(t, sess, err, ErrWrongPassword)
 	})
+}
+
+// assertInfraError: TestInfraErrorsAreNotAuthErrors'ın ortak denetimi. Altyapı hatası (infra) olduğu
+// gibi döner, masked olarak maskelenmez ve oturum üretilmez.
+func assertInfraError(t *testing.T, sess Session, err, infra, masked error) {
+	t.Helper()
+	if !errors.Is(err, infra) {
+		t.Errorf("altyapı hatası olduğu gibi dönmeli, gelen %v", err)
+	}
+	if errors.Is(err, masked) {
+		t.Errorf("altyapı hatası %v olarak maskelenmemeli", masked)
+	}
+	if sess.AccessToken != "" || sess.RefreshToken != "" {
+		t.Errorf("hata durumunda oturum dönmemeli: %+v", sess)
+	}
 }
 
 // captureLogs, testin süresince varsayılan slog'u JSON olarak bir tampona yönlendirir
@@ -1155,11 +1162,7 @@ func testChangePasswordSuccess(ctx context.Context, t *testing.T, setup func(t *
 		t.Errorf("değişimin verdiği oturum yenilenebilmeli: %v", err)
 	}
 	// Diğer cihazlar: aileleri ölü, token'ları silinmiş, yenileme reddedilir.
-	for name, fam := range map[string]int64{"A": famA, "B": famB} {
-		if !st.families[fam].revoked || st.familyTokens(fam) != 0 {
-			t.Errorf("cihaz %s'nin ailesi iptal edilmiş ve token'sız olmalı: revoked=%v token=%d", name, st.families[fam].revoked, st.familyTokens(fam))
-		}
-	}
+	assertFamiliesRevoked(t, st, map[string]int64{"A": famA, "B": famB})
 	if _, err := s.Refresh(ctx, deviceA.RefreshToken); !errors.Is(err, ErrInvalidToken) {
 		t.Errorf("cihaz A'nın yenilemesi reddedilmeli, gelen %v", err)
 	}
@@ -1175,6 +1178,16 @@ func testChangePasswordSuccess(ctx context.Context, t *testing.T, setup func(t *
 	}
 	// Operatör izi: kim ve kaç aile; parola/hash/token ASLA.
 	assertPasswordChangeLogged(t, logs, u, sess, st)
+}
+
+// assertFamiliesRevoked: verilen cihazların aileleri iptal edilmiş ve token'sız olmalı.
+func assertFamiliesRevoked(t *testing.T, st *memStore, families map[string]int64) {
+	t.Helper()
+	for name, fam := range families {
+		if !st.families[fam].revoked || st.familyTokens(fam) != 0 {
+			t.Errorf("cihaz %s'nin ailesi iptal edilmiş ve token'sız olmalı: revoked=%v token=%d", name, st.families[fam].revoked, st.familyTokens(fam))
+		}
+	}
 }
 
 // testChangePasswordWrongCurrent: TestChangePassword içindeki "yanlış mevcut parola → ErrWrongPassword, hiçbir şey değişmez" alt testi.

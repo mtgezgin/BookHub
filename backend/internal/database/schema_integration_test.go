@@ -111,7 +111,7 @@ func TestMigration0015Indexes(t *testing.T) {
 }
 
 // assertIndexesAfterUp: 0015 uygulandıktan sonra yeni index'ler var, eskileri yok (TestMigration0015Indexes).
-func assertIndexesAfterUp(t *testing.T, got map[string]bool, added []string, removed []string) {
+func assertIndexesAfterUp(t *testing.T, got map[string]bool, added, removed []string) {
 	for _, name := range added {
 		if !got[name] {
 			t.Errorf("0015'ten sonra %s olmalı", name)
@@ -125,7 +125,7 @@ func assertIndexesAfterUp(t *testing.T, got map[string]bool, added []string, rem
 }
 
 // assertIndexesAfterDown: 0015 geri alındıktan sonra eski index'ler geri gelmiş, yenileri yok (TestMigration0015Indexes).
-func assertIndexesAfterDown(t *testing.T, got map[string]bool, added []string, removed []string) {
+func assertIndexesAfterDown(t *testing.T, got map[string]bool, added, removed []string) {
 	for _, name := range removed {
 		if !got[name] {
 			t.Errorf("Down'dan sonra %s geri gelmeli", name)

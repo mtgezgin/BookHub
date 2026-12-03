@@ -132,7 +132,7 @@ func testShelfStaleVersion(t *testing.T, call shelfCall, shelf shelfRead, alice 
 }
 
 // testShelfLegacyPutCloses: TestShelfEndpointsRealDB içindeki "eski PUT READ okumayı tarihsiz kapatır" alt testi.
-func testShelfLegacyPutCloses(t *testing.T, call shelfCall, shelf shelfRead, alice int64, book int64, bookURL string) {
+func testShelfLegacyPutCloses(t *testing.T, call shelfCall, shelf shelfRead, alice, book int64, bookURL string) {
 	rec := call(t, alice, http.MethodPut, "/api/me/library/"+strconv.FormatInt(book, 10), `{"status":"READ"}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"READ"`) {
 		t.Fatalf("PUT: %d %s", rec.Code, rec.Body)
@@ -147,7 +147,7 @@ func testShelfLegacyPutCloses(t *testing.T, call shelfCall, shelf shelfRead, ali
 }
 
 // testShelfLogIsPrivate: TestShelfEndpointsRealDB içindeki "başkasının günlük kaydı her uçta 404" alt testi.
-func testShelfLogIsPrivate(t *testing.T, call shelfCall, shelf shelfRead, logURL func(t *testing.T) string, alice int64, bob int64, bookURL string) {
+func testShelfLogIsPrivate(t *testing.T, call shelfCall, shelf shelfRead, logURL func(t *testing.T) string, alice, bob int64, bookURL string) {
 	url := logURL(t)
 	for _, m := range []struct{ method, body string }{{http.MethodPatch, `{"ended_on":"2026-11-12"}`}, {http.MethodDelete, ""}} {
 		rec := call(t, bob, m.method, url, m.body)
@@ -177,7 +177,7 @@ func testShelfLogDates(t *testing.T, call shelfCall, shelf shelfRead, logURL fun
 }
 
 // testShelfDeleteKeepsHistory: TestShelfEndpointsRealDB içindeki "DELETE kitaplıktan çıkarır, geçmiş kalır" alt testi.
-func testShelfDeleteKeepsHistory(t *testing.T, call shelfCall, shelf shelfRead, alice int64, book int64, bookURL string) {
+func testShelfDeleteKeepsHistory(t *testing.T, call shelfCall, shelf shelfRead, alice, book int64, bookURL string) {
 	rec := call(t, alice, http.MethodDelete, "/api/me/library/"+strconv.FormatInt(book, 10), "")
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE: %d %s", rec.Code, rec.Body)
@@ -193,7 +193,7 @@ func testShelfDeleteKeepsHistory(t *testing.T, call shelfCall, shelf shelfRead, 
 }
 
 // testShelfLogDelete: TestShelfEndpointsRealDB içindeki "geçmişten silmek 200, ikinci silme 404" alt testi.
-func testShelfLogDelete(t *testing.T, call shelfCall, shelf shelfRead, logURL func(t *testing.T) string, alice int64, book int64) {
+func testShelfLogDelete(t *testing.T, call shelfCall, shelf shelfRead, logURL func(t *testing.T) string, alice, book int64) {
 	url := logURL(t)
 	if got := shelf(t, call(t, alice, http.MethodDelete, url, "")); len(got.Log) != 0 || got.BookID != book {
 		t.Errorf("silme sonrası raf: %+v", got)

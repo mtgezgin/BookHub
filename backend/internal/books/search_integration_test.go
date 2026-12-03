@@ -206,7 +206,7 @@ func TestSearchOrderRealDB(t *testing.T) {
 }
 
 // testSearchPaging: TestSearchOrderRealDB içindeki "sayfalama: toplam sayfadan bağımsız, sonun ötesinde de doğru" alt testi.
-func testSearchPaging(t *testing.T, s searchFixture, c int64, d int64) {
+func testSearchPaging(t *testing.T, s searchFixture, c, d int64) {
 	got, total := s.search(t, ListFilter{Query: "savaş", Limit: 2, Offset: 2})
 	if want := []int64{c, d}; !slices.Equal(got, want) || total != 5 {
 		t.Errorf("ikinci sayfa: gelen %v (toplam %d), istenen %v ve 5", got, total, want)
