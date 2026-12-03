@@ -67,10 +67,10 @@ docker restart bookhub-web >/dev/null
 # Bekleyiş SINIRLI: sağlıksız bir konteynerde sonsuz döngü, testlerin düşmesi yerine
 # koşuyu (ve CI job'ını) asardı — hatayı sessizce beklemektense yüksek sesle öl.
 for _ in $(seq 60); do
-	[ "$(docker inspect -f '{{.State.Health.Status}}' bookhub-web 2>/dev/null)" = healthy ] && break
+	[[ "$(docker inspect -f '{{.State.Health.Status}}' bookhub-web 2>/dev/null)" == healthy ]] && break
 	sleep 1
 done
-[ "$(docker inspect -f '{{.State.Health.Status}}' bookhub-web 2>/dev/null)" = healthy ] || {
+[[ "$(docker inspect -f '{{.State.Health.Status}}' bookhub-web 2>/dev/null)" == healthy ]] || {
 	echo "bookhub-web yeniden başlatmadan sonra 60 sn içinde sağlıklı olmadı" >&2
 	exit 1
 }

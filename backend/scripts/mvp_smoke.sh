@@ -20,7 +20,7 @@ API="${API:-http://localhost:8080}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MANAGE="${MANAGE:-}"
 CLEANUP="${CLEANUP:-1}"
-if [ -z "$MANAGE" ]; then
+if [[ -z "$MANAGE" ]]; then
 	: "${DATABASE_URL:?DATABASE_URL gerekli (set -a; source .env; set +a)}"
 	MANAGE="go -C $ROOT run ./cmd/manage"
 fi
@@ -34,8 +34,16 @@ FAIL=0
 
 ok()   { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 bad()  { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }
-json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (beklenen $3, gelen $2)"; fi; }
+# json <ifade>: stdin'deki JSON'u d'ye okur ve Python ifadesini basar (ör. 'd["id"]').
+json() {
+	local expr="$1"
+	python3 -c "import json,sys; d=json.load(sys.stdin); print($expr)"
+}
+# check <ad> <gelen> <beklenen>
+check() {
+	local name="$1" got="$2" want="$3"
+	if [[ "$got" == "$want" ]]; then ok "$name"; else bad "$name (beklenen $want, gelen $got)"; fi
+}
 
 # req METHOD PATH [TOKEN] [BODY] → cevap gövdesi $BODY'de, HTTP kodu $CODE'da.
 # BİLEREK $(...) içinde çağrılmaz: komut ikamesi bir ALT KABUK açar ve orada atanan
@@ -48,10 +56,16 @@ req() {
 	BODY="$(cat "$out")"
 	rm -f "$out"
 }
-field() { printf '%s' "$BODY" | json "$1"; } # son cevaptan alan oku
+# field <ifade>: son cevaptan alan oku.
+field() {
+	local expr="$1"
+	printf '%s' "$BODY" | json "$expr"
+}
+# last_id: son cevaptaki kaydın kimliği.
+last_id() { field 'd["id"]'; }
 
 cleanup() {
-	[ "$CLEANUP" = "1" ] || return 0
+	[[ "$CLEANUP" == "1" ]] || return 0
 	docker exec bookhub-postgres psql -U bookhub -d "$(basename "${DATABASE_URL%%\?*}")" -qtAc \
 		"DELETE FROM users WHERE email IN ('$ADMIN_EMAIL', '$USER_EMAIL')" >/dev/null 2>&1 || true
 }
@@ -78,14 +92,14 @@ check "admin rolü" "$ROLE" ADMIN
 
 echo "3) Admin tür oluşturabilir"
 req POST /api/admin/genres "$ADMIN_TOKEN" "{\"name\":\"Smoke Türü $TS\"}"
-GENRE_ID="$(field 'd["id"]')"
+GENRE_ID="$(last_id)"
 check "tür → 201" "$CODE" 201
 req POST /api/admin/genres "$USER_TOKEN" '{"name":"Yetkisiz"}'
 check "USER tür açamaz → 403" "$CODE" 403
 
 echo "4) Kullanıcılar kitap önerebilir"
 req POST /api/books/suggestions "$USER_TOKEN" "{\"title\":\"Smoke Kitabı $TS\",\"author\":\"Smoke Yazar $TS\"}"
-BOOK_ID="$(field 'd["id"]')"
+BOOK_ID="$(last_id)"
 check "öneri → 201" "$CODE" 201
 req GET "/api/books/$BOOK_ID"
 check "onay öncesi public'te yok → 404" "$CODE" 404
@@ -104,14 +118,14 @@ check "tür bağlama → 200" "$CODE" 200
 req GET "/api/books/$BOOK_ID"
 check "onay sonrası public → 200" "$CODE" 200
 req POST /api/books/suggestions "$USER_TOKEN" "{\"title\":\"Reddedilecek $TS\",\"author\":\"X\"}"
-REJ_ID="$(field 'd["id"]')"
+REJ_ID="$(last_id)"
 req POST "/api/admin/books/$REJ_ID/reject" "$ADMIN_TOKEN" '{"reason":"smoke testi"}'
 REJ="$(field 'd["status"]')"
 check "red → REJECTED" "$REJ" REJECTED
 
 echo "7-8) Kullanıcılar yorum yapar; yorumu yalnız admin siler"
 req POST "/api/books/$BOOK_ID/comments" "$USER_TOKEN" '{"content":"Smoke yorumu"}'
-COMMENT_ID="$(field 'd["id"]')"
+COMMENT_ID="$(last_id)"
 check "yorum → 201" "$CODE" 201
 req DELETE "/api/admin/comments/$COMMENT_ID" "$USER_TOKEN"
 check "USER yorum silemez → 403" "$CODE" 403
@@ -135,7 +149,7 @@ echo "11-12) Ağırlıklı skor hesaplanır; top-rated onu kullanır"
 # Farklı ortalamalı ikinci bir kitap: katalogda oylu TEK kitap varsa C = o kitabın
 # ortalaması olur ve ağırlıklı skor basit ortalamaya eşit çıkar (Faz 6 dersi) — ayırt edilemez.
 req POST /api/admin/books "$ADMIN_TOKEN" "{\"title\":\"Smoke Karşılaştırma $TS\",\"author\":\"Y\"}"
-OTHER_ID="$(field 'd["id"]')"
+OTHER_ID="$(last_id)"
 req PUT "/api/books/$OTHER_ID/rating" "$USER_TOKEN" '{"score":3}'
 req GET "/api/books/top-rated?limit=50"
 TOP="$(printf '%s' "$BODY" | python3 -c "
@@ -167,4 +181,4 @@ check "/health" "$H" ok
 
 echo
 echo "Sonuç: $PASS geçti, $FAIL başarısız"
-[ "$FAIL" -eq 0 ]
+[[ "$FAIL" -eq 0 ]]

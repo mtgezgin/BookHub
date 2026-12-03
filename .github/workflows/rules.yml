@@ -60,9 +60,10 @@ jobs:
           bin="$RUNNER_TEMP/bin"
           mkdir -p "$bin"
           get() { # url sha256 dosya
-            curl -fsSL -o "$RUNNER_TEMP/$3" "$1"
-            echo "$2  $RUNNER_TEMP/$3" | sha256sum -c -
-            tar -xzf "$RUNNER_TEMP/$3" -C "$bin"
+            local url="$1" sum="$2" file="$RUNNER_TEMP/$3"
+            curl -fsSL -o "$file" "$url"
+            echo "$sum  $file" | sha256sum -c -
+            tar -xzf "$file" -C "$bin"
           }
           get https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
             551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb gitleaks.tar.gz

@@ -14,6 +14,15 @@ trap 'rm -rf "$WORK"' EXIT
 ok() { PASS=$((PASS + 1)); echo "  ✓ $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "  ✗ $1"; }
 
+# Birçok senaryonun beklediği kural mesajları (checks.sh'taki fail metinlerinin parçaları) ve örnek
+# dosyalarda tekrar eden satırlar. Tek yerde durur: metin değişirse bütün senaryolar birlikte güncellenir.
+readonly MSG_RELEASED="canlıya çıkmış migration"
+readonly MSG_NUMBER_TAKEN="numarası kullanılmış"
+readonly MSG_SKIP_FLAG="atlama bayrağı"
+readonly MSG_RAW_HTML="arayüz ham HTML basıyor"
+readonly NGINX_SERVER='server {'
+readonly GO_PACKAGE='package telemetry'
+
 # expect <pass | fail:<beklenen mesaj parçası>> <ad> <komut...>: komutu çalıştırır. "fail" yalnız sıfır
 # olmayan çıkış değil, kuralın kendi mesajını da ister: çöken betik ya da başka bir kural geçmez.
 expect() {
@@ -73,13 +82,13 @@ echo "▶ migration dokunulmazlığı"
 new_repo migrations
 printf 'ALTER TABLE a ADD b int;\n' >>backend/migrations/0001_a.sql
 git add backend/migrations/0001_a.sql
-expect fail:"canlıya çıkmış migration" "release'teki migration değiştirilemez" staged
+expect fail:"$MSG_RELEASED" "release'teki migration değiştirilemez" staged
 git checkout -q -- . && git reset -q --hard HEAD
 git rm -q backend/migrations/0001_a.sql
-expect fail:"canlıya çıkmış migration" "release'teki migration silinemez" staged
+expect fail:"$MSG_RELEASED" "release'teki migration silinemez" staged
 git reset -q --hard HEAD
 git mv backend/migrations/0001_a.sql backend/migrations/0001_b.sql
-expect fail:"canlıya çıkmış migration" "release'teki migration yeniden adlandırılamaz" staged
+expect fail:"$MSG_RELEASED" "release'teki migration yeniden adlandırılamaz" staged
 git reset -q --hard HEAD
 printf -- '-- +goose Up\nCREATE TABLE c (id int);\n' >backend/migrations/0002_c.sql
 git add backend/migrations/0002_c.sql
@@ -91,17 +100,17 @@ expect pass "henüz release'te olmayan migration düzeltilebilir" staged
 git reset -q --hard HEAD
 printf -- '-- +goose Up\nCREATE TABLE e (id int);\n' >backend/migrations/0001_e.sql
 git add backend/migrations/0001_e.sql
-expect fail:"numarası kullanılmış" "canlıdaki bir migration numarası yeniden kullanılamaz" staged
+expect fail:"$MSG_NUMBER_TAKEN" "canlıdaki bir migration numarası yeniden kullanılamaz" staged
 git rm -q --cached backend/migrations/0001_e.sql && rm backend/migrations/0001_e.sql
 printf -- '-- +goose Up\nCREATE TABLE e (id int);\n' >backend/migrations/001_e.sql
 git add backend/migrations/001_e.sql
-expect fail:"numarası kullanılmış" "baştaki sıfırlar numarayı değiştirmez (001 = 0001)" staged
+expect fail:"$MSG_NUMBER_TAKEN" "baştaki sıfırlar numarayı değiştirmez (001 = 0001)" staged
 git rm -q --cached backend/migrations/001_e.sql && rm backend/migrations/001_e.sql
 mkdir -p backend/draft
 printf -- '-- +goose Up\nCREATE TABLE g (id int);\n' >backend/draft/0001_g.sql
 git add backend/draft/0001_g.sql && git commit -qm "taslak"
 git mv backend/draft/0001_g.sql backend/migrations/0001_g.sql
-expect fail:"numarası kullanılmış" "migrations/ klasörüne taşınan dosyanın numarası da denetlenir" staged
+expect fail:"$MSG_NUMBER_TAKEN" "migrations/ klasörüne taşınan dosyanın numarası da denetlenir" staged
 
 new_repo unreleased
 git checkout -q -b feature
@@ -112,12 +121,12 @@ git update-ref refs/remotes/origin/main HEAD
 git checkout -q feature
 printf -- '-- +goose Up\nCREATE TABLE y (id int);\n' >backend/migrations/0002_y.sql
 git add backend/migrations/0002_y.sql
-expect fail:"numarası kullanılmış" "main'de olup henüz yayınlanmamış numara da kullanılamaz" staged
+expect fail:"$MSG_NUMBER_TAKEN" "main'de olup henüz yayınlanmamış numara da kullanılamaz" staged
 git rm -q --cached backend/migrations/0002_y.sql && rm backend/migrations/0002_y.sql
 printf -- '-- +goose Up\nCREATE TABLE p (id int);\n' >backend/migrations/0009_p.sql
 printf -- '-- +goose Up\nCREATE TABLE q (id int);\n' >backend/migrations/0009_q.sql
 git add backend/migrations/0009_p.sql backend/migrations/0009_q.sql
-expect fail:"numarası kullanılmış" "aynı dalda aynı numaralı iki yeni migration durur" staged
+expect fail:"$MSG_NUMBER_TAKEN" "aynı dalda aynı numaralı iki yeni migration durur" staged
 git rm -q --cached backend/migrations/0009_p.sql backend/migrations/0009_q.sql
 rm backend/migrations/0009_p.sql backend/migrations/0009_q.sql
 git checkout -q main
@@ -137,7 +146,7 @@ git merge -q --no-commit --no-ff main >/dev/null 2>&1
 expect pass "main'den gelen, canlıdaki migration birleştirmeyi durdurmaz" staged
 printf 'ALTER TABLE f ADD b int;\n' >>backend/migrations/0002_f.sql
 git add backend/migrations/0002_f.sql
-expect fail:"canlıya çıkmış migration" "birleştirmede canlıdaki migration değiştirilemez" staged
+expect fail:"$MSG_RELEASED" "birleştirmede canlıdaki migration değiştirilemez" staged
 git merge --abort
 
 new_repo mergeconflict
@@ -173,19 +182,19 @@ echo "▶ commit mesajı atlama bayrakları"
 new_repo commitmsg
 msg="$WORK/msg"
 printf 'fix: bir şey [skip ci]\n' >"$msg"
-expect fail:"atlama bayrağı" "[skip ci] reddedilir" "$CHECKS" commit-msg "$msg"
+expect fail:"$MSG_SKIP_FLAG" "[skip ci] reddedilir" "$CHECKS" commit-msg "$msg"
 printf 'fix: bir şey\n\nAyrıntı [Skip NF]\n' >"$msg"
-expect fail:"atlama bayrağı" "gövdedeki [Skip NF] büyük/küçük harf fark etmeden reddedilir" "$CHECKS" commit-msg "$msg"
+expect fail:"$MSG_SKIP_FLAG" "gövdedeki [Skip NF] büyük/küçük harf fark etmeden reddedilir" "$CHECKS" commit-msg "$msg"
 printf 'docs: skip ci bayrağını anlat (köşeli parantezsiz)\n' >"$msg"
 expect pass "köşeli parantezsiz söz geçer" "$CHECKS" commit-msg "$msg"
 printf 'fix: bir şey\n#24 [skip ci]\n' >"$msg"
-expect fail:"atlama bayrağı" "# ile başlayan satır da taranır (git commit -m onu silmez)" "$CHECKS" commit-msg "$msg"
+expect fail:"$MSG_SKIP_FLAG" "# ile başlayan satır da taranır (git commit -m onu silmez)" "$CHECKS" commit-msg "$msg"
 printf 'docs: kural notu\n# ------------------------ >8 ------------------------\n+bir satır [skip ci]\n' >"$msg"
 expect pass "git commit -v: makas çizgisinin altındaki diff sayılmaz" "$CHECKS" commit-msg "$msg"
 printf 'fix: bir şey\n\n\nskip-checks: true\n' >"$msg"
-expect fail:"atlama bayrağı" "GitHub'ın skip-checks satırı reddedilir" "$CHECKS" commit-msg "$msg"
+expect fail:"$MSG_SKIP_FLAG" "GitHub'ın skip-checks satırı reddedilir" "$CHECKS" commit-msg "$msg"
 { printf 'fix: bir şey [skip ci]\n'; head -c 200000 /dev/zero | tr '\0' 'a' | fold -w 80; } >"$msg"
-expect fail:"atlama bayrağı" "uzun mesajda da baştaki bayrak bulunur (SIGPIPE yok)" "$CHECKS" commit-msg "$msg"
+expect fail:"$MSG_SKIP_FLAG" "uzun mesajda da baştaki bayrak bulunur (SIGPIPE yok)" "$CHECKS" commit-msg "$msg"
 
 echo "▶ Go sürüm kayması"
 new_repo goversion
@@ -210,55 +219,65 @@ mkdir -p frontend/nginx
 nginx_conf() { printf '%s\n' "$@" >frontend/nginx/default.conf && git add frontend/nginx/default.conf; }
 good_format="log_format bookhub '\$remote_addr [\$time_local] \"\$request_method \$request_path \$server_protocol\" '"
 good_format2="                   '\$status \"\$http_user_agent\" rt=\$request_time';"
-nginx_conf "$good_format" "$good_format2" 'server {' '    access_log /var/log/nginx/access.log bookhub; # sorgusuz' '    location = /healthz { access_log off; }' '}'
+nginx_conf "$good_format" "$good_format2" "$NGINX_SERVER" '    access_log /var/log/nginx/access.log bookhub; # sorgusuz' '    location = /healthz { access_log off; }' '}'
 expect pass "sorgusuz biçim ve onu kullanan access_log geçer (\$request_method, \$request_time serbest)" staged
-nginx_conf 'server {' '    listen 8080;' '}'
+nginx_conf "$NGINX_SERVER" '    listen 8080;' '}'
 expect fail:"log_format bookhub" "özel biçim tanımlı değilse durur" staged
-nginx_conf "log_format bookhub '\$remote_addr \"\$request\" \$status';" 'server {' '    access_log /var/log/nginx/access.log bookhub;' '}'
+nginx_conf "log_format bookhub '\$remote_addr \"\$request\" \$status';" "$NGINX_SERVER" '    access_log /var/log/nginx/access.log bookhub;' '}'
 expect fail:"sorgu dizesini ya da referrer" "biçimde \$request varsa durur" staged
-nginx_conf "log_format bookhub '\$remote_addr \"\$request_method \$request_uri\" \$status';" 'server {' '    access_log /var/log/nginx/access.log bookhub;' '}'
+nginx_conf "log_format bookhub '\$remote_addr \"\$request_method \$request_uri\" \$status';" "$NGINX_SERVER" '    access_log /var/log/nginx/access.log bookhub;' '}'
 expect fail:"sorgu dizesini ya da referrer" "biçimde \$request_uri varsa durur" staged
-nginx_conf "log_format bookhub '\$remote_addr \$status '" "                   '\"\$http_referer\"';" 'server {' '    access_log /var/log/nginx/access.log bookhub;' '}'
+nginx_conf "log_format bookhub '\$remote_addr \$status '" "                   '\"\$http_referer\"';" "$NGINX_SERVER" '    access_log /var/log/nginx/access.log bookhub;' '}'
 expect fail:"sorgu dizesini ya da referrer" "ikinci satırdaki \$http_referer de yakalanır" staged
-nginx_conf "$good_format" "$good_format2" 'server {' '    access_log /var/log/nginx/access.log main;' '}'
+nginx_conf "$good_format" "$good_format2" "$NGINX_SERVER" '    access_log /var/log/nginx/access.log main;' '}'
 expect fail:"biçimini kullanmayan" "varsayılan (main) biçimle loglayan access_log durur" staged
-nginx_conf "$good_format" "$good_format2" 'server {' '    listen 8080;' '}'
+nginx_conf "$good_format" "$good_format2" "$NGINX_SERVER" '    listen 8080;' '}'
 expect fail:"access_log … bookhub;" "biçim tanımlı ama kullanılmıyorsa durur" staged
 
 echo "▶ telemetri gizliliği"
 new_repo telemetry
 mkdir -p backend/internal/telemetry backend/cmd/api
-go_file() { printf '%s\n' "${@:2}" >"$1" && git add "$1"; }
-go_file backend/internal/telemetry/telemetry.go 'package telemetry' 'var _ = redisotel.WithDBStatement(false)'
+# go_file <yol> <satırlar…>: dosyayı yazar ve stage'ler.
+go_file() {
+	local path="$1"
+	shift
+	printf '%s\n' "$@" >"$path" && git add "$path"
+}
+go_file backend/internal/telemetry/telemetry.go "$GO_PACKAGE" 'var _ = redisotel.WithDBStatement(false)'
 expect pass "istek verisi yazmayan kurulum geçer" staged
 go_file backend/cmd/api/router.go 'package main' 'import "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"'
 expect fail:"telemetri istek verisi taşıyabilir" "otelhttp (yolu ve sorgu dizesini yazar) durur" staged
 go_file backend/cmd/api/router.go 'package main'
-go_file backend/internal/telemetry/telemetry.go 'package telemetry' 'var _ = otelpgx.WithIncludeQueryParameters()'
+go_file backend/internal/telemetry/telemetry.go "$GO_PACKAGE" 'var _ = otelpgx.WithIncludeQueryParameters()'
 expect fail:"telemetri istek verisi taşıyabilir" "SQL argümanlarını yazan seçenek durur" staged
-go_file backend/internal/telemetry/telemetry.go 'package telemetry' 'var _ = redisotel.WithDBStatement(true)'
+go_file backend/internal/telemetry/telemetry.go "$GO_PACKAGE" 'var _ = redisotel.WithDBStatement(true)'
 expect fail:"telemetri istek verisi taşıyabilir" "Redis komutunu anahtarıyla yazan seçenek durur" staged
-go_file backend/internal/telemetry/telemetry.go 'package telemetry'
-go_file backend/internal/telemetry/telemetry_test.go 'package telemetry' '// otelhttp burada yalnız bir test açıklamasında geçiyor'
+go_file backend/internal/telemetry/telemetry.go "$GO_PACKAGE"
+go_file backend/internal/telemetry/telemetry_test.go "$GO_PACKAGE" '// otelhttp burada yalnız bir test açıklamasında geçiyor'
 expect pass "test dosyaları kuralın dışındadır" staged
 
 echo "▶ ham HTML"
 new_repo rawhtml
 mkdir -p frontend/src/components frontend/e2e
-ts_file() { printf '%s\n' "${@:2}" >"$1" && git add "$1"; }
+# ts_file <yol> <satırlar…>: dosyayı yazar ve stage'ler.
+ts_file() {
+	local path="$1"
+	shift
+	printf '%s\n' "$@" >"$path" && git add "$path"
+}
 ts_file frontend/src/components/ReviewDoc.tsx '// dangerouslySetInnerHTML yok: metin her zaman metin olarak basılır' 'export const A = () => <p>{"<b>metin</b>"}</p>;'
 ts_file frontend/src/components/a.test.tsx 'expect(el.innerHTML).toBe("");' 'const same = el.innerHTML === other.innerHTML;'
 expect pass "yorumda anmak ve innerHTML okumak serbest" staged
 ts_file frontend/src/components/Bad.tsx 'export const B = ({ html }) => <div dangerouslySetInnerHTML={{ __html: html }} />;'
-expect fail:"arayüz ham HTML basıyor" "dangerouslySetInnerHTML durur" staged
+expect fail:"$MSG_RAW_HTML" "dangerouslySetInnerHTML durur" staged
 ts_file frontend/src/components/Bad.tsx 'export const props = { dangerouslySetInnerHTML: { __html: "<i>x</i>" } };'
-expect fail:"arayüz ham HTML basıyor" "nesne özelliği olarak da durur" staged
+expect fail:"$MSG_RAW_HTML" "nesne özelliği olarak da durur" staged
 ts_file frontend/src/components/Bad.tsx 'export const B = (el: HTMLElement, s: string) => { el.innerHTML = s; };'
-expect fail:"arayüz ham HTML basıyor" "innerHTML ataması durur" staged
+expect fail:"$MSG_RAW_HTML" "innerHTML ataması durur" staged
 ts_file frontend/src/components/Bad.tsx 'export const B = (el: HTMLElement, s: string) => { el.innerHTML += s; };'
-expect fail:"arayüz ham HTML basıyor" "innerHTML'e ekleme durur" staged
+expect fail:"$MSG_RAW_HTML" "innerHTML'e ekleme durur" staged
 ts_file frontend/src/components/Bad.tsx 'export const B = (el: HTMLElement, s: string) => el.insertAdjacentHTML("beforeend", s);'
-expect fail:"arayüz ham HTML basıyor" "insertAdjacentHTML durur" staged
+expect fail:"$MSG_RAW_HTML" "insertAdjacentHTML durur" staged
 ts_file frontend/src/components/Bad.tsx 'export const B = 1;'
 ts_file frontend/e2e/a.spec.ts 'await page.evaluate(() => { document.body.innerHTML = ""; });'
 expect pass "kural yalnız frontend/src içindir" staged
@@ -287,7 +306,11 @@ echo "▶ sır kapsamı"
 new_repo secretscope
 mkdir -p .github/workflows
 # Örnekler GEÇERLİ iş akışı (yukarıdaki not): sır bir adımın env'inde.
-wfs() { printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: "true"\n        env:\n          X: ${{ secrets.%s }}\n' "$2" >".github/workflows/$1" && git add ".github/workflows/$1"; }
+# wfs <iş akışı dosyası> <sır adı>: sırrı bir adımın env'inde kullanan iş akışını yazar ve stage'ler.
+wfs() {
+	local path=".github/workflows/$1" secret="$2"
+	printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: "true"\n        env:\n          X: ${{ secrets.%s }}\n' "$secret" >"$path" && git add "$path"
+}
 wfs deploy.yml PROD_DATABASE_URL
 wfs backup.yml BACKUP_DATABASE_URL
 wfs live-check.yml PROD_DATABASE_URL
@@ -332,12 +355,12 @@ echo "▶ aralık (CI) modu"
 new_repo range
 base="$(git rev-parse HEAD)"
 printf 'a\n' >a.txt && git add a.txt && git commit -qm "feat: a [ci skip]"
-expect fail:"atlama bayrağı" "aralıktaki bir commit mesajında bayrak varsa durur" "$CHECKS" range "$base" HEAD
+expect fail:"$MSG_SKIP_FLAG" "aralıktaki bir commit mesajında bayrak varsa durur" "$CHECKS" range "$base" HEAD
 new_repo range2
 base="$(git rev-parse HEAD)"
 printf 'ALTER TABLE a ADD b int;\n' >>backend/migrations/0001_a.sql
 git add -A && git commit -qm "fix: migration'ı düzelt"
-expect fail:"canlıya çıkmış migration" "aralıkta release'teki migration değişmişse durur" "$CHECKS" range "$base" HEAD
+expect fail:"$MSG_RELEASED" "aralıkta release'teki migration değişmişse durur" "$CHECKS" range "$base" HEAD
 new_repo range3
 base="$(git rev-parse HEAD)"
 printf -- '-- +goose Up\nCREATE TABLE d (id int);\n' >backend/migrations/0002_d.sql
@@ -356,14 +379,14 @@ git add backend/migrations/0002_h.sql && git commit -qm "aynı dosya dalda da va
 expect pass "aralıkta canlıdakiyle aynı migration geçer" "$CHECKS" range main feature
 printf 'ALTER TABLE h ADD b int;\n' >>backend/migrations/0002_h.sql
 git add backend/migrations/0002_h.sql && git commit -qm "dalda değişti"
-expect fail:"canlıya çıkmış migration" "aralıkta canlıdakinden farklı migration durur" "$CHECKS" range main feature
+expect fail:"$MSG_RELEASED" "aralıkta canlıdakinden farklı migration durur" "$CHECKS" range main feature
 git checkout -q --orphan yetim
 git commit -q -m "ortak atası olmayan dal"
 expect fail:"merge base" "aralığın ortak atası yoksa kontrol sessizce geçmez" "$CHECKS" range main yetim
 new_repo range5
 base="$(git rev-parse HEAD)"
 printf 'b\n' >b.txt && git add b.txt && git commit -q --cleanup=verbatim -m "feat: b" -m "#24 [skip ci]"
-expect fail:"atlama bayrağı" "aralıkta # ile başlayan commit satırı da taranır" "$CHECKS" range "$base" HEAD
+expect fail:"$MSG_SKIP_FLAG" "aralıkta # ile başlayan commit satırı da taranır" "$CHECKS" range "$base" HEAD
 
 echo
 echo "$PASS geçti, $FAIL kaldı"
