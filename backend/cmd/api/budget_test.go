@@ -140,24 +140,27 @@ func TestRecovererWritesEnvelope(t *testing.T) {
 	}
 
 	// Yeniden fırlatılan TEK değer http.ErrAbortHandler'dır: başka bir hata değeriyle panik de zarfa çevrilir.
-	t.Run("hata tipinde panik de 500 zarfıdır", func(t *testing.T) {
-		rec := httptest.NewRecorder()
-		recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(errors.New("gizli ayrıntı")) })).
-			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
-		if rec.Code != http.StatusInternalServerError || errorCode(t, rec) != "internal" {
-			t.Errorf("500 internal zarfı bekleniyordu: %d %s", rec.Code, rec.Body)
-		}
-	})
+	t.Run("hata tipinde panik de 500 zarfıdır", recovererErrorPanic)
+	t.Run("http.ErrAbortHandler yutulmaz", recovererAbortRethrown)
+}
 
-	t.Run("http.ErrAbortHandler yutulmaz", func(t *testing.T) {
-		defer func() {
-			if rec := recover(); rec != http.ErrAbortHandler { //nolint:errorlint // panik değeri birebir karşılaştırılır
-				t.Errorf("ErrAbortHandler yeniden fırlatılmalıydı, gelen %v", rec)
-			}
-		}()
-		recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })).
-			ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
-	})
+func recovererErrorPanic(t *testing.T) {
+	rec := httptest.NewRecorder()
+	recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(errors.New("gizli ayrıntı")) })).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
+	if rec.Code != http.StatusInternalServerError || errorCode(t, rec) != "internal" {
+		t.Errorf("500 internal zarfı bekleniyordu: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func recovererAbortRethrown(t *testing.T) {
+	defer func() {
+		if rec := recover(); rec != http.ErrAbortHandler { //nolint:errorlint // panik değeri birebir karşılaştırılır
+			t.Errorf("ErrAbortHandler yeniden fırlatılmalıydı, gelen %v", rec)
+		}
+	}()
+	recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })).
+		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
 }
 
 type internalErrorCase struct {
