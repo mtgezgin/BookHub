@@ -139,6 +139,16 @@ func TestRecovererWritesEnvelope(t *testing.T) {
 		t.Errorf("panik satırı (%v) ve 500'lük erişim satırı (%v) bekleniyordu", sawPanic, sawAccess)
 	}
 
+	// Yeniden fırlatılan TEK değer http.ErrAbortHandler'dır: başka bir hata değeriyle panik de zarfa çevrilir.
+	t.Run("hata tipinde panik de 500 zarfıdır", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		recoverer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(errors.New("gizli ayrıntı")) })).
+			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
+		if rec.Code != http.StatusInternalServerError || errorCode(t, rec) != "internal" {
+			t.Errorf("500 internal zarfı bekleniyordu: %d %s", rec.Code, rec.Body)
+		}
+	})
+
 	t.Run("http.ErrAbortHandler yutulmaz", func(t *testing.T) {
 		defer func() {
 			if rec := recover(); rec != http.ErrAbortHandler { //nolint:errorlint // panik değeri birebir karşılaştırılır

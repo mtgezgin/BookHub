@@ -169,5 +169,17 @@ func TestRedisSpansCarryNoKeysRealRedis(t *testing.T) {
 		if text := dump(s); strings.Contains(text, "203.0.113.9") || strings.Contains(text, "gizli-deger") {
 			t.Errorf("span anahtar ya da değer taşıyor: %s", text)
 		}
+		assertNoCallerInfo(t, s)
+	}
+}
+
+// assertNoCallerInfo: Redis span'inde çağıran bilgisi yoktur (TestRedisSpansCarryNoKeysRealRedis).
+// Açık olsaydı her komutta yığın izi çıkarılır ve span'e code.* öznitelikleri yazılırdı.
+func assertNoCallerInfo(t *testing.T, s sdktrace.ReadOnlySpan) {
+	t.Helper()
+	for _, kv := range s.Attributes() {
+		if strings.HasPrefix(string(kv.Key), "code.") {
+			t.Errorf("span çağıran bilgisi taşıyor: %s=%s", kv.Key, kv.Value.String())
+		}
 	}
 }

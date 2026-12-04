@@ -88,6 +88,10 @@ func TestToolsList(t *testing.T) {
 		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
 			t.Errorf("%s salt okunur işaretli değil", tool.Name)
 		}
+		// Okuma araçlarını yinelemek zararsızdır; istemci bu ipucuyla yarım kalan çağrıyı yeniden dener.
+		if tool.Annotations == nil || !tool.Annotations.IdempotentHint {
+			t.Errorf("%s yinelenebilir (idempotent) işaretli değil", tool.Name)
+		}
 		if tool.Description == "" {
 			t.Errorf("%s açıklamasız — model aracı neye göre seçecek?", tool.Name)
 		}

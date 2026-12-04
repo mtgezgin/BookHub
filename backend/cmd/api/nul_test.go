@@ -32,6 +32,7 @@ func TestReadJSONRejectsNUL(t *testing.T) {
 		{"üst düzey metinde NUL", `{"title":"Du\u0000ne"}`, true},
 		{"dilimde NUL", `{"title":"Dune","inner":{"tags":["a","b\u0000"]}}`, true},
 		{"map değerinde NUL", `{"title":"Dune","inner":{"meta":{"k":"\u0000"}}}`, true},
+		{"map anahtarında NUL", `{"title":"Dune","inner":{"meta":{"k\u0000":"v"}}}`, true},
 		{"işaretçi metinde NUL", `{"title":"Dune","inner":{"note":"\u0000"}}`, true},
 		{"boş işaretçi sorun değil", `{"title":"Dune","inner":{"note":null}}`, false},
 		// Geçersiz UTF-8'i encoding/json U+FFFD'ye çevirir: veritabanına geçerli metin gider.
