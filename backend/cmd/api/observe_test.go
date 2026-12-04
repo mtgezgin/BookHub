@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -158,5 +160,46 @@ func TestAccessLogCarriesTraceID(t *testing.T) {
 	}
 	if want := spans.Ended()[0].SpanContext().TraceID().String(); lines[0]["trace_id"] != want {
 		t.Errorf("trace_id: log %v, iz %s", lines[0]["trace_id"], want)
+	}
+}
+
+// TestObserveStatus: span'e yazılan durum kodu ve hata işareti. Hiç durum kodu yazmayan handler'ın
+// cevabı net/http'de 200'dür; istemci cevabı beklemeden gittiyse 499 kaydedilir (erişim loguyla aynı);
+// yalnız 5xx span'i hata olarak işaretler (4xx istemcinin hatasıdır, alarmı tetiklemesin).
+func TestObserveStatus(t *testing.T) {
+	spans, _ := recordTelemetry(t)
+	router := chi.NewRouter()
+	router.Use(observe())
+	router.Get("/sessiz", func(http.ResponseWriter, *http.Request) {})
+	router.Get("/yok", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
+	router.Get("/bozuk", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
+
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name, path string
+		ctx        context.Context
+		wantStatus string
+		wantCode   codes.Code
+	}{
+		{"durum kodu yazılmadı", "/sessiz", context.Background(), "200", codes.Unset},
+		{"4xx hata işaretlemez", "/yok", context.Background(), "404", codes.Unset},
+		{"5xx hata işaretler", "/bozuk", context.Background(), "503", codes.Error},
+		{"istemci gitti", "/sessiz", gone, "499", codes.Unset},
+	}
+	for i, tt := range tests {
+		req := httptest.NewRequest(http.MethodGet, tt.path, nil).WithContext(tt.ctx)
+		router.ServeHTTP(httptest.NewRecorder(), req)
+		ended := spans.Ended()
+		if len(ended) != i+1 {
+			t.Fatalf("%s: %d span bekleniyordu, gelen %d", tt.name, i+1, len(ended))
+		}
+		s := ended[i]
+		if got := attrMap(s.Attributes())["http.response.status_code"]; got != tt.wantStatus {
+			t.Errorf("%s: durum kodu %s bekleniyordu, gelen %s", tt.name, tt.wantStatus, got)
+		}
+		if got := s.Status().Code; got != tt.wantCode {
+			t.Errorf("%s: span durumu %v bekleniyordu, gelen %v", tt.name, tt.wantCode, got)
+		}
 	}
 }
