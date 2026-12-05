@@ -231,8 +231,9 @@ kırmızı koşuyu GitHub'ın iş akışı hata e-postasıyla bildirir:
   incelemesi** eklenen paketi HIGH/CRITICAL açığa karşı denetler. Trivy imajı tarar ama web imajında
   npm paketlerinin listesi yok: frontend bağımlılıklarının açığını bu ikisi yakalar.
 - **Süreli istisnalar:** `.trivyignore`'daki her girdi bir issue'ya ve bitiş tarihine (`exp:`) bağlı.
-  Bugün tek istisna nginx 1.30.6 (#106, 2026-12-19'a kadar). Bitiş tarihi geçince tarama yeniden
-  kırmızı olur: istisna ya uzatılır (gerekçesiyle) ya da imaj güncellenir.
+  Bugün istisna yok. Bitiş tarihi geçince tarama yeniden kırmızı olur: istisna ya uzatılır
+  (gerekçesiyle) ya da imaj güncellenir. Örnek: nginx 1.30.6'nın istisnası uzatılmadı, web imajı resmi
+  `nginx` imajına taşındı (#106).
 
 Northflank sağlık kontrolleri, hata izleme (Sentry ya da benzeri) ve gerçek zamanlı alarm henüz yok.
 Canlı telemetri (Grafana Cloud) hazır ama kapalı: [#96](https://github.com/mtgezgin/BookHub/issues/96).

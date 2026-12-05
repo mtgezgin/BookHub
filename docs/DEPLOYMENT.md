@@ -262,8 +262,5 @@ Eski `release.yml` (etiketle ghcr'ye imaj yayını) hiç çalışmadığı için
   Uptime'ın `/api/books` isteği Supabase'in hareketsizlik duraklamasını da önlemeli.
 - **Yedek yok.** Supabase'in ücretsiz planında otomatik yedek yok. Şifreli yedek (haftalık ve her
   migration'dan önce) PR #101'de, kullanıcının anahtarını bekliyor ([#100](https://github.com/mtgezgin/BookHub/issues/100)).
-- **Web imajında süreli Trivy istisnası:** temel imaj nginx 1.30.6'yı sabitliyor; altı açığın koşulu
-  (mail proxy, HTTP/2, HTTP/3, `listen … ssl`, değişkenli proxy adı + SSI/mirror) bizim yapılandırmada
-  yok. 2026-12-19'a kadar; düzeltilmiş temel imaj gelince silinir ([#106](https://github.com/mtgezgin/BookHub/issues/106)).
 - Access token'lar stateless: çıkış, parola ve rol değişikliği refresh tarafını anında keser ama
   verilmiş access token'lar `JWT_ACCESS_TTL` (15 dk) dolana kadar geçerli kalır.

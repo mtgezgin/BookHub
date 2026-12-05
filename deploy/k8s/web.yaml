@@ -27,7 +27,7 @@ spec:
       automountServiceAccountToken: false # Kubernetes API'si kullanılmıyor (bkz. api.yaml)
       securityContext:
         runAsNonRoot: true
-        runAsUser: 101 # nginx-unprivileged kullanıcısı
+        runAsUser: 101 # imajdaki nginx kullanıcısı (frontend/Dockerfile: USER 101)
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: web

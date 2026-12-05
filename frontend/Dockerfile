@@ -24,23 +24,29 @@ COPY . .
 RUN npm run bundle
 
 # ---------- Aşama 2: sunum ----------
-# nginx-UNPRIVILEGED: süreç root DEĞİL (uid 101) çalışır. Bedeli: 1024 altı portlara bağlanamaz
-# → 80 yerine 8080'de dinler (dışarıya hangi porttan açılacağına compose/k8s karar verir).
+# RESMİ nginx imajı, root'suz çalışma BURADA kurulur. Önceden nginxinc/nginx-unprivileged kullanılıyordu;
+# o imaj güvenlik yamalarını haftalarca geç yayınladı (1.30.6'da kaldı, resmi imaj 1.30.8'deyken) ve
+# Trivy istisnası gerektirdi (#106). Resmi imajı root'suz çalıştırmak için gereken üç değişiklik
+# nginx/nginx.conf'ta (kullanıcı satırı yok, pid ve geçici dizinler /tmp'de).
+# Süreç root DEĞİL (uid 101) çalışır. Bedeli: 1024 altı portlara bağlanamaz → 80 yerine 8080'de
+# dinler (dışarıya hangi porttan açılacağına compose/k8s karar verir). Temel imajın bildirdiği 80
+# portu imaj bilgisinde kalır; orada dinleyen bir şey yoktur.
 # API imajındaki "nonroot" kararının web tarafındaki karşılığı; k8s'te runAsNonRoot ile uyumlu.
 # -slim: dinamik modülsüz sürüm (geoip, image-filter, njs, xslt ve kütüphaneleri — libxml2,
-# libxslt, gd… — yok). Hiçbirini kullanmıyoruz; daha az paket = daha küçük saldırı yüzeyi
-# (91 MB → 30 MB, 35 → 21 paket) ve Docker Scout'un standart sürümde bildirdiği "1 high"
-# bu modül kütüphanelerindeydi, slim'de yok. Healthcheck'in wget'i busybox'tan gelir, slim'de de var.
-FROM nginxinc/nginx-unprivileged:stable-alpine-slim@sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6
+# libxslt, gd… — yok). Hiçbirini kullanmıyoruz; daha az paket = daha küçük saldırı yüzeyi.
+# Healthcheck'in wget'i busybox'tan gelir, slim'de de var.
+FROM nginx:stable-alpine-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900
 # Taban imaj yenilenmeden çıkan Alpine yamaları: sabitlenmiş digest bunları getiremez, üst kaynak
 # yeni imaj yayınlayana kadar Trivy kırmızı kalırdı (2026-11: musl, zlib). Paketler derleme anındaki
 # yamalı sürümdür; bedeli, iki derlemenin paket sürümünün birebir aynı olmayabilmesi.
-USER root
+# nginx paketi temel imajda sürümüne sabitlidir; bu adım onu yükseltmez, yeni digest yükseltir.
 RUN apk --no-cache upgrade
-# Sayısal uid: k8s'te runAsNonRoot kullanıcı adını doğrulayamaz.
-USER 101
+COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY nginx/security-headers.conf nginx/api-proxy.conf /etc/nginx/snippets/
 COPY --from=build /src/dist /usr/share/nginx/html
+# Sayısal uid: k8s'te runAsNonRoot kullanıcı adını doğrulayamaz. Dosyalar root'undur ve herkes
+# okuyabilir: süreç kendi yapılandırmasını ve sunduğu dosyaları DEĞİŞTİREMEZ.
+USER 101
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
