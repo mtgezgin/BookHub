@@ -239,8 +239,8 @@ LOCKED`) · `LockUserPasswordForChange` (`FOR NO KEY UPDATE`) · `LockUserPasswo
 | `public/theme-init.js` | temayı ilk boyamadan önce uygular (CSP satır içi betiğe izin vermediği için ayrı dosya) |
 | `e2e/` | Playwright senaryoları (`catalog`, `library` (kitaplık + okuma; iki sekmede 409, tek giriş), `auth-flow`, `reuse`, `tabs`, `cross-origin`, `rating-comment`, `moderation`, `resilience`, `cache-headers`, `theme`) + `env.ts`, `helpers.ts` (**rate limit bütçesi tablosu**), `global-setup.ts` |
 | `playwright.config.ts` | yalnız chromium, `baseURL` = `E2E_BASE_URL`, `trace: retain-on-failure`, CI'da 1 yeniden deneme |
-| `nginx/` | `default.conf` (auth + **password** + **catalog** rate limit zone'ları, 429 için hata zarfı, sorgusuz `log_format bookhub`, `$api_host` map'i), `api-proxy.conf` (`Host` = `$http_host` → port korunur), `security-headers.conf` |
-| `Dockerfile` | node build → nginx-unprivileged **stable-alpine-slim** (uid 101, :8080), tabanlar digest ile pinli |
+| `nginx/` | `nginx.conf` (ana yapılandırma: root'suz çalışma için kullanıcı satırı yok, pid ve geçici dizinler `/tmp`'de), `default.conf` (auth + **password** + **catalog** rate limit zone'ları, 429 için hata zarfı, sorgusuz `log_format bookhub`, `$api_host` map'i), `api-proxy.conf` (`Host` = `$http_host` → port korunur), `security-headers.conf` |
+| `Dockerfile` | node build → resmi nginx **stable-alpine-slim**, root'suz çalışma Dockerfile'da kurulur (uid 101, :8080), tabanlar digest ile pinli |
 
 ---
 

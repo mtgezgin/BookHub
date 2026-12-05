@@ -24,8 +24,8 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
   önerisi (PR #104) ve CI iyileştirmeleri (PR #109) canlıda; arayüz veri katmanı Faz 16d olarak canlıda
   (PR #112, 2026-11-22); şifreli yedek canlıda (PR #101, 2026-11-23).
 - **Canlı izleme:** günlük erişilebilirlik (`uptime.yml`, #63), haftalık imaj taraması (`scan.yml`, #48),
-  her PR'da bağımlılık incelemesi. Web imajında **süreli Trivy istisnası** var (nginx 1.30.6, 2026-12-19'a
-  kadar; [#106](https://github.com/mtgezgin/BookHub/issues/106)). Northflank sağlık kontrolleri ve hata
+  her PR'da bağımlılık incelemesi. Süreli Trivy istisnası yok: web imajı resmi `nginx` imajına taşındı
+  ([#106](https://github.com/mtgezgin/BookHub/issues/106)). Northflank sağlık kontrolleri ve hata
   izleme henüz yok · [PROCESS §7](PROCESS.md).
 - **Gözlemlenebilirlik (2026-11-18):** API OpenTelemetry ile iz ve metrik üretiyor; yerelde
   `make obs-up` (Grafana :3002, Prometheus :9090). Canlıda kapalı: Grafana Cloud'a açmak
