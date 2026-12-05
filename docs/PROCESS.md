@@ -187,17 +187,19 @@ commit'e ilerletiyor. Sırla çalışan migration işi salt-okunur, dalı ilerle
 Yalnız okuma yapan kontroller. `make smoke` ve `make e2e` canlıya karşı **çalıştırılmaz**,
 çünkü veritabanına test verisi bırakırlar. Tek istisna aşağıdaki **Live check**.
 
-- [ ] Northflank'ta `api` ve `web` **Running**, yeniden başlatma yok; derlenen commit
-      `release`'teki commit.
-- [ ] `https://<site>/health` → `{"status":"ok"}`
+- [ ] Deploy'un **Verify live** işi yeşil: iki servis de `release`'teki commit'i bildirdi
+      (`/health` cevabındaki `commit` ve `/version.txt`). Kırmızıysa Northflank derlemesine bakılır;
+      yeni migration uygulandıysa eski kod yeni şemayla çalışıyordur.
+- [ ] Northflank'ta `api` ve `web` **Running**, yeniden başlatma yok.
 - [ ] Ana sayfa açılıyor; katalog ve "En iyiler" geliyor.
 - [ ] Değişen akış canlıda bir kez denendi (ör. giriş + F5'te oturumun kalması).
-- [ ] İnceleme akışına ya da yazar sayfalarına dokunan yayınlarda **Live check** yeşil: yeni sürümün yayında olduğu görüldükten
-      sonra `gh workflow run live-check.yml`, sonuç `gh run watch`. Kurulum gerektirmez: her koşu
+- [ ] **Live check** yeşil (elle: `gh workflow run live-check.yml`, sonuç `gh run watch`).
+      Kurulum gerektirmez: her koşu
       rastgele parolalı geçici bir okur ve yönetici açar, inceleme yazar, ziyaretçi olarak spoiler
       parçasına bakar, gizler, geri açar, siler ve iki hesabı da siler; geriye yalnız audit satırı
-      kalır. Ayrıca ziyaretçi olarak bir kitaptan yazar sayfasına gidip döner (salt okunur). Deploy'un ardından kendiliğinden koşmaz: Northflank derlemesi bitmeden koşarsa eski
-      sürümü sınar.
+      kalır. Ayrıca ziyaretçi olarak bir kitaptan yazar sayfasına gidip döner (salt okunur). Her yayından
+      sonra kendiliğinden koşar: Deploy'un Verify live işi başarıyla bittiyse başlar, yani eski sürümü
+      sınamaz. Elle de başlatılabilir.
 - [ ] `api` loglarında yayından sonra yeni `ERROR` satırı yok (Northflank → api → Logs).
 - [ ] Sonuç issue'ya yazıldı (doğrulanamayan bir şey varsa nedeni ve takibiyle) ve issue elle
       kapatıldı → pano **Done**.

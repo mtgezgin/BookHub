@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"runtime/debug"
 	"syscall"
 	"time"
@@ -269,17 +270,40 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
-// buildVersion, derlemenin commit'ini döner (Go, modül içinden derlenen binary'ye VCS bilgisini
-// gömer). Telemetride service.version: "hangi yayından sonra yavaşladı?" sorusunun cevabı.
-func buildVersion() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return "bilinmiyor"
+// unknownCommit, derlemenin commit'i bilinmediğinde dönen değer (yerel `go run`, argümansız imaj).
+const unknownCommit = "bilinmiyor"
+
+// buildCommit, imaj derlenirken bağlayıcının yazdığı commit (Dockerfile: -X main.buildCommit=…).
+// Konteyner imajında .git yoktur; Go'nun kendiliğinden gömdüğü VCS bilgisi orada boş kalır.
+var buildCommit string
+
+// commitPattern: tam (40) ya da kısaltılmış (en az 7) onaltılık commit. Derleme argümanı dışarıdan
+// gelir; başka bir şey yazılmışsa /health onu olduğu gibi yayınlamasın.
+var commitPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+
+// runningCommit, çalışan binary'nin derlendiği commit'i döner: önce derleme argümanı, yoksa Go'nun
+// gömdüğü VCS bilgisi (repo içinden derlenen yerel binary), o da yoksa "bilinmiyor".
+// /health bunu döner: yayın akışı canlıda hangi commit'in çalıştığını buradan okur (F22).
+func runningCommit() string {
+	if commitPattern.MatchString(buildCommit) {
+		return buildCommit
 	}
-	for _, s := range info.Settings {
-		if s.Key == "vcs.revision" && len(s.Value) >= 7 {
-			return s.Value[:7]
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" && commitPattern.MatchString(s.Value) {
+				return s.Value
+			}
 		}
 	}
-	return "bilinmiyor"
+	return unknownCommit
+}
+
+// buildVersion, telemetrideki service.version: commit'in ilk yedi karakteri. "Hangi yayından sonra
+// yavaşladı?" sorusunun cevabı.
+func buildVersion() string {
+	c := runningCommit()
+	if c == unknownCommit {
+		return c
+	}
+	return c[:7]
 }

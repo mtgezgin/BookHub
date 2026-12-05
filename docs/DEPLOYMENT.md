@@ -114,8 +114,9 @@ bellek ve işlemci grafiğine önce/sonra bak (issue'ya yaz).
 **Kapatmak:** `OTEL_EXPORTER_OTLP_ENDPOINT`'i sil; `api` yeniden başlar ve hiçbir şey gönderilmez. Kod
 değişikliği gerekmez.
 
-**Sürüm etiketi:** imajda git bilgisi olmadığı için `service.version` "bilinmiyor" görünür. Northflank'ın
-commit'i bir değişken olarak verip vermediği **doğrulanmadı**; verirse `OTEL_RESOURCE_ATTRIBUTES`'a eklenir.
+**Sürüm etiketi:** `service.version` derlenen commit'in ilk yedi karakteridir. Northflank commit'i her
+derlemede `NF_GIT_SHA` derleme argümanıyla verir; Dockerfile onu binary'ye yazar (`/health` de aynı değeri
+`commit` alanında döner). Elle derlenen imajda değer "bilinmiyor"dur.
 
 ### 2b. Yedek ([#100](https://github.com/mtgezgin/BookHub/issues/100); REVIEW_FEEDBACK F23)
 

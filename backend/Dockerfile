@@ -26,7 +26,12 @@ COPY . .
 # -trimpath: binary'ye derleyen makinenin dosya yolları gömülmesin (tekrarlanabilir derleme).
 # -ldflags "-s -w": sembol tablosu ve debug bilgisi atılır → daha küçük binary.
 ENV CGO_ENABLED=0
-RUN go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api \
+# Derlenen commit binary'ye yazılır; /health onu döner ve yayın akışı canlıda hangi commit'in
+# çalıştığını oradan okur (F22). Northflank bu argümanı her derlemede kendisi verir (NF_GIT_SHA);
+# elle derlemede boş kalır ve /health "bilinmiyor" döner. Argüman bu satırdan önceki katmanların
+# önbelleğini bozmaz.
+ARG NF_GIT_SHA=""
+RUN go build -trimpath -ldflags="-s -w -X main.buildCommit=${NF_GIT_SHA}" -o /out/api ./cmd/api \
  && go build -trimpath -ldflags="-s -w" -o /out/manage ./cmd/manage
 
 # ---------- Aşama 2: çalışma ----------

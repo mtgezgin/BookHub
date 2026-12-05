@@ -4,10 +4,11 @@
 # dalı YALNIZCA main'deki CI (ci.yml) yeşil bittiğinde ve YALNIZCA CI'ın test ettiği commit'e
 # ilerletir. Böylece "main'e push = canlı" olmaz; testleri geçmeyen commit canlıya çıkamaz.
 #
-# İki iş, iki yetki:
+# Üç iş, üç yetki:
 #   plan    — salt-okunur token. Ne yapılacağına karar verir; gerekiyorsa migration'ı canlı
 #             veritabanına uygular (repo kodu ve Go modülleri burada, sırla birlikte koşar).
 #   release — yazma token'ı. Repo kodu ÇALIŞTIRMAZ; yalnız release dalını fast-forward eder.
+#   verify  — yetkisiz token, sır yok. Canlıdaki iki servis yeni commit'i bildirene kadar bekler.
 # Yazma yetkisi, üçüncü taraf kodla aynı işte bulunmasın diye ayrıldı.
 #
 # SIRA: önce migration (yalnız YENİ migration dosyası varsa), sonra release. Yeni şema ESKİ kod
@@ -168,6 +169,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write # release dalını ilerletmek için; bu iş repo kodu çalıştırmaz
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
     env:
       SHA: ${{ github.event.workflow_run.head_sha }}
       MIGRATE: ${{ needs.plan.outputs.migrate }}
@@ -211,10 +214,68 @@ jobs:
               echo "### Yayına çıktı: \`${SHA:0:7}\`"
               echo "- Yeni migration uygulandı mı: ${MIGRATE}"
               echo "- Northflank şimdi \`release\` dalını derleyip yayınlayacak."
+              echo "- \"Verify live\" işi iki servis de bu commit'i bildirene kadar bekler; ardından Live check koşar."
               echo "- Yayından sonra: docs/PROCESS.md §6."
             else
               echo "### Atlandı: \`${SHA:0:7}\`"
               echo "- main'e daha yeni bir iş akışı değişikliği girdi; bu commit, main'in ucunun yayınıyla çıkacak."
               echo "- Yeni migration uygulandı mı: ${MIGRATE} (geriye uyumlu olduğu için eski kodla sorun değil)"
             fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # DOĞRULAMA (REVIEW_FEEDBACK F22): release'i ilerletmek yayın değildir; imajı Northflank derler ve
+  # derleme düşerse eski sürüm çalışmaya devam eder. Bu iş, iki servis de yeni commit'i bildirene
+  # kadar bekler; süre dolarsa KIRMIZI biter.
+  #   api → /health cevabındaki "commit" (NGINX üzerinden: web'in api'ye ulaştığı da görülür)
+  #   web → /version.txt
+  # İkisi de imaja derlemede yazılır (Dockerfile'lardaki NF_GIT_SHA argümanı).
+  # Sır yok, repo kodu yok, token yetkisi yok: yalnız herkese açık iki adrese GET atar.
+  verify:
+    name: Verify live
+    needs: [plan, release]
+    if: needs.release.outputs.pushed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions: {}
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      LIVE_BASE_URL: https://p01--web--4x2qb6s8vg5j.code.run
+      # Northflank'ın iki imajı derleyip yayınlaması için tanınan süre (saniye) ve yoklama aralığı.
+      WAIT_SECONDS: "1800"
+      INTERVAL_SECONDS: "20"
+    steps:
+      - name: Wait until both services report the new commit
+        run: |
+          set -euo pipefail
+          deadline=$(( $(date +%s) + WAIT_SECONDS ))
+          streak=0
+          api=""; web=""
+          while :; do
+            # Hata (bağlantı, 5xx, bozuk JSON) "henüz değil" sayılır; döngü süre dolana kadar dener.
+            api="$(curl -fsS --max-time 10 "$LIVE_BASE_URL/health" 2>/dev/null | jq -r '.commit // empty' 2>/dev/null || true)"
+            web="$(curl -fsS --max-time 10 "$LIVE_BASE_URL/version.txt" 2>/dev/null | head -c 64 | tr -d '[:space:]' || true)"
+            if [ "$api" = "$SHA" ] && [ "$web" = "$SHA" ]; then
+              streak=$((streak + 1))
+            else
+              streak=0
+            fi
+            echo "$(date -u +%H:%M:%S) api=${api:-yok} web=${web:-yok} (art arda eşleşme: $streak)"
+            # Yayın sırasında eski ve yeni kopya kısa süre birlikte cevap verebilir: üç kez art arda.
+            if [ "$streak" -ge 3 ]; then
+              break
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::Süre doldu: canlıda api=${api:-yok}, web=${web:-yok}; beklenen $SHA. Northflank derlemesine bak; yeni migration uygulandıysa eski kod yeni şemayla çalışıyor."
+              {
+                echo "### Doğrulanamadı: \`${SHA:0:7}\`"
+                echo "- api: \`${api:-yok}\`"
+                echo "- web: \`${web:-yok}\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            sleep "$INTERVAL_SECONDS"
+          done
+          {
+            echo "### Canlıda doğrulandı: \`${SHA:0:7}\`"
+            echo "- api ve web bu commit'i bildiriyor. Live check bu koşunun ardından kendiliğinden başlar."
           } >> "$GITHUB_STEP_SUMMARY"
