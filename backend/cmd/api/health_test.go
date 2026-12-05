@@ -54,23 +54,35 @@ func TestRunningCommit(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			setBuildCommit(t, tt.arg)
-			got := runningCommit()
 			if tt.accepted {
-				if got != tt.arg {
-					t.Errorf("runningCommit() = %q, istenen %q", got, tt.arg)
-				}
-				if v := buildVersion(); v != tt.arg[:7] {
-					t.Errorf("buildVersion() = %q, istenen %q", v, tt.arg[:7])
-				}
+				assertCommitAccepted(t, tt.arg)
 				return
 			}
-			// Reddedilen argümanın yerine Go'nun gömdüğü commit ya da "bilinmiyor" gelir; ikisi de geçerli biçimdedir.
-			if got == tt.arg || (got != unknownCommit && !commitPattern.MatchString(got)) {
-				t.Errorf("runningCommit() = %q: geçersiz argüman yayınlanmamalı", got)
-			}
-			if v := buildVersion(); v != unknownCommit && len(v) != 7 {
-				t.Errorf("buildVersion() = %q: yedi karakter ya da %q bekleniyordu", v, unknownCommit)
-			}
+			assertCommitRejected(t, tt.arg)
 		})
+	}
+}
+
+// assertCommitAccepted: geçerli argüman olduğu gibi döner; sürüm onun ilk yedi karakteridir.
+func assertCommitAccepted(t *testing.T, arg string) {
+	t.Helper()
+	if got := runningCommit(); got != arg {
+		t.Errorf("runningCommit() = %q, istenen %q", got, arg)
+	}
+	if v := buildVersion(); v != arg[:7] {
+		t.Errorf("buildVersion() = %q, istenen %q", v, arg[:7])
+	}
+}
+
+// assertCommitRejected: reddedilen argümanın yerine Go'nun gömdüğü commit ya da "bilinmiyor" gelir;
+// ikisi de geçerli biçimdedir.
+func assertCommitRejected(t *testing.T, arg string) {
+	t.Helper()
+	got := runningCommit()
+	if got == arg || (got != unknownCommit && !commitPattern.MatchString(got)) {
+		t.Errorf("runningCommit() = %q: geçersiz argüman yayınlanmamalı", got)
+	}
+	if v := buildVersion(); v != unknownCommit && len(v) != 7 {
+		t.Errorf("buildVersion() = %q: yedi karakter ya da %q bekleniyordu", v, unknownCommit)
 	}
 }
