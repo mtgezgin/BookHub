@@ -277,7 +277,9 @@ func crossOriginProtection() func(http.Handler) http.Handler {
 	return cop.Handler
 }
 
-// handleHealth, servisin ayakta olduğunu söyleyen basit bir uç nokta.
+// handleHealth, servisin ayakta olduğunu ve HANGİ COMMIT'ten derlendiğini söyler. Veritabanına
+// dokunmaz. commit alanını yayın akışı okur: yeni sürüm gerçekten yayında mı (deploy.yml, F22).
+// Repo herkese açık olduğu için commit gizli bir bilgi değildir.
 func handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "commit": runningCommit()})
 }

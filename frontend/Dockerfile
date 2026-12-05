@@ -45,6 +45,11 @@ COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY nginx/security-headers.conf nginx/api-proxy.conf /etc/nginx/snippets/
 COPY --from=build /src/dist /usr/share/nginx/html
+# Derlenen commit /version.txt olarak sunulur; yayın akışı web servisinin yeni sürümde olduğunu
+# buradan okur (F22). Northflank argümanı her derlemede kendisi verir (NF_GIT_SHA); elle derlemede
+# dosyada "bilinmiyor" yazar. Dosya `location /` ile sunulur (Cache-Control: no-cache).
+ARG NF_GIT_SHA=""
+RUN echo "${NF_GIT_SHA:-bilinmiyor}" > /usr/share/nginx/html/version.txt
 # Sayısal uid: k8s'te runAsNonRoot kullanıcı adını doğrulayamaz. Dosyalar root'undur ve herkes
 # okuyabilir: süreç kendi yapılandırmasını ve sunduğu dosyaları DEĞİŞTİREMEZ.
 USER 101

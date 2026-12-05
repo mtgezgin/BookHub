@@ -17,14 +17,19 @@
 # hesabı silmek için). Playwright adımında YOK: npm bağımlılıklarının kodu veritabanı adresini görmez.
 # deploy.yml dışında bu sırrın kullanıldığı tek yer burası (scripts/checks.sh check_secret_scope).
 #
-# NEDEN yalnız elle (workflow_dispatch): Deploy `release`'i ilerlettikten sonra Northflank'ın derlemesi
-# dakikalar sürer ve yeni sürümün yayına girdiğini dışarıdan söyleyen bir uç yok. Deploy'un ardından
-# kendiliğinden koşsaydı çoğu zaman ESKİ sürümü sınar ve yanlış yeşil verirdi. Yeni sürümün yayında
-# olduğu görüldükten sonra başlatılır: `gh workflow run live-check.yml` (docs/PROCESS.md §6).
+# NE ZAMAN KOŞAR:
+#   - Her yayından sonra kendiliğinden (workflow_run: Deploy). Deploy'un "Verify live" işi iki servis
+#     de yeni commit'i bildirene kadar bekler (REVIEW_FEEDBACK F22); bu iş akışı ancak o iş BAŞARIYLA
+#     bittiyse koşar. Böylece eski sürümü sınayıp yanlış yeşil vermez. Deploy yayın yapmadan bittiyse
+#     (commit zaten yayındaydı, CI kırmızıydı) "Verify live" atlanmıştır ve bu iş akışı da koşmaz.
+#   - Elle: `gh workflow run live-check.yml` (docs/PROCESS.md §6).
 name: Live check
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
 
 # Canlıya aynı anda tek koşu yazsın.
 concurrency:
@@ -35,10 +40,45 @@ permissions:
   contents: read
 
 jobs:
+  # KAPI: sır yok. Elle başlatıldıysa geçer; Deploy'un ardından geldiyse o koşunun "Verify live" işine
+  # bakar. İş adları deploy.yml'deki `name:` ile aynı olmalı.
+  gate:
+    name: Koşmalı mı
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # Deploy koşusunun işlerini okumak için
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - name: Deploy yayını doğruladı mı
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          DEPLOY_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "Elle başlatıldı."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          verified="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEPLOY_RUN/jobs" --jq '[.jobs[] | select(.name == "Verify live") | .conclusion] | last // "yok"')"
+          echo "Deploy koşusu $DEPLOY_RUN, Verify live: $verified"
+          if [ "$verified" = "success" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Deploy bu koşuda yeni bir sürümü doğrulamadı (Verify live: $verified); canlı kontrol atlandı."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   review:
     name: Canlı inceleme akışı
+    needs: gate
     # Yalnız main'in kodu canlı veritabanının sırrıyla koşar: bir dalda değiştirilmiş betik onu görmesin.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
