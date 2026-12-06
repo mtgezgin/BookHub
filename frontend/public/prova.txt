@@ -1,1 +1,0 @@
-geri alma provası (#152) — bu dosya geçicidir, revert ile kalkar
