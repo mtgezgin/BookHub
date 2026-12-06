@@ -35,7 +35,7 @@ make app-up                     # her şey konteynerde → http://localhost:3000
 make demo-seed                  # örnek katalog
 make authors-check              # yazar kayıtları ile books.author tutarlı mı (0|0 beklenir)
 make admin EMAIL=sen@ornek.com  # ilk admin (parola gizli sorulur)
-make smoke                      # MVP tanımını uçtan uca doğrula (30 kontrol)
+make smoke                      # MVP tanımını uçtan uca doğrula
 make e2e                        # gerçek tarayıcı (Playwright): yığını kendisi kaldırır
 make scan                       # yayınlanan imajları Trivy ile tara
 make help                       # tüm hedefler
@@ -93,7 +93,7 @@ repository/servis HTTP'yi tanımaz; hatalar domain hatasına çevrilip HTTP'ye t
 | `docker-compose.yml` | Postgres + Redis (her zaman) · api + web (`app` profili) · sabit alt ağ |
 | `.env.example` | env şablonu (dev değerleri, açıklamalı); gerçek `.env` git dışı |
 | `.githooks/` | pre-commit (`scripts/checks.sh staged` + gofmt/vet), commit-msg (atlama bayrağı), pre-push (golangci-lint + test -race + frontend değiştiyse vitest) |
-| `.github/workflows/` | `ci.yml` (backend / frontend / **images** = Trivy taraması / **upgrade** = `release`'in şeması + veri üstüne bu commit'in migration'ları / e2e = compose + smoke + Playwright; PR'da yol süzgeci yok), `deploy.yml` (main'de CI yeşil → yeni migration varsa uygula → `release` dalını ilerlet; Northflank yalnız `release`'i yayınlar), `rules.yml` (**Kurallar**: her push/PR'da `scripts/checks.sh` ve testleri), `dependency-review.yml` (PR'ın eklediği paketlerde HIGH/CRITICAL açık → kırmızı), `scan.yml` (haftalık Trivy, `release` üzerinde), `uptime.yml` (günlük erişilebilirlik). `main`'de 8 zorunlu kontrol: [PROCESS.md](PROCESS.md) §1 |
+| `.github/workflows/` | `ci.yml` (backend / frontend / **images** = Trivy taraması / **upgrade** = `release`'in şeması + veri üstüne bu commit'in migration'ları / e2e = compose + smoke + Playwright; PR'da yol süzgeci yok), `deploy.yml` (main'de CI yeşil → yeni migration varsa uygula → `release` dalını ilerlet → **Verify live**: iki servis de o commit'i bildirene kadar bekle; Northflank yalnız `release`'i yayınlar), `rules.yml` (**Kurallar**: her push/PR'da `scripts/checks.sh` ve testleri), `dependency-review.yml` (PR'ın eklediği paketlerde HIGH/CRITICAL açık → kırmızı), `scan.yml` (haftalık Trivy, `release` üzerinde), `uptime.yml` (günlük erişilebilirlik). `main`'de 8 zorunlu kontrol: [PROCESS.md](PROCESS.md) §1 |
 | `.github/ISSUE_TEMPLATE/`, `pull_request_template.md` | özellik / bug / olay şablonları ve PR şablonu — [PROCESS.md](PROCESS.md) §2–§4 |
 | `CLAUDE.md` | proje kuralları: her Claude oturumu ve AI review kapısı okur (önleme kuralları burada) |
 | `scripts/checks.sh`, `checks_test.sh` | makinenin denetlediği repo kuralları (sır, `.env`/`supabase/`, canlıya çıkmış migration, migration sırası ve numarası, Go sürüm kayması, NGINX log biçimi, telemetri gizliliği, action'ların SHA ile sabitlenmesi, üretilmiş kod, lint, atlama bayrağı) ve testleri; kancalar ve CI'daki **Kurallar** işi aynı betiği çağırır — [PROCESS.md](PROCESS.md) |
@@ -218,7 +218,7 @@ LOCKED`) · `LockUserPasswordForChange` (`FOR NO KEY UPDATE`) · `LockUserPasswo
 
 ### `backend/scripts/`
 
-`mvp_smoke.sh` (MVP tanımı, 30 kontrol) · `demo_seed.sql` (örnek katalog) · `perf_seed.sql` (20k kitap / 209k oy, ayrı DB).
+`mvp_smoke.sh` (MVP tanımı) · `demo_seed.sql` (örnek katalog) · `perf_seed.sql` (20k kitap / 209k oy, ayrı DB).
 
 ### `frontend/`
 

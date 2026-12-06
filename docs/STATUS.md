@@ -1,11 +1,12 @@
 # BookHub — Durum & Devir (STATUS)
 
 > **Yeni bir konuşma bunu İLK okusun.** Nerede olduğumuzu, kararları ve sıradaki adımı özetler.
-> Her faz sonunda güncellenir. "Neyin ne olduğu" için: [PROJECT_MAP.md](PROJECT_MAP.md).
+> Yalnız GÜNCEL durumu taşır; bir fazda ne yapıldığı [phases/](phases/) belgelerinde, sıra
+> [ROADMAP.md](ROADMAP.md)'de. "Neyin ne olduğu" için: [PROJECT_MAP.md](PROJECT_MAP.md).
 
-**Son güncelleme (2026-12-02):** Faz 1–16d canlıda · repo public (MIT) · canlı veritabanının şifreli
+**Son güncelleme (2026-12-07):** Faz 1–16d canlıda · repo public (MIT) · canlı veritabanının şifreli
 yedeği canlıda · **Faz 17 (okuma takibi ve inceleme) ve 17C (zengin metinli inceleme) canlıda** · **Faz 19A (yazar kaydı ve yazar sayfası) canlıda** ([Sıradaki](#sıradaki)). MVP (Faz 1–7, brief §15;
-`backend/scripts/mvp_smoke.sh` 30/30) + altyapı rayı (Docker, React, CI/CD, NGINX, Kubernetes) + oturum
+`backend/scripts/mvp_smoke.sh`) + altyapı rayı (Docker, React, CI/CD, NGINX, Kubernetes) + oturum
 sertleştirme (Faz 13) + ürün fazları 14–16d.
 
 - **Canlıda (2026-10-04'ten beri):** Northflank (`web` public, `api` private) + Supabase (Frankfurt) +
@@ -23,54 +24,23 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
   (PR #90–#95, 2026-11-18); katalog sorguları Faz 16c olarak canlıda (PR #102, 2026-11-19); kapak
   önerisi (PR #104) ve CI iyileştirmeleri (PR #109) canlıda; arayüz veri katmanı Faz 16d olarak canlıda
   (PR #112, 2026-11-22); şifreli yedek canlıda (PR #101, 2026-11-23).
-- **Canlı izleme:** günlük erişilebilirlik (`uptime.yml`, #63), haftalık imaj taraması (`scan.yml`, #48),
-  her PR'da bağımlılık incelemesi. Süreli Trivy istisnası yok: web imajı resmi `nginx` imajına taşındı
+- **Canlı izleme:** her yayında Deploy'un **Verify live** işi iki servisin `release`'teki commit'i
+  bildirmesini bekler ve **Live check** ardından kendiliğinden koşar (REVIEW_FEEDBACK F22, 2026-12-05);
+  günde bir erişilebilirlik (`uptime.yml`, #63; GitHub koşuyu saatlerce geç başlatabiliyor), haftalık
+  imaj taraması (`scan.yml`, #48), her PR'da bağımlılık incelemesi. Süreli Trivy istisnası yok
   ([#106](https://github.com/mtgezgin/BookHub/issues/106)). Northflank sağlık kontrolleri ve hata
   izleme henüz yok · [PROCESS §7](PROCESS.md).
 - **Gözlemlenebilirlik (2026-11-18):** API OpenTelemetry ile iz ve metrik üretiyor; yerelde
   `make obs-up` (Grafana :3002, Prometheus :9090). Canlıda kapalı: Grafana Cloud'a açmak
   [#96](https://github.com/mtgezgin/BookHub/issues/96) (hazırlık PR #97; kullanıcının hesabı bekleniyor).
-- **Bekleyen operasyon işleri:** sağlamlaştırma partisinde toplandı
-  ([#152](https://github.com/mtgezgin/BookHub/issues/152), [Sıradaki](#sıradaki)). Şifreli yedek canlıda
-  (PR #101, 2026-11-23); zamanlanmış ilk koşu 2026-11-30'da yeşil,
-  [#100](https://github.com/mtgezgin/BookHub/issues/100) kapandı (2026-12-02). #84 (canlı ayar doğrulaması)
-  ve #103 (kapak önerisinin 400 dönmesi) canlıda doğrulanıp kapandı (2026-11-23).
+- **Bekleyen operasyon işleri:** sağlamlaştırma partisinden kalanlar
+  ([#152](https://github.com/mtgezgin/BookHub/issues/152), [Sıradaki](#sıradaki)). Şifreli yedek haftalık
+  koşuyor ([#100](https://github.com/mtgezgin/BookHub/issues/100) kapandı); yayını geri alma bir kez
+  denendi, adımları ve süreleri [PROCESS §5](PROCESS.md)'te (2026-12-06).
 - **MCP sunucusu (2026-11-11):** `backend/cmd/mcp`, kataloğu bir modele altı salt okunur araçla açar; API'nin
   istemcisidir, imaja girmez ([#52](https://github.com/mtgezgin/BookHub/issues/52)) · [PROJECT_MAP](PROJECT_MAP.md).
 - **Kubernetes öğrenimi ertelendi (kullanıcı kararı, 2026-11-09):** önce özellikler. `make k8s-up`'ın
   Windows düzeltmesi hazır ([#67](https://github.com/mtgezgin/BookHub/issues/67)).
-
-> **Faz 16d — arayüz veri katmanı (canlıda 2026-11-22):** sunucu verisi sayfaların `useEffect`'lerinden
-> TanStack Query'ye taşındı (REVIEW_FEEDBACK F33); kullanıcı her adımı commit'ten önce okudu. Sorgu
-> anahtarları tek yerde, değişiklikler neyin eskidiğini kendisi söylüyor, çıkışta önbellek boşalıyor.
-> vitest 385 → 407; ana paket +10,8 KB gzip. Canlıda tarayıcıyla doğrulandı (PR #112) ·
-> [phase-16d](phases/phase-16d-server-state.md) · [#105](https://github.com/mtgezgin/BookHub/issues/105).
-
-> **Faz 16c — katalog sorguları (canlıda 2026-11-19):** tür süzgeci kimlikle ayrı sorguda, "önce kimlik sonra
-> görünüm", tür başına sayım ve genel ortalama süreç içinde 60 sn, bağlantılarda `plan_cache_mode =
-> force_custom_plan`, arayüzde 10.000 sınırı. 500 bin kitapta liste 0,1–1,1 ms; bilinen sınır: nadir türde
-> 36 ms. Saklanan puan skoru ertelendi · [phase-16c](phases/phase-16c-catalog-queries.md).
-
-> **Faz 16b — arama (canlıda 2026-11-18):** Türkçe duyarlı katlama (`search_fold`), kitap başına arama
-> belgesi ve GIN index (migration `0014`), yazarken arama (en az 3 harf, 300 ms), katalog için ziyaretçi
-> başına NGINX sınırı · [phase-16b](phases/phase-16b-search.md).
-
-> **Faz 16 — eser ve baskı (canlıda 2026-11-15):** `books` eser olarak kaldı, yeni `editions` tablosu
-> (kitap başına bir varsayılan baskı), `book_view`, admin baskı uçları, kitap sayfasında "Diğer baskılar"
-> şeridi. Genişlet → daralt: PR #73 (migration `0011` + `0012`), PR #74 (`0013`, `books.cover_url` ve
-> `books.page_count` silindi). Her adımda 53 kitabın kapak/sayfa/puan görüntüsü birebir aynı; 8 kitapta
-> şerit. #36 kapandı; kullanıcının baskı önermesi [#79](https://github.com/mtgezgin/BookHub/issues/79)
-> (Faz 18'le birlikte) · [phase-16](phases/phase-16-works-editions.md).
-
-> **Faz 15 — kişisel kitaplık (canlıda 2026-10-25):** dört durumla gizli kitaplık (migration `0010`),
-> kitap sayfasında ekleme/durum menüsü, kartlarda durum rozeti (tek toplu istek), süzgeçleri adreste
-> duran Kitaplığım sayfası — PR #43 (#42); yayından önce imaj açıkları kapandı (Go 1.27.3, nginx 1.30.6;
-> #47, PR #49) · [phase-15](phases/phase-15-personal-library.md).
-
-> **Faz 14 — arayüz yeniden tasarımı (canlıda 2026-10-12):** A tasarım temeli · B ana sayfa +
-> detay · C formlar, gezinme, tema, moderasyon diyaloğu · D katalog sıralaması (`?sort=rating`) —
-> PR #21, takipleri #25; gerçek kapaklar (Open Library, #34) ·
-> [phase-14](phases/phase-14-ui-redesign.md).
 
 > **Ortam notu (macOS):** Kabukta `go` bulunamazsa `export PATH="/opt/homebrew/bin:$HOME/go/bin:$PATH"`
 > — git hook'ları da `go: command not found` ile bu yüzden patlıyor.
@@ -113,114 +83,19 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 | 17C | Zengin metinli inceleme ve seçici spoiler (belge olarak saklama, `internal/richtext`, Tiptap düzenleyicisi; migration 0019 genişletme, 0020 daraltma) | ✅ (canlı 2026-11-28; daraltma canlı 2026-11-30, #141) |
 | 19A | Yazar kaydı (genişletme): `authors`, `author_names`, `book_authors` (migration 0021), yazar sayfası, kitapta yazar bağlantıları, moderasyonda yazar çözme | ✅ (canlı 2026-12-02, #144; 19B edebiyatlar ve 19C daraltma sırada) |
 
-## Faz 2'de ne oldu (özet)
-
-- **Uçlar:** `GET /api/books` (sayfalı: `?genre=&q=&sort=rating&limit=&offset=` → `{items,total,limit,offset}`),
-  `GET /api/books/{id}` (türleriyle), `GET /api/genres`; admin: `POST /api/admin/books`,
-  `PUT /api/admin/books/{id}/genres`, `POST/PATCH/DELETE /api/admin/genres`.
-- **Güvenlik dersleri (canlı):** BOLA/IDOR (görünürlük sınırı SQL'de: `GetApprovedBook`),
-  mass-assignment (ayrı request DTO + `DisallowUnknownFields`), hata detayı sızıntısı
-  (`readJSON` artık tipli `*requestError`; ham hata asla istemciye gitmez).
-- **Doğruluk dersleri:** N+1'den kaçınma (toplu `ANY($1)` + çağrı sayan test), `WithTx` +
-  `SELECT ... FOR UPDATE` (kilitsiz eşzamanlı değiştirme iki listenin birleşimini bırakıyordu —
-  mutation ile kanıtlandı).
-- **Altyapı:** migration'lar binary'ye gömülü (`migrations/embed.go`), `AUTO_MIGRATE=true` ile
-  açılışta uygulanır; entegrasyon testleri `internal/testdb` ile kendiliğinden migrate eder.
-- **Commit'ler:** `d6a9245` kitap uçları · `0f4da49` gömülü migration · `ee1ae59` test sertleştirme ·
-  `159f8c8` türler · `7dd71d7` many-to-many · `2a31a50` sayfalama/arama · (docs kapanışı).
-
-## Faz 3'te ne oldu (özet)
-
-- **Uçlar:** `POST /api/auth/register|login|refresh|logout`, `GET /api/auth/me`.
-  `/api/admin/*` artık `requireAuth` (401) + `requireAdmin` (403) arkasında.
-- **İlk Service katmanı:** `internal/auth` (password, token, repository, service).
-- **İlk admin:** `set -a; source .env; set +a; go -C backend run ./cmd/manage create-admin -email SEN@ornek.com`
-  (parola gizli sorulur). Kayıt ucu her zaman USER açar.
-- **Bulunan açıklar:** admin grubu kimliksizdi (push kapısı yakaladı — Faz 2 push'u bu yüzden
-  Faz 3'le birlikte yapılacak); bcrypt 72 bayt kırpması girişi açıyordu (deneyerek bulundu).
-- **Commit'ler:** `a4c9f80` şema · `ecd9c8c` bcrypt+JWT · `6def864` servis · `9c19fd6` uçlar ·
-  `3820ae2` admin koruması · `9d9226c` create-admin · (docs).
-
-## Faz 4'te ne oldu (özet)
-
-- **Uçlar:** `POST /api/books/suggestions` (USER → PENDING); admin: kuyruk (`GET /api/admin/books?status=`),
-  tekil, `PATCH`, `approve|reject|restore`, `DELETE` (= arşiv), `.../audit`.
-- **Kurallar:** durum makinesi `moderation.Next` (veri olarak); geçiş = `FOR UPDATE` + güncelle +
-  denetim kaydı, tek tx; `audit_logs` DB trigger'ıyla append-only (TRUNCATE dahil).
-- **Commit'ler:** `0455a70` çekirdek · `16310ab` uçlar · (docs).
-
-## Faz 5'te ne oldu (özet)
-
-- **Uçlar:** yorumlar (`GET/POST /api/books/{id}/comments`, admin `DELETE /api/admin/comments/{id}`),
-  puan (`GET/PUT/DELETE /api/books/{id}/rating`, `GET .../ratings/summary`).
-- **Doğruluk:** `(user_id, book_id)` PK + `ON CONFLICT`; agregat aynı tx'te `AVG/COUNT`; kitap
-  satırı `FOR UPDATE`. Kilitsiz 25 eşzamanlı oyda sayım 16–19'a düşüyordu.
-- **Commit'ler:** `69d44f8` audit refactor · `73bcb97` şema+servis · `cc18495` uçlar · (docs).
-
-## Faz 6'da ne oldu (özet)
-
-- `ratings.WeightedScore` (saf, bayrak tablo testi) + `GET /api/books/top-rated` (query-time SQL; SQL↔Go testli).
-- EXPLAIN ANALYZE (`backend/scripts/perf_seed.sql`, ayrı `bookhub_perf` DB): public liste index'i
-  düzeltildi (6.5 → 0.06 ms), C hesabı 43 → 5.7 ms. Top-rated sıralaması 14 ms — index'le hızlanamaz.
-- **Commit'ler:** `1e4ab05` · `4e3217a` · `06f9ec8` · (docs).
-
-## Faz 7'de ne oldu (özet)
-
-- Redis (compose, **127.0.0.1:6380** — 6379 başka projenin): top-rated cache-aside (60 sn TTL +
-  invalidation), login/register rate limit (Redis varsa paylaşılan, yoksa bellek içi).
-- Yük testi: 327 → 2892 istek/sn (~8.8×). Rate limit canlı: bellek 10 vs Redis 5 (sınır 5, iki instance).
-- **MVP DoD:** `set -a; source .env; set +a; API=http://localhost:8080 backend/scripts/mvp_smoke.sh`
-- **Commit'ler:** `5e1a179` · `5a223d8` · `62c7c28` · `3376982` · (docs).
-
-## Faz 8–12'de ne oldu (özet)
-
-- **8 Docker:** distroless imaj 38 MB, uid 65532; slog JSON log + `X-Request-Id`; `run() int` ile temiz çıkış.
-- **9 Frontend:** React 19 + Vite; tek uçuşlu token yenileme (refresh token tek kullanımlık olduğu için şart).
-- **10 CI/CD:** gerçek Postgres/Redis ile entegrasyon testleri, frontend işi, compose + smoke E2E;
-  imaj yayını yalnız `v*` etiketi/elle (`release.yml`; 2026-10-12'de kaldırıldı, Northflank
-  imajı kendisi derliyor).
-- **11 NGINX:** tek origin, CSP + başlıklar (add_header tuzağı snippet ile aşıldı), `X-Real-IP`'ye
-  yalnız güvenilen proxy'den güven; root olmayan NGINX.
-- **12 Kubernetes:** kustomize manifestleri, migrate Job, 2 API kopyası, pod güvenliği; kind'da 21/21
-  (o günkü smoke; Faz 13'te kontrol sayısı 25'e çıktı).
-
-## Faz 13'te ne oldu (özet)
-
-Tetikleyen: ilk kapsamlı kod/güvenlik incelemesi ([REVIEW_FEEDBACK.md](REVIEW_FEEDBACK.md)) + senin
-"httpOnly çerez + token ailesi iptali + Playwright" isteğin. Ayrıntı ve NEDEN'ler:
-[phases/phase-13-session-hardening.md](phases/phase-13-session-hardening.md).
-
-- **Token aileleri + reuse tespiti** (migration `0008`): bir giriş = bir aile; kullanılmış token
-  silinmez (`used_at`), ikinci kez gelirse **aile** ölür. Mutlak tavan `JWT_SESSION_MAX_AGE`
-  (30 gün). Kilit sırası değişmezi `users → families → tokens`; ters sıra gerçek `40P01` üretmişti.
-- **Refresh token httpOnly çerezte** (`Path=/api/auth`, `SameSite=Strict`, `Secure`): JSON gövdesinde
-  `refresh_token` yok, `localStorage`'da sır yok (yalnız `bookhub.session` ipucu bayrağı).
-- **CSRF:** Go 1.25 `http.CrossOriginProtection` (403 `cross_origin_request`) + NGINX `$http_host`
-  (Host'u portuyla ilet, yoksa meşru istek 403 alıyordu).
-- **Parola değiştirme** (`POST /api/auth/password`, `/account` sayfası): kullanıcının TÜM ailelerini
-  aynı transaction'da iptal eder; işlemi yapan cihaz yeni bir aileyle içeride kalır.
-- **Playwright** (`make e2e`, `frontend/e2e/`): gerçek chromium'da 11 senaryo — çerez hijyeni,
-  reuse, üç sekme/Web Locks, cross-origin, moderasyon. Katalogda bayat cevap hatasını (F10) buldu.
-- **İmaj sertleştirme:** slim nginx tabanı (91 → 30 MB), digest pinleri + Dependabot, CI'da Trivy
-  işi (`make scan` ile aynı kural), pod'larda `automountServiceAccountToken: false`.
-- **Smoke 25/25** (Faz 13 kontrolleri dahil).
+Bir fazın uçları, kararları, ölçümleri ve commit'leri kendi belgesinde: [phases/](phases/).
+MVP tanımı `backend/scripts/mvp_smoke.sh` ile doğrulanır (30 kontrol).
 
 ## Sıradaki
 
 Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
 
-1. **Sağlamlaştırma partisi — şimdi** (kullanıcı kararı, 2026-12-02;
-   [#152](https://github.com/mtgezgin/BookHub/issues/152)). Ürün hattı PR #151 (Faz 19B backend) birleşip
-   canlıda doğrulanınca durur. Sıra aşağıdaki gibi; maddelerin durumu issue'daki listede:
-   - [#106](https://github.com/mtgezgin/BookHub/issues/106): web imajı resmi `nginx` imajına taşınır
-     (istisna 2026-12-19'da doluyor).
-   - Canlı görünürlük. Kullanıcıda: Northflank sağlık kontrolleri (panel), Grafana Cloud
-     ([#96](https://github.com/mtgezgin/BookHub/issues/96)), `api` logları. Kodda: F22 (canlıda hangi sürüm
-     çalışıyor) ve erişilebilirlik kontrolünün sıklığı.
-   - Yayını geri alma provası (F39).
-   - Belge temizliği; bu dosyanın tarihçe bölümleri dahil.
-   - Sonar borcu ([#125](https://github.com/mtgezgin/BookHub/issues/125)), süre sınırlı. Faz 17A-1'den kalan
-     12 bulgunun panelde "Accepted" işaretlenmesi de burada (kullanıcı).
+1. **Sağlamlaştırma partisi — bitmek üzere** (kullanıcı kararı, 2026-12-02;
+   [#152](https://github.com/mtgezgin/BookHub/issues/152)). Biten: web imajı resmi `nginx`'e taşındı (#106),
+   yayın doğrulaması (F22), geri alma provası (F39), Sonar borcu (#125), belge temizliği. Erişilebilirlik
+   kontrolünü sıklaştırmaktan vazgeçildi (kullanıcı kararı, 2026-12-06). Kalan, kullanıcıda (panel):
+   Northflank sağlık kontrolleri (`api` → `/health`, `web` → `/healthz`), Grafana Cloud
+   ([#96](https://github.com/mtgezgin/BookHub/issues/96)), `api` loglarına bakmak.
 2. **Partiden sonra, ürün hattı:** Faz 19B'nin arayüzü ve 19C daraltma
    ([spec](phases/phase-19-authors-literatures.md)) → 17D, zengin metinli yorumlar
    ([#146](https://github.com/mtgezgin/BookHub/issues/146), spec onaylı) → okuma özeti ve kişisel ana

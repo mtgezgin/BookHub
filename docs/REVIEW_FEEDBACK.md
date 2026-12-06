@@ -34,7 +34,7 @@ Kutuları yalnız düzeltme uygulanıp kabul kriteri doğrulandığında işaret
 | [ ] | F05 | Yüksek — üretim | API ile migration veritabanı yetkileri ayrılmamış — **risk kabul edildi** |
 | [ ] | F06 | Orta | Admin yetkisinin kaldırılması mevcut token'ı hemen etkilemiyor |
 | [ ] | F07 | Orta | Readiness gerçek hizmet verebilirliği ölçmüyor |
-| [ ] | F08 | Orta | İşlem, sorgu ve kilit bekleme süre bütçeleri eksik — *canlıda; canlı ayar doğrulaması bekliyor (#84)* |
+| [x] | F08 | Orta | İşlem, sorgu ve kilit bekleme süre bütçeleri eksik |
 | [ ] | F09 | Orta | Cache ve güvenlik sayaçları aynı eviction politikasını paylaşıyor |
 | [x] | F10 | Yüksek | Eski frontend yanıtları yeni ekran verisinin üzerine yazabiliyor |
 | [ ] | F11 | Orta | Formlarda tekrar gönderim ve eşzamanlı puan yazımı korunmuyor |
@@ -49,7 +49,7 @@ Kutuları yalnız düzeltme uygulanıp kabul kriteri doğrulandığında işaret
 | [ ] | F20 | Yüksek | Uygulama ile veri ayrı bölgede; istekler sıralı ve çok sorgulu — *bölge taşıması ertelendi (2026-11-18)* |
 | [x] | F21 | Orta | Yarıda kesilen istek veritabanı bağlantısını kapatıyor ve hata olarak loglanıyor |
 | [x] | F22 | Orta | Yayın akışı canlıda hangi sürümün çalıştığını doğrulamıyor |
-| [ ] | F23 | Orta | Yedek ve geri yükleme tanımlı değil — *canlıda (PR #101, 2026-11-23); zamanlanmış ilk koşu bekleniyor* |
+| [ ] | F23 | Orta | Yedek ve geri yükleme tanımlı değil — *yedek canlıda ve haftalık koşuyor, geri yükleme bir kez denendi (2026-11-23); kriterin son yarısı açık: geri yüklemenin süresi ölçülmedi* |
 | [ ] | F24 | Orta — ölçekle | Tür süzgeci kalıbı planlayıcının iyi planı kurmasını engelliyor — *canlıda; nadir türde 36 ms (bilinen sınır)* |
 | [ ] | F25 | Orta — ölçekle | Her listede tam sayım, derin sayfa maliyeti ve 10.000 sınırı — *canlıda; sayım önbelleği dakikada bir ıskalar* |
 | [ ] | F26 | Orta — ölçekle | Puana göre sıralama ve "en sevilenler" önbelleği — *önbellek yarısı canlıda; saklanan skor ertelendi* |
@@ -213,6 +213,8 @@ HTTP ReadTimeout/WriteTimeout var; normal handler işlemleri için genel context
 **Ek kanıt (17 Kasım 2026):** Bağlantı havuzu bütünüyle varsayılan ayarlarla kuruluyor (`pgxpool.New`). En çok bağlantı sayısı `max(4, çekirdek sayısı)`: 0,1 vCPU kotasını değil düğümün çekirdek sayısını izler; Supabase'in oturum havuzu ise varsayılan 15 bağlantı ve fazlası bir dakikaya kadar sıraya girer. En az bağlantı 0 ve boşta kalma süresi 30 dakika olduğu için seyrek trafikte ilk istekler yeni bir TLS bağlantısı kurar. Düzeltirken dikkat: `pool_max_conns`'ı `DATABASE_URL`'e yazmak `manage migrate`'i bozar, çünkü aynı adres `database/sql` üzerinden de açılıyor ve pgx bilinmeyen anahtarı sunucuya iletir (pgx kaynağı okunarak); değer koddan verilmeli. Canlıdaki çekirdek sayısı ve havuz ayarı doğrulanmadı. Migration oturumunun süre sınırları için F38.
 
 **İlerleme (17 Kasım 2026, #84, PR #91, canlıda 2026-11-18; canlı ayar doğrulaması #84'te bekliyor):** Süre bütçeleri: okuma 5 sn, yazma 9 sn (ikisi de WriteTimeout'tan kısa); bütçesi dolan istek 503 `timeout` + `Retry-After` döner. Her veritabanı bağlantısı `statement_timeout` 10 sn, `lock_timeout` 3 sn, `idle_in_transaction_session_timeout` 15 sn ile açılır (`AfterConnect`; migration bağlantısı etkilenmez). Havuz koddan kurulur: en çok bağlantı `DB_MAX_CONNS` (varsayılan 6), en az 1, boşta kalma 5 dk. Açık kalanlar: canlıdaki çekirdek sayısı ve Supabase havuz sınırı panelden doğrulanmadı; `SET` komutlarının Supabase oturum havuzlayıcısında kalıcı olduğu yayından sonra `SHOW statement_timeout` ile doğrulanacak.
+
+**Kapandı (23 Kasım 2026):** canlı ayarlar [#84](https://github.com/mtgezgin/BookHub/issues/84)'te doğrulandı ve issue kapandı.
 
 ## F09 — Cache ve güvenlik sayaçları aynı eviction politikasını paylaşıyor
 
@@ -501,7 +503,7 @@ Belgelerde yedek, döküm ya da geri yükleme geçmiyor. Kolon silen migration'l
 
 **Kabul kriteri:** Karar DEPLOYMENT.md'de; seçilen yol bir kez uygulandı ve süresi yazıldı.
 
-**Karar ve ilerleme (18 Kasım 2026, kullanıcı kararı: B2):** otomatik, şifreli döküm. Haftalık (`backup.yml`, `backup` ortamı, yalnız `main`) ve her migration'dan önce (`deploy.yml`, aynı adım). `pg_dump` + `age`, açık anahtar repoda, gizli anahtar yalnız kullanıcıda; artefakt 90 gün. CI her PR'da döküm → şifre → çöz → geri yükle turunu sınıyor (yerelde 13 tablo, satır sayıları aynı). Sırların kapsamı `check_secret_scope` ile denetleniyor. Canlıda (2026-11-23): ilk gerçek döküm alındı ve yerelde boş bir veritabanına kullanıcının gizli anahtarıyla geri yüklendi; satır sayıları canlıyla tutarlı (#100'deki doğrulama). Bekleyen: zamanlanmış ilk koşu (2026-11-30) ve ilk migration öncesi döküm (Faz 17'nin `0016`'sı).
+**Karar ve ilerleme (18 Kasım 2026, kullanıcı kararı: B2):** otomatik, şifreli döküm. Haftalık (`backup.yml`, `backup` ortamı, yalnız `main`) ve her migration'dan önce (`deploy.yml`, aynı adım). `pg_dump` + `age`, açık anahtar repoda, gizli anahtar yalnız kullanıcıda; artefakt 90 gün. CI her PR'da döküm → şifre → çöz → geri yükle turunu sınıyor (yerelde 13 tablo, satır sayıları aynı). Sırların kapsamı `check_secret_scope` ile denetleniyor. Canlıda (2026-11-23): ilk gerçek döküm alındı ve yerelde boş bir veritabanına kullanıcının gizli anahtarıyla geri yüklendi; satır sayıları canlıyla tutarlı (#100'deki doğrulama). Zamanlanmış ilk koşu 2026-11-30'da yeşil bitti ve [#100](https://github.com/mtgezgin/BookHub/issues/100) kapandı (2026-12-02). Açık kalan: kabul kriteri geri yüklemenin süresini de istiyor; 23 Kasım denemesinde süre ölçülmedi (döküm 56 KB'tı).
 
 ## F24 — Tür süzgeci kalıbı planlayıcının iyi planı kurmasını engelliyor
 

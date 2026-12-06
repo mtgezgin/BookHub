@@ -73,6 +73,17 @@ oturacak. Önce tek dilimi uçtan uca yapmak, "tüm akışı bir kez gör" anın
 - [x] Tek Book dikey dilimi uçtan uca çalışıyor ve testi var.
 - [x] En az bir repository integration testi PASS; `go test -race ./...` yeşil.
 
+## 🧾 Ne yapıldı (commit'ler)
+
+| Commit | İçerik |
+|---|---|
+| `d6a9245` | Kitap uçları: liste ve oluşturma, ayrı istek/cevap DTO'ları |
+| `0f4da49` | Migration'lar binary'ye gömülü (`migrations/embed.go`), `AUTO_MIGRATE`, ortak `internal/testdb` |
+| `ee1ae59` | Mutation testinin bulduğu test boşlukları |
+| `159f8c8` | Tür CRUD'u, slug türetme |
+| `7dd71d7` | Kitap ↔ tür many-to-many (`WithTx` + `SELECT ... FOR UPDATE`) |
+| `2a31a50` | Liste ucunda sayfalama, arama ve tür süzgeci |
+
 ## 📒 Bu fazda WHY_GO_VS_TS güncellemesi
 
 - **§6** (sqlc+pgx vs Prisma/ORM) → `sql/queries/books.sql` + üretilen kod; many-to-many join.
