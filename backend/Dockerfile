@@ -31,6 +31,10 @@ ENV CGO_ENABLED=0
 # elle derlemede boş kalır ve /health "bilinmiyor" döner. Argüman bu satırdan önceki katmanların
 # önbelleğini bozmaz.
 ARG NF_GIT_SHA=""
+# GEÇİCİ — geri alma provası (#152, F22 ve F39): bu adım yalnız Northflank'ta düşer (argümanı yalnız o
+# verir; CI ve yerel derleme vermez). Amaç: derlemesi düşen bir yayında Deploy'un kırmızı bittiğini
+# görmek. Bu commit hemen ardından revert edilir.
+RUN test -z "${NF_GIT_SHA}" || { echo "geri alma provası: derleme bilerek düşürüldü (#152)" >&2; exit 1; }
 RUN go build -trimpath -ldflags="-s -w -X main.buildCommit=${NF_GIT_SHA}" -o /out/api ./cmd/api \
  && go build -trimpath -ldflags="-s -w" -o /out/manage ./cmd/manage
 
