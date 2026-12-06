@@ -48,7 +48,7 @@ Kutuları yalnız düzeltme uygulanıp kabul kriteri doğrulandığında işaret
 | [ ] | F19 | Düşük | `manage migrate` hangi migration'ları uyguladığını yazmıyor |
 | [ ] | F20 | Yüksek | Uygulama ile veri ayrı bölgede; istekler sıralı ve çok sorgulu — *bölge taşıması ertelendi (2026-11-18)* |
 | [x] | F21 | Orta | Yarıda kesilen istek veritabanı bağlantısını kapatıyor ve hata olarak loglanıyor |
-| [ ] | F22 | Orta | Yayın akışı canlıda hangi sürümün çalıştığını doğrulamıyor — *kod hazır (Deploy: Verify live); kabul kriteri (bozuk derlemede kırmızı) canlıda denenmedi* |
+| [x] | F22 | Orta | Yayın akışı canlıda hangi sürümün çalıştığını doğrulamıyor |
 | [ ] | F23 | Orta | Yedek ve geri yükleme tanımlı değil — *canlıda (PR #101, 2026-11-23); zamanlanmış ilk koşu bekleniyor* |
 | [ ] | F24 | Orta — ölçekle | Tür süzgeci kalıbı planlayıcının iyi planı kurmasını engelliyor — *canlıda; nadir türde 36 ms (bilinen sınır)* |
 | [ ] | F25 | Orta — ölçekle | Her listede tam sayım, derin sayfa maliyeti ve 10.000 sınırı — *canlıda; sayım önbelleği dakikada bir ıskalar* |
@@ -65,7 +65,7 @@ Kutuları yalnız düzeltme uygulanıp kabul kriteri doğrulandığında işaret
 | [x] | F36 | Orta | Açılıştaki geçici hata "çıkış yapılmış" gibi görünüyor |
 | [ ] | F37 | Orta | Kapak görselleri denetlenmeyen adreslerden yükleniyor — *öneri yarısı canlıda (#104)* |
 | [x] | F38 | Orta | CI taze kurulumu sınıyor, canlı yükseltme yapıyor; migration'da süre sınırı yok |
-| [ ] | F39 | Düşük | Sınanan imaj çalışan imaj değil; geri dönüş denenmedi; CI zorunlu kontrol değil — *zorunlu kontroller kuruldu (2026-11-19); geri dönüş provası ve imaj açık* |
+| [x] | F39 | Düşük | Sınanan imaj çalışan imaj değil; geri dönüş denenmedi; CI zorunlu kontrol değil — *kabul kriteri karşılandı (2026-12-06); sınanan imajın yayınlanan imaj olmaması kabul edilen bir sınır olarak duruyor* |
 | [ ] | F40 | Düşük | Küçük bulgular |
 
 ## F01 — Başarısız logout sonrasında sunucu oturumu canlı kalabiliyor
@@ -487,6 +487,8 @@ Deploy iş akışı `release` dalını ilerletip "Yayına çıktı" yazıyor; No
 
 **Ek gözlem (18 Kasım 2026, yerel yığın):** NGINX, `proxy_pass http://api:8080;` adresini yalnız AÇILIŞTA çözüyor. API konteyneri yeniden oluşturulup yeni bir adres alınca NGINX eski adrese gitmeye devam etti ve bütün `/api/` istekleri 502 döndü; `web` yeniden başlatılınca düzeldi (compose'daki `depends_on … restart: true` bunu `up --build` akışında kendiliğinden yapıyor, tek servisi yeniden oluşturan komutlarda yapmıyor). Canlıda aynı şeyin olup olmadığı **doğrulanmadı**: Northflank'ta `api` adı büyük olasılıkla değişmeyen bir servis adresine çözülür, ama yalnız `api`'nin yeniden yayınlandığı bir durumda `web`'in 502 verip vermediğine bakılmalı. Yayın doğrulamasının (bu bulgu) kapsamına alınmalı.
 
+**Kapandı (6 Aralık 2026, PR #160, #161, #162):** `/health` çalışan commit'i döner, web `/version.txt` sunar (Northflank'ın `NF_GIT_SHA` derleme argümanı); Deploy'un üçüncü işi **Verify live** iki servis de `release`'teki commit'i bildirene kadar bekler; Live check ardından kendiliğinden koşar. Kabul kriteri canlıda denendi: PR #161 API'nin derlemesini yalnız Northflank'ta düşürdü; web yeni commit'e geçti, API eskisinde çalışmaya devam etti, Verify live 30 dakika sonra kırmızı bitti ve Live check incelemeyi atladı. Ek gözlem için: revert'in yayınında (PR #162) API, web'den yaklaşık yarım dakika SONRA yeniden yayınlandı ve NGINX yeni API'ye `web` yeniden başlatılmadan ulaştı (Verify live'ın 20 saniyelik yoklamalarında 502 yok). Daha kısa bir kesinti olup olmadığı ölçülmedi.
+
 ## F23 — Yedek ve geri yükleme tanımlı değil
 
 **Öncelik:** Orta · Veri
@@ -765,6 +767,8 @@ Test dışı kodda 25 `useEffect` var; 11'i veri çekiyor ve ortak bir kurallar�
 **Kabul kriteri:** Geri dönüş adımları PROCESS.md'de ve bir kez uygulandı; entegrasyon testlerinin atlandığı bir CI koşusu kırmızı biter.
 
 **İlerleme (17 Kasım 2026, #88, PR #95, canlıda 2026-11-18):** CI'da `REQUIRE_INTEGRATION=1`: entegrasyon ortamı eksikse `internal/testdb` testi kırmızı biter. `deploy.yml`'deki action'lar commit ile sabitlendi. Açık kalanlar: geri dönüş provası (canlıda, adım listesiyle), zorunlu kontrol ayarı (GitHub paneli), sınanan imajın yayınlanan imaj olması.
+
+**Kapandı (6 Aralık 2026, PR #161, #162):** geri dönüş bir kez uygulandı; adımları ve süreleri [PROCESS.md](PROCESS.md) §5'te (karar anından canlının dönmesine yaklaşık 13 dakika). Zorunlu kontroller 2026-11-19'da kuruldu. Kabul kriterinin iki yarısı da karşılandı. Açık kalan ve kriterde olmayan gözlem: Northflank imajı kendisi derliyor, yani Trivy'nin taradığı imaj çalışan imaj değil ve geri alınacak hazır bir imaj yok; geri dönüş bu yüzden yeniden derlemeyle yapılıyor (provada sorun çıkarmadı).
 
 ## F40 — Küçük bulgular
 

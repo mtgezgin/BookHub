@@ -182,6 +182,27 @@ commit'e ilerletiyor. Sırla çalışan migration işi salt-okunur, dalı ilerle
   Acil durumda Northflank panelinde servisi önceki bir build'e döndürme seçeneklerine bak;
   kalıcı düzeltme yine revert'le yapılır.
 
+  Adımlar ve süreler, 2026-12-06 provasından (PR #161 bilerek bozuk yayın, PR #162 revert'i;
+  [#152](https://github.com/mtgezgin/BookHub/issues/152)):
+
+  | Adım | Süre |
+  |---|---|
+  | Revert commit'i, push (kancalar dahil), PR, CI'ın yeşil bitmesi | 6 dk 39 sn |
+  | Merge → `main` CI'ı → Deploy'un başlaması | 4 dk 52 sn |
+  | Deploy'un başlaması → iki servis de revert commit'ini bildiriyor | 1 dk 18 sn |
+  | → **Verify live** yeşil (üç ardışık eşleşme) | 43 sn |
+  | → **Live check** yeşil (kendiliğinden) | 1 dk 22 sn |
+
+  Karar anından canlının dönmesine yaklaşık 13 dakika, Live check'in yeşiline 15 dakika; merge
+  onayını bekleme süresi buna dahil değil. Doğrulama §6'daki gibidir: `/health` ve `/version.txt`
+  revert'in merge commit'ini bildirir.
+
+  Provada görülenler: Northflank, derlemesi düşen servisin **eski sürümünü çalışır bırakır**
+  (site açık kaldı); öteki servis yeni sürüme geçer, yani iki servis bir süre ayrı commit'te çalışır.
+  Deploy'un Verify live işi 30 dakika sonra kırmızı biter ve Live check incelemeyi atlar. Revert
+  Northflank'ta her iki servisi yeniden derletir; `git diff <önceki-yayın> HEAD` boşsa canlı
+  önceki koda dönmüştür.
+
 ## 6. Yayından sonra doğrulama
 
 Yalnız okuma yapan kontroller. `make smoke` ve `make e2e` canlıya karşı **çalıştırılmaz**,
