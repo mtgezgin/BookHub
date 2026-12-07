@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuthor, useAuthorBooks } from "../api/queries";
 import { BookCard } from "../components/BookCard";
@@ -53,7 +53,17 @@ function AuthorView({ slug }: Readonly<{ slug: string }>) {
       <PageTitle title={author.name} />
       <header className="flex flex-col gap-2">
         <h1 id="author-name" className="text-3xl font-semibold sm:text-4xl">{author.name}</h1>
-        <p className="text-sm text-muted-foreground">{author.book_count} kitap</p>
+        <p className="text-sm text-muted-foreground">
+          <span>{author.book_count} kitap</span>
+          {author.literature && (
+            <>
+              {" · "}
+              <Link to={`/literatures/${author.literature.slug}`} className="font-medium text-foreground underline-offset-4 hover:underline">
+                {author.literature.name}
+              </Link>
+            </>
+          )}
+        </p>
         {/* Biyografi düz metindir ve React'te METİN olarak basılır (ham HTML yasağı, CLAUDE.md). */}
         {author.bio && <p className="mt-2 max-w-3xl text-lg leading-relaxed whitespace-pre-wrap">{author.bio}</p>}
       </header>

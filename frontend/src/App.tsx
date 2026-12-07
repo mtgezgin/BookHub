@@ -14,6 +14,8 @@ import { Login, Register } from "./pages/Auth";
 import { AuthorPage } from "./pages/Author";
 import { BookDetail } from "./pages/BookDetail";
 import { Home } from "./pages/Home";
+import { LiteraturePage } from "./pages/Literature";
+import { Literatures } from "./pages/Literatures";
 import { Suggest } from "./pages/Suggest";
 
 // Moderasyon yalnız admin içindir ve Radix Dialog'u (odak hapsi, kaydırma kilidi…) getirir:
@@ -77,6 +79,9 @@ export function App() {
             <BrandMark className="size-7 sm:size-8" />
             BookHub
           </Link>
+          {/* Edebiyatlar herkese açık. Dar ekranda okur için kullanıcı menüsünde; ziyaretçide çubuğa sığmaz
+              (Giriş ve Kayıt ol önce gelir), ona ana sayfadaki bağlantı kalır. */}
+          <NavItem to="/literatures" className={user ? "hidden md:inline-flex" : "hidden sm:inline-flex"}>Edebiyatlar</NavItem>
           {/* Dar ekranda bunlar kullanıcı menüsünün içinde (UserMenu). */}
           {user && <NavItem to="/library" className="hidden md:inline-flex">Kitaplığım</NavItem>}
           {user && <NavItem to="/suggest" className="hidden md:inline-flex">Kitap öner</NavItem>}
@@ -101,6 +106,8 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path="/books/:id" element={<BookDetail />} />
           <Route path="/authors/:slug" element={<AuthorPage />} />
+          <Route path="/literatures" element={<Literatures />} />
+          <Route path="/literatures/:slug" element={<LiteraturePage />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/library" element={<RequireRole><Suspense fallback={<p className="text-muted-foreground">Yükleniyor…</p>}><Library /></Suspense></RequireRole>} />

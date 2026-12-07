@@ -109,6 +109,21 @@ describe("Yazar sayfası", () => {
     expect(el.querySelectorAll("header p")).toHaveLength(1); // yalnız "30 kitap"
   });
 
+  it("edebiyatı olan yazarda edebiyat sayfasına bağlantı; edebiyatsız yazarda (null ya da alan yok) bağlantı yok", async () => {
+    stub({ author: async (slug: string) => authorOf(slug, { literature: { name: "Türk edebiyatı", slug: "turk-edebiyati" } }) });
+    const { el } = await render();
+    const link = el.querySelector<HTMLAnchorElement>("header a")!;
+    expect([link.textContent, link.getAttribute("href")]).toEqual(["Türk edebiyatı", "/literatures/turk-edebiyati"]);
+    expect(el.querySelector("header p")!.textContent).toBe("30 kitap · Türk edebiyatı");
+
+    for (const literature of [null, undefined]) {
+      stub({ author: async (slug: string) => authorOf(slug, { literature }) });
+      const { el: plain } = await render();
+      expect(plain.querySelector("header a")).toBeNull();
+      expect(plain.querySelector("header p")!.textContent).toBe("30 kitap");
+    }
+  });
+
   it("sonraki sayfa kaldığı yerden devam eder", async () => {
     const { el } = await render();
     await act(async () => button(el, "Sonraki →")!.click());

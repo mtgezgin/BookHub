@@ -55,6 +55,7 @@ describe("UserMenu", () => {
     const panel = document.getElementById(button.getAttribute("aria-controls")!)!;
     const links = Array.from(panel.querySelectorAll("a")).map((a) => a.textContent);
     expect(links).toContain("Kitap öner");
+    expect(links).toContain("Edebiyatlar"); // dar ekranda üst çubukta yok, yolu burası
     expect(links).not.toContain("Moderasyon");
   });
 

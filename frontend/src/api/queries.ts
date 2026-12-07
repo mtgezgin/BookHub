@@ -1,6 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { BookStatus } from "./types";
+import type { AuthorRef, BookStatus, LiteratureRef } from "./types";
 
 /**
  * Sunucu verisinin OKUMA kancaları (Faz 16d). Sayfalar api.* fonksiyonlarını useEffect içinde çağırmak
@@ -13,6 +13,7 @@ import type { BookStatus } from "./types";
  */
 export type BookListParams = Parameters<typeof api.books>[0];
 export type LibraryParams = Parameters<typeof api.library>[0];
+type PageParams = { limit?: number; offset?: number };
 
 export const queryKeys = {
   genres: ["genres"] as const,
@@ -25,6 +26,11 @@ export const queryKeys = {
   // arşivlenince (moderasyon ["books"]'u eskitir) yazarın kitap sayısı ve listesi de tazelenir.
   author: (slug: string) => ["books", "author", slug] as const,
   authorBooks: (slug: string, params: { limit?: number; offset?: number }) => ["books", "author", slug, "list", params] as const,
+  // Edebiyatlar (Faz 19B) da ["books"] kökünde, aynı gerekçeyle: sayıları ve listeleri yayındaki kitaplara bağlı.
+  literatures: ["books", "literatures"] as const,
+  literature: (slug: string) => ["books", "literature", slug] as const,
+  literatureAuthors: (slug: string, params: PageParams) => ["books", "literature", slug, "authors", params] as const,
+  literatureBooks: (slug: string, params: PageParams) => ["books", "literature", slug, "books", params] as const,
   ratingSummary: (bookId: number) => ["ratings", "summary", bookId] as const,
   // Kullanıcıya özel veri "me" altında ve KULLANICI KİMLİĞİYLE: aynı tarayıcıda başka biri giriş yaparsa
   // anahtar farklıdır, öncekinin puanı önbellekten görünmez. Çıkışta "me" kayıtları ayrıca silinecek (adım 8).
@@ -123,6 +129,55 @@ export function useAuthorBooks(slug: string, params: { limit?: number; offset?: 
   return useQuery({
     queryKey: queryKeys.authorBooks(slug, params),
     queryFn: () => api.authorBooks(slug, params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/**
+ * Kitabın yazarlarının edebiyatları (Faz 19B), kapaktaki yazar sırasıyla ve tekrarsız. Kitap cevabı
+ * edebiyatı taşımaz; her yazarın kaydı ayrı okunur (çoğu kitapta tek yazar) ve yazar sayfasıyla aynı
+ * önbellek kaydını kullanır. Yardımcı içerik: bekleyen ya da başarısız sorgunun yazarı listede yoktur.
+ */
+export function useAuthorLiteratures(authors: AuthorRef[]): LiteratureRef[] {
+  return useQueries({
+    queries: authors.map((a) => ({ queryKey: queryKeys.author(a.slug), queryFn: () => api.author(a.slug) })),
+    combine: (results) => {
+      const seen = new Map<string, LiteratureRef>();
+      for (const r of results) {
+        const lit = r.data?.literature;
+        if (lit && !seen.has(lit.slug)) seen.set(lit.slug, lit);
+      }
+      return Array.from(seen.values());
+    },
+  });
+}
+
+/** Edebiyatlar listesi (Faz 19B): ada göre; yalnız yayında kitabı olan yazarı bulunanlar. */
+export function useLiteratures() {
+  return useQuery({ queryKey: queryKeys.literatures, queryFn: () => api.literatures() });
+}
+
+/** Edebiyat sayfası. 404 = böyle bir edebiyat yok ya da yayında kitabı olan yazarı kalmadı. */
+export function useLiterature(slug: string) {
+  return useQuery({ queryKey: queryKeys.literature(slug), queryFn: () => api.literature(slug) });
+}
+
+/** Edebiyatın yazarları, ada göre, sayfalı. Edebiyat bilinmeden istenmez (enabled). */
+export function useLiteratureAuthors(slug: string, params: PageParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.literatureAuthors(slug, params),
+    queryFn: () => api.literatureAuthors(slug, params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** Edebiyatın yayındaki kitapları, en yeni önce, sayfalı. */
+export function useLiteratureBooks(slug: string, params: PageParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.literatureBooks(slug, params),
+    queryFn: () => api.literatureBooks(slug, params),
     placeholderData: keepPreviousData,
     enabled,
   });

@@ -18,7 +18,8 @@
 // yalnızca UZUN ÖMÜRLÜ sırrın saldırganın sunucusuna KOPYALANMASINI engeller.
 
 import type {
-  AdminBook, AdminBookDetail, Author, AuthorRef, Book, BookDetail, BookStatus, Comment, Genre, LibraryItem, LibraryStatus, MyRating,
+  AdminBook, AdminBookDetail, Author, AuthorRef, Book, BookDetail, BookStatus, Comment, Genre, LibraryItem, LibraryStatus, Literature,
+  LiteratureAuthor, MyRating,
   NewBook, Page, PublicReview, RatingSummary, ReadingLogDates, ReadingPatch, Review, ReviewDraft, Session, Shelf,
   ShelfCommand, TopRated, User,
 } from "./types";
@@ -389,6 +390,13 @@ export const api = {
   author: (slug: string) => request<Author>("GET", `/api/authors/${encodeURIComponent(slug)}`),
   authorBooks: (slug: string, p: { limit?: number; offset?: number }) =>
     request<Page<Book>>("GET", `/api/authors/${encodeURIComponent(slug)}/books${qs(p)}`),
+  // Edebiyatlar (Faz 19B). Yayında kitabı olan yazarı kalmamış edebiyat listede yoktur, sayfası 404'tür.
+  literatures: () => request<Literature[]>("GET", "/api/literatures"),
+  literature: (slug: string) => request<Literature>("GET", `/api/literatures/${encodeURIComponent(slug)}`),
+  literatureAuthors: (slug: string, p: { limit?: number; offset?: number }) =>
+    request<Page<LiteratureAuthor>>("GET", `/api/literatures/${encodeURIComponent(slug)}/authors${qs(p)}`),
+  literatureBooks: (slug: string, p: { limit?: number; offset?: number }) =>
+    request<Page<Book>>("GET", `/api/literatures/${encodeURIComponent(slug)}/books${qs(p)}`),
   suggest: (b: NewBook) => request<Book & { status: BookStatus }>("POST", "/api/books/suggestions", b),
 
   // Yorum + puan

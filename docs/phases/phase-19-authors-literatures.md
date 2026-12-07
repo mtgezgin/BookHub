@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (backend adımları 1–5 yazıldı, 4 commit bekliyor; sırada PR 1, sonra arayüz) · 19C sırada ·
+> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (backend canlıda: PR [#151](https://github.com/mtgezgin/BookHub/pull/151), 2026-12-03; arayüz yazıldı, PR 2 sırada) · 19C sırada ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -722,6 +722,70 @@ sorguların biçimini belirlediği için aynı adımda yapıldı.
   - Önbellek süreç içi: iki API örneği 60 sn'ye kadar farklı sayı gösterebilir.
   - `make smoke` ve tarayıcı: uçların arayüzü yok (PR 2); smoke'a edebiyat adımı veriyle birlikte
     (adım 2) eklenecek.
+
+#### PR 1 — canlıda sayım (2026-12-07)
+
+PR #151 2026-12-03'te `main`'e girdi; sağlamlaştırma partisi araya girdiği için sayım arayüz işine
+başlarken yapıldı (herkese açık API'den, salt okunur):
+
+- `GET /api/literatures`: **12 edebiyat, toplam 33 yazar** (adım 2'de beklenen sayılar).
+- `GET /api/literatures/rus-edebiyati/authors`: Fyodor Dostoyevski (2 kitap), Lev Tolstoy (1 kitap);
+  `…/books` toplamı 3.
+- `GET /api/authors/franz-kafka`: biyografi dolu, `literature` "Alman edebiyatı" (E5).
+
+#### Adım 6 — kayıt (2026-12-07; arayüz, PR 2)
+
+- **Yazıldı:** `pages/Literatures.tsx` (`/literatures`), `pages/Literature.tsx` (`/literatures/:slug`),
+  veri katmanı (`types.ts`, `client.ts`, `queries.ts`), `components/AuthorLinks.tsx`
+  (`AuthorLiteratures`), `Author.tsx`, `BookDetail.tsx`, `App.tsx`, `UserMenu.tsx`, `Home.tsx`,
+  `usePaged.tsx` (`Pager`'a `label`); `e2e/literature.spec.ts`, `e2e-live/literature.spec.ts`.
+- **Davranış:**
+  - **Edebiyatlar listesi:** her edebiyat bir kart (ad, açıklama, "N yazar · M kitap"), kartın tamamı
+    sayfasına bağlantı; sunucunun sırasıyla (ada göre). Sayfalama yok (liste kısa). Boş listede boş
+    durum ekranı.
+  - **Edebiyat sayfası:** ad, sayılar, açıklama (düz metin olarak basılır); yazarlar (ada göre, kitap
+    sayılarıyla, 48'erli) ve kitaplar (en yeni önce, 24'erli). İki liste ayrı ayrı sayfalanır;
+    sayfalayıcıların bölge adları farklı ("Yazar sayfaları", "Kitap sayfaları"). Listelerden biri
+    başarısız olursa öteki çizilir. Olmayan edebiyat "Edebiyat bulunamadı" ekranı; o durumda listeler
+    hiç istenmez.
+  - **Yazar sayfası:** kitap sayısının yanında edebiyat bağlantısı; edebiyatsız yazarda (ya da eski
+    API'de) yok.
+  - **Kitap sayfası:** meta satırının sonunda yazarların edebiyatları (yazar sırasıyla, tekrarsız).
+    Yardımcı içerik: yazar edebiyatsızsa ya da sorgu başarısızsa hiçbir şey çizilmez.
+  - **Gezinti:** üst menüde "Edebiyatlar" (herkese açık). Dar ekranda okur için kullanıcı menüsünde;
+    ziyaretçide üst çubuğa sığmadığı için gizli, yolu ana sayfadaki "edebiyatlara göz at" bağlantısı.
+- **Taslaktan sapmalar / kararlar (asistanın; okunacak):**
+  - **Kitabın edebiyatı için backend değişmedi.** Kitap cevabı yazarın edebiyatını taşımıyor; arayüz
+    her yazarın kaydını ayrıca okur (`GET /api/authors/{slug}`; çoğu kitapta bir istek, yazar
+    sayfasıyla aynı önbellek kaydı). Öteki yol: kitap detayındaki `authors` öğelerine `literature`
+    eklemek (API değişikliği, ayrı PR).
+  - **Sayfa numarası adreste değil** (yazar sayfasındaki gibi bileşen durumunda). Kriter 6'nın
+    "paylaşılan adres aynı sayfayı açar" sözü edebiyatın adresi için doğru; ikinci sayfanın adresi
+    paylaşılamaz. Demo katalogda hiçbir edebiyat tek sayfayı aşmıyor.
+  - **Ana sayfaya bir cümle eklendi** (özet planda yoktu): dar ekrandaki ziyaretçinin tek yolu.
+- **Sınandı:**
+  - Arayüz birim testleri: 35 dosyada **582 test** yeşil (17 yeni: liste 4, edebiyat sayfası 8, yazar
+    sayfası 1, kitap sayfası 2, menü 1, sayfalayıcı 1; kullanıcı menüsü testine bir iddia); typecheck
+    temiz.
+  - **Yerel E2E** (tam yığın, gerçek tarayıcı; `e2e/literature.spec.ts`, 2 test): menü → liste →
+    "Rus edebiyatı" → yazarlar ve kitaplar (başka edebiyatın yazarı yok) → yenileme → yazar sayfası →
+    edebiyata geri → kitap sayfası → edebiyata geri → olmayan adres. Liste ve edebiyat sayfasında axe
+    (WCAG 2.1 A/AA) ihlalsiz. 360 px genişlikte: üst çubukta bağlantı gizli, ana sayfadaki bağlantı
+    çalışıyor, yatay taşma yok.
+  - **Canlı kontrol senaryosu** (`e2e-live/literature.spec.ts`; oturumsuz, salt okunur) yerel yığına
+    karşı geçti: liste → ilk edebiyat → sayılar listelerle tutarlı → yenileme → ilk yazar → edebiyata
+    geri → olmayan adres. Belirli bir edebiyat adına dayanmaz.
+  - Gözle (ekran görüntüsü): liste ve edebiyat sayfası açık temada 1280 px, edebiyat sayfası koyu
+    temada 390 px, kitap sayfasında edebiyat bağlantısı, dar ekranda ana sayfa.
+- **Paket boyutu (gzip):** giriş paketi 109,94 → 112,00 kB (+2,06). Yaklaşık 1,0 kB'ı TanStack'in
+  çoklu sorgu kancası (`useQueries`; kitabın yazarlarının edebiyatı için), kalanı iki sayfa. Stil
+  dosyası 8,68 → 8,75 kB.
+- **Sınanmadı:** tam E2E takımı yerelde (yalnız yeni senaryo ve iki canlı kontrol senaryosu koşuldu;
+  tamamı CI'da koşar); iki sayfadan uzun bir edebiyat gerçek veriyle (birim testinde sınandı); ekran
+  okuyucuyla gerçek kullanım; kullanıcı menüsündeki bağlantı gerçek tarayıcıda (birim testinde).
+- **Yerelde görülen, bu işin dışında:** `make smoke`'un açtığı deneme edebiyatının adı yerel
+  veritabanında bozuk harfle duruyor ("Smoke Edebiyat�…"); betik Windows'ta Türkçe harfi yanlış
+  kodlamayla gönderiyor olabilir. Canlıya karşı koşmadığı için canlıda yok; incelenmedi.
 
 ## 🪜 19C — adımlar (daraltma, özet)
 
