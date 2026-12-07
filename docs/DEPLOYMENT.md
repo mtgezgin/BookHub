@@ -255,13 +255,16 @@ Eski `release.yml` (etiketle ghcr'ye imaj yayını) hiç çalışmadığı için
   sertifikayı ve host adını doğrulamaz (pgx). Sertleştirme: Supabase'in CA sertifikasını repoya
   ve imaja koyup `PGSSLROOTCERT` ile vermek, sonra DSN'i `sslmode=verify-full` yapmak
   ([öğrenme notu #6](learning-notes/infra-and-devops.md)).
-- **İzleme sınırlı:** günde bir dışarıdan erişilebilirlik kontrolü var
+- **İzleme sınırlı:** günde bir dışarıdan erişilebilirlik kontrolü var (GitHub zamanlanmış koşuyu
+  saatlerce geç başlatabiliyor; iki koşu arası 31 saate çıktı)
   ([uptime.yml](../.github/workflows/uptime.yml), #63: `/healthz`, `/health`, `/api/books`) ve
   haftalık imaj taraması ([scan.yml](../.github/workflows/scan.yml), #48); ikisi de kırmızı
   koşuda GitHub e-postasıyla bildirir. Northflank'ta sağlık kontrolü ve hata izleme henüz yok
   (sağlık kontrolü panelde kurulacak: `api` için `/health`, `web` için `/healthz`, ikisi de port 8080).
   Uptime'ın `/api/books` isteği Supabase'in hareketsizlik duraklamasını da önlemeli.
-- **Yedek yok.** Supabase'in ücretsiz planında otomatik yedek yok. Şifreli yedek (haftalık ve her
-  migration'dan önce) PR #101'de, kullanıcının anahtarını bekliyor ([#100](https://github.com/mtgezgin/BookHub/issues/100)).
+- **Yedek tek katmanlı.** Supabase'in ücretsiz planında otomatik yedek yok; yedeği biz alıyoruz
+  (şifreli, haftalık ve her migration'dan önce; yukarıdaki "Yedek" bölümü). Geri yükleme bir kez
+  denendi (2026-11-23, [#100](https://github.com/mtgezgin/BookHub/issues/100)). İki yedek arasında
+  yazılan veri kaybolabilir.
 - Access token'lar stateless: çıkış, parola ve rol değişikliği refresh tarafını anında keser ama
   verilmiş access token'lar `JWT_ACCESS_TTL` (15 dk) dolana kadar geçerli kalır.

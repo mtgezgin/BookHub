@@ -243,7 +243,10 @@ kırmızı koşuyu GitHub'ın iş akışı hata e-postasıyla bildirir:
   `/health` ve `/api/books?limit=1`'i yoklar ([#63](https://github.com/mtgezgin/BookHub/issues/63)).
   Hangi ucun kırıldığı katmanı söyler: `/healthz` → web servisi; `/health` → API; yalnız
   `/api/books` → veritabanı (Supabase duraklamış olabilir: panelden *Restore*). Kırmızı bir
-  koşu bir olaydır: yukarıdaki döngü işler.
+  koşu bir olaydır: yukarıdaki döngü işler. Bilinen sınır: GitHub zamanlanmış koşuyu saatlerce geç
+  başlatabiliyor (ölçülen en uzun boşluk 31 saat), yani bir kesinti bir günden geç fark edilebilir.
+  Sıklaştırmaktan vazgeçildi (kullanıcı kararı, 2026-12-06,
+  [#152](https://github.com/mtgezgin/BookHub/issues/152)).
 - **İmaj açıkları:** [scan.yml](../.github/workflows/scan.yml) her pazartesi 06:00 UTC'de
   `release`'i derleyip Trivy ile tarar ([#48](https://github.com/mtgezgin/BookHub/issues/48)).
   Elle koşu: Actions → "Haftalık imaj taraması" → Run workflow (`ref` boşsa `release`). Kırmızı

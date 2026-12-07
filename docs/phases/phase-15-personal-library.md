@@ -258,6 +258,7 @@ yerde kopya (N8); liste etkisi `update`'e bağlı (N4).
 
 - ✅ Faz 15 issue'su açılmış (Ready'den önce kapsam ve kabul kriterleri), PR'ı `Refs` ile bağlı.
 - ✅ PR canlıda (#43, `ba4197e`, 2026-10-25; Deploy migration 0010'u uyguladı); Doğrulama 1–5 yeşil ve PR'da yazılı.
+- ✅ Yayından önce imaj açıkları kapandı (Go 1.27.3, nginx 1.30.6; #47, PR #49).
 - ✅ Canlı doğrulama (2026-10-25, gerçek tarayıcı, atılabilir hesap): ekleme, durum değiştirme, Kitaplığım
   süzgeçleri, arama ve sıralama (adres ↔ API birebir), elle bozulmuş adres, boş sonuç ve "Filtreleri temizle",
   "Vazgeç" sonrası tıklanabilir sayfa, çıkarma; girişsiz `GET /api/me/library` 401; kitap sayfasından çıkınca
