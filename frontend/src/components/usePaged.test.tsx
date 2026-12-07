@@ -107,6 +107,16 @@ describe("Pager", () => {
     return { el, prev, next };
   }
 
+  it("gezinti bölgesinin adı verilebilir (aynı sayfada iki sayfalayıcı); verilmezse \"Sayfalar\"", () => {
+    const p = { items: [1, 2], total: 5, limit: 2, offset: 0 };
+    expect(render(p, 0, () => {}).el.querySelector("nav")!.getAttribute("aria-label")).toBe("Sayfalar");
+    const el = document.createElement("div");
+    const root = createRoot(el);
+    act(() => root.render(<Pager page={p} offset={0} onChange={() => {}} label="Yazar sayfaları" />));
+    cleanup.push(() => act(() => root.unmount()));
+    expect(el.querySelector("nav")!.getAttribute("aria-label")).toBe("Yazar sayfaları");
+  });
+
   it("offset 0'da önceki devre dışı, etiket a–b / toplam", () => {
     const { el, prev, next } = render({ items: [1, 2], total: 5, limit: 2, offset: 0 }, 0, () => {});
     expect(prev.disabled).toBe(true);

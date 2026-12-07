@@ -25,6 +25,8 @@ vi.mock("./pages/Auth", async () => {
 });
 vi.mock("./pages/admin/Moderation", () => ({ Moderation: () => <p>moderation-page</p> }));
 vi.mock("./pages/Account", () => ({ Account: () => <p>account-page</p> }));
+vi.mock("./pages/Literatures", () => ({ Literatures: () => <p>literatures-page</p> }));
+vi.mock("./pages/Literature", () => ({ LiteraturePage: () => <p>literature-page</p> }));
 
 import { App } from "./App";
 
@@ -120,6 +122,13 @@ describe("App nav", () => {
     const links = navLinks(render("/", ADMIN));
     expect(links).toContain("Kitap öner");
     expect(links).toContain("Moderasyon");
+  });
+
+  it("\"Edebiyatlar\" herkese açık: girişsiz de, okur da menüde görür; iki rota da girişsiz açılır", () => {
+    expect(navLinks(render("/", null))).toContain("Edebiyatlar");
+    expect(navLinks(render("/", USER))).toContain("Edebiyatlar");
+    expect(main(render("/literatures", null))).toBe("literatures-page");
+    expect(main(render("/literatures/rus-edebiyati", null))).toBe("literature-page");
   });
 
   it("girişsiz: \"Hesabım\" yok", () => {

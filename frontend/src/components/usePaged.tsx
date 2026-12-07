@@ -41,12 +41,14 @@ function lastPageOffset(total: number, limit: number): number {
 }
 
 /** Pager: önceki/sonraki düğmeleri ve "a–b / toplam" etiketi. */
-export function Pager<T>({ page, offset, onChange, prev = "← Önceki", next = "Sonraki →" }: Readonly<{
+export function Pager<T>({ page, offset, onChange, prev = "← Önceki", next = "Sonraki →", label = "Sayfalar" }: Readonly<{
   page: Page<T>;
   offset: number;
   onChange: (offset: number) => void;
   prev?: string;
   next?: string;
+  /** Gezinti bölgesinin adı. Aynı sayfada iki sayfalayıcı varsa adları farklı olmalı (bölge adları benzersiz). */
+  label?: string;
 }>) {
   const last = Math.min(offset + page.limit, page.total);
   const nextOffset = offset + page.limit;
@@ -56,7 +58,7 @@ export function Pager<T>({ page, offset, onChange, prev = "← Önceki", next = 
   const atCap = nextOffset < page.total && nextOffset > MAX_OFFSET;
   return (
     <div className="mt-8 space-y-2">
-      <nav aria-label="Sayfalar" className="flex items-center justify-between gap-4">
+      <nav aria-label={label} className="flex items-center justify-between gap-4">
         <Button variant="outline" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - page.limit))}>{prev}</Button>
         <span className="text-sm text-muted-foreground tabular-nums">{page.total ? `${offset + 1}–${last} / ${page.total}` : ""}</span>
         <Button variant="outline" disabled={nextOffset >= page.total || atCap} onClick={() => onChange(nextOffset)}>{next}</Button>

@@ -190,6 +190,11 @@ export function Home() {
             <Chip key={g.id} active={genre === g.slug} onClick={() => select({ genre: g.slug })}>{g.name}</Chip>
           ))}
         </div>
+        {/* Edebiyatlar (Faz 19B): dar ekranda ziyaretçinin üst çubuğunda bağlantı yok, yolu burası. */}
+        <p className="mt-4 text-sm text-muted-foreground">
+          Yazarları yazdıkları geleneğe göre gezmek için{" "}
+          <Link to="/literatures" className="font-medium text-primary underline-offset-4 hover:underline">edebiyatlara göz at</Link>.
+        </p>
       </section>
 
       <ErrorBox error={listError ?? error} className="mb-6" />

@@ -599,6 +599,42 @@ describe("BookDetail — yorum deneyimi", () => {
       expect(calls.authorBooks.every((c) => c[0] === "alan-donovan")).toBe(true);
     });
 
+    it("yazarların edebiyatları meta satırının sonunda bağlantı: yazar sırasıyla, tekrarsız; edebiyatsız yazar atlanır", async () => {
+      const three = [...AUTHORS, { id: 9, name: "Rob Pike", slug: "rob-pike" }];
+      const literatureOf: Record<string, { name: string; slug: string } | null> = {
+        "alan-donovan": { name: "Kanada edebiyatı", slug: "kanada-edebiyati" },
+        "brian-kernighan": null,
+        "rob-pike": { name: "Kanada edebiyatı", slug: "kanada-edebiyati" },
+      };
+      stub({
+        book: async (id: number) => ({ ...bookOf(id), authors: three, publication_year: 2015 }),
+        authorBooks: async () => ({ items: [], total: 0, limit: 7, offset: 0 }),
+        author: async (slug: string) => ({ id: 1, name: slug, slug, bio: "", book_count: 1, literature: literatureOf[slug] }),
+      });
+      const { el } = await render();
+      expect(metaLinks(el).slice(3).map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+        ["Kanada edebiyatı", "/literatures/kanada-edebiyati"],
+      ]);
+      expect(el.querySelector("header p")!.textContent).toBe("Alan Donovan, Brian Kernighan, Rob Pike · 2015 · Türkçe · Kanada edebiyatı");
+      expect(calls.author.map((c) => c[0])).toEqual(["alan-donovan", "brian-kernighan", "rob-pike"]);
+    });
+
+    it("yazar sorgusu başarısızsa ya da yazar kaydı yoksa edebiyat çizilmez, hata gösterilmez", async () => {
+      stub({
+        book: async (id: number) => ({ ...bookOf(id), authors: [AUTHORS[0]] }),
+        authorBooks: async () => ({ items: [], total: 0, limit: 7, offset: 0 }),
+        author: () => Promise.reject(new ApiError(500, "internal", "beklenmeyen bir hata oluştu")),
+      });
+      const { el } = await render();
+      expect(el.querySelector("header p")!.textContent).toBe("Alan Donovan · Türkçe");
+      expect(alertText(el)).toBeNull();
+
+      delete calls.author;
+      stub({ book: async (id: number) => ({ ...bookOf(id), authors: [] }) });
+      await render();
+      expect(calls.author).toBeUndefined();
+    });
+
     it("yazarın başka kitabı yoksa ya da sorgu başarısızsa şerit çizilmez ve hata gösterilmez", async () => {
       for (const authorBooks of [
         async () => ({ items: [other(1)], total: 1, limit: 7, offset: 0 }),

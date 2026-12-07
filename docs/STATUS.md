@@ -81,7 +81,8 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 | 16d | Arayüz veri katmanı: TanStack Query | ✅ (canlı 2026-11-22) |
 | 17 | Okuma takibi ve inceleme (raf ve ilerleme, okuma kısıtları, incelemeler; migration 0016–0018) | ✅ (canlı 2026-11-26; canlı doğrulama 2026-11-27) |
 | 17C | Zengin metinli inceleme ve seçici spoiler (belge olarak saklama, `internal/richtext`, Tiptap düzenleyicisi; migration 0019 genişletme, 0020 daraltma) | ✅ (canlı 2026-11-28; daraltma canlı 2026-11-30, #141) |
-| 19A | Yazar kaydı (genişletme): `authors`, `author_names`, `book_authors` (migration 0021), yazar sayfası, kitapta yazar bağlantıları, moderasyonda yazar çözme | ✅ (canlı 2026-12-02, #144; 19B edebiyatlar ve 19C daraltma sırada) |
+| 19A | Yazar kaydı (genişletme): `authors`, `author_names`, `book_authors` (migration 0021), yazar sayfası, kitapta yazar bağlantıları, moderasyonda yazar çözme | ✅ (canlı 2026-12-02, #144) |
+| 19B | Edebiyatlar: `literatures`, `authors.literature_id` (migration 0022), demo verisi (0023: 12 edebiyat, 33 yazar), okuma ve yönetici uçları; arayüz (liste, edebiyat sayfası, yazar ve kitap sayfasından bağlantı) | 🚧 backend canlıda (2026-12-03, #151); arayüz PR'da. 19C daraltma sırada |
 
 Bir fazın uçları, kararları, ölçümleri ve commit'leri kendi belgesinde: [phases/](phases/).
 MVP tanımı `backend/scripts/mvp_smoke.sh` ile doğrulanır (30 kontrol).
@@ -96,7 +97,7 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    kontrolünü sıklaştırmaktan vazgeçildi (kullanıcı kararı, 2026-12-06). Kalan, kullanıcıda (panel):
    Northflank sağlık kontrolleri (`api` → `/health`, `web` → `/healthz`), Grafana Cloud
    ([#96](https://github.com/mtgezgin/BookHub/issues/96)), `api` loglarına bakmak.
-2. **Partiden sonra, ürün hattı:** Faz 19B'nin arayüzü ve 19C daraltma
+2. **Ürün hattı (sürüyor):** Faz 19B'nin arayüzü (yazıldı, PR'da) ve 19C daraltma
    ([spec](phases/phase-19-authors-literatures.md)) → 17D, zengin metinli yorumlar
    ([#146](https://github.com/mtgezgin/BookHub/issues/146), spec onaylı) → okuma özeti ve kişisel ana
    sayfa → bağlantı önizlemesi → notlar ve alıntılar.

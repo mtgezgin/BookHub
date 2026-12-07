@@ -6,7 +6,7 @@ import {
   useAddComment, useBook, useBooks, useComments, useDeleteComment, useMyRating, useRateBook, useRatingSummary,
 } from "../api/queries";
 import { useAuth } from "../auth/AuthContext";
-import { AuthorLinks, AuthorStrip } from "../components/AuthorLinks";
+import { AuthorLinks, AuthorLiteratures, AuthorStrip } from "../components/AuthorLinks";
 import { BookCard } from "../components/BookCard";
 import { BookCover } from "../components/BookCover";
 import { EditionStrip, PrimaryEditionNote } from "../components/EditionStrip";
@@ -204,6 +204,7 @@ function BookDetailView() {
           <p className="text-sm text-muted-foreground sm:text-base">
             <AuthorLinks authors={book.authors} fallback={book.author} />
             {meta.length > 0 && ` · ${meta.join(" · ")}`}
+            <AuthorLiteratures authors={book.authors} />
           </p>
           {book.genres.length > 0 && (
             <div className="flex flex-wrap gap-1">

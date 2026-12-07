@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
-import { useAuthorBooks } from "../api/queries";
+import { useAuthorBooks, useAuthorLiteratures } from "../api/queries";
 import type { AuthorRef } from "../api/types";
 import { BookCard } from "./BookCard";
 import { useLibraryStatuses } from "./useLibraryStatuses";
@@ -18,6 +18,25 @@ export function AuthorLinks({ authors, fallback }: Readonly<{ authors: AuthorRef
         <Fragment key={a.id}>
           {i > 0 && ", "}
           <Link to={`/authors/${a.slug}`} className="font-medium text-foreground underline-offset-4 hover:underline">{a.name}</Link>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Kitabın yazarlarının edebiyatları (Faz 19B): meta satırının sonunda, edebiyat sayfasına bağlantı.
+ * Yardımcı içerik: yazar edebiyatsızsa ya da sorgu başarısızsa hiçbir şey çizilmez. Kendi ayracını
+ * (" · ") kendisi yazar; çağıran boş durumda ayraç bırakmaz.
+ */
+export function AuthorLiteratures({ authors }: Readonly<{ authors: AuthorRef[] | undefined }>) {
+  const literatures = useAuthorLiteratures(authors ?? []);
+  return (
+    <>
+      {literatures.map((l) => (
+        <Fragment key={l.slug}>
+          {" · "}
+          <Link to={`/literatures/${l.slug}`} className="underline-offset-4 hover:text-foreground hover:underline">{l.name}</Link>
         </Fragment>
       ))}
     </>

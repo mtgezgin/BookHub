@@ -61,6 +61,30 @@ export type BookDetail = Book & { editions: Edition[]; authors?: AuthorRef[] };
 export interface Author extends AuthorRef {
   bio: string;
   book_count: number;
+  /** Yazarın edebiyatı (Faz 19B); edebiyatsız yazarda null. İsteğe bağlı: eski API alanı göndermez. */
+  literature?: LiteratureRef | null;
+}
+
+/** Bir yazarın yanında gelen edebiyat (Faz 19B): sayfasına bağlanmaya yetecek kadar. */
+export interface LiteratureRef {
+  name: string;
+  slug: string;
+}
+
+/**
+ * GET /api/literatures ve /api/literatures/{slug}: sayılar yalnız yayındaki kitaplara ve yayında kitabı
+ * olan yazarlara bakar; sunucuda 60 sn önbellekte durur.
+ */
+export interface Literature extends LiteratureRef {
+  id: number;
+  description: string;
+  author_count: number;
+  book_count: number;
+}
+
+/** GET /api/literatures/{slug}/authors öğesi: yazar ve yayındaki kitap sayısı. */
+export interface LiteratureAuthor extends AuthorRef {
+  book_count: number;
 }
 
 export interface Page<T> {

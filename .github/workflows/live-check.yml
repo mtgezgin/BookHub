@@ -3,6 +3,8 @@
 # okur siler. Senaryo: frontend/e2e-live/review.spec.ts.
 # Yanında salt okunur ikinci senaryo (Faz 19A): ziyaretçi bir kitaptan yazar sayfasına gidip döner
 # (frontend/e2e-live/author.spec.ts); hesap kullanmaz, canlıya hiçbir şey yazmaz.
+# Üçüncüsü de salt okunur (Faz 19B): ziyaretçi edebiyatlar listesinden bir edebiyata, oradan yazara gidip
+# döner (frontend/e2e-live/literature.spec.ts).
 #
 # NEDEN: yayından sonraki doğrulamada bu iki şey tek oturumla görülemiyor (kendi incelemende okur kipi
 # ve "gizle" düğmesi yok); her yayında iki hesapla elle bakmak da yapılmıyordu. Kullanıcı kararı

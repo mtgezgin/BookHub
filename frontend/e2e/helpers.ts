@@ -25,6 +25,7 @@
 //   -------------------------------------|-----------------------------
 //   global-setup (paylaşılan okur kaydı)  | 0  (NGINX'i atlar: DIRECT_API_URL)
 //   catalog.spec                          | 0  (anonim)
+//   literature.spec (edebiyatlar)         | 0  (anonim)
 //   auth-flow.spec                        | 4  (register + otomatik giriş + cihaz B + yeni parolayla giriş)
 //   reuse.spec (çerez hijyeni dahil)      | 1
 //   tabs.spec                             | 1
