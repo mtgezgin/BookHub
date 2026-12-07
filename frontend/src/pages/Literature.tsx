@@ -45,11 +45,12 @@ function LiteratureView({ slug }: Readonly<{ slug: string }>) {
     return (
       <>
         <PageTitle title="Yükleniyor" />
-        <div role="status" aria-label="Edebiyat yükleniyor" className="mx-auto flex max-w-5xl flex-col gap-3">
+        {/* <output>: örtük role="status" (Sonar S6819). */}
+        <output aria-label="Edebiyat yükleniyor" className="mx-auto flex max-w-5xl flex-col gap-3">
           <Skeleton className="h-9 w-1/2" />
           <Skeleton className="h-4 w-1/4" />
           <Skeleton className="h-20 w-full" />
-        </div>
+        </output>
       </>
     );
   }

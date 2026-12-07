@@ -24,9 +24,9 @@ export function Literatures() {
       <ErrorBox error={query.error} className="mt-6" />
 
       {!items && !query.error && (
-        <div role="status" aria-label="Edebiyatlar yükleniyor" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <output aria-label="Edebiyatlar yükleniyor" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-32" />)}
-        </div>
+        </output>
       )}
 
       {items?.length === 0 && (
