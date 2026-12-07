@@ -788,6 +788,7 @@ Kod okunarak; "(ölçüldü)" yazanlar dışında ayrıca denenmedi.
 - **API tutarsızlıkları:** bazı uçlar düz dizi, bazıları sayfa zarfı dönüyor; token cevaplarında `Cache-Control: no-store` yok; doğrulama hataları tek metin olarak geliyor.
 - **Tek giriş parçası:** 347 kB, canlıda brotli ile 112 kB (ölçüldü). Her yayında React ve router da yeniden iniyor; sabit bir vendor parçası bunu önler.
 - **Yazı tipleri** (yaklaşık 204 kB) önceden yüklenmiyor.
+- **Telemetri, Redis adımları** (2026-12-07; canlı izlerde görüldü, [#96](https://github.com/mtgezgin/BookHub/issues/96) doğrulaması): Redis span'leri `db.connection_string` özniteliği taşıyor. Parola ve kullanıcı adı yok; Redis sunucusunun adı ve portu Grafana Cloud'a gidiyor. Komut metni ve anahtarlar kapalı (`InstrumentRedis`, `WithDBStatement(false)`); bu öznitelik ayrı. Kapatma yolu (kütüphane seçeneği ya da özniteliği gönderimden önce düşürmek) kullanılan `redisotel` sürümünde araştırılacak; düzeltme bir testle sabitlenir.
 
 **Bakıldı, sorun değil:** canlıda ağ geçidi statik dosyaları ve JSON'u brotli ile sıkıştırıyor ve HSTS başlığını ekliyor (ölçüldü). NGINX'te sıkıştırma olmaması yalnız compose ve Kubernetes kurulumunu etkiler.
 
