@@ -10,6 +10,7 @@ import (
 const (
 	codeUniqueViolation     = "23505"
 	codeForeignKeyViolation = "23503"
+	codeCheckViolation      = "23514"
 )
 
 // UniqueViolation, err bir Postgres unique_violation ise İHLAL EDİLEN KISITIN ADINI döner.
@@ -28,6 +29,17 @@ func UniqueViolation(err error) (constraint string, ok bool) {
 func ForeignKeyViolation(err error) (constraint string, ok bool) {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == codeForeignKeyViolation {
+		return pgErr.ConstraintName, true
+	}
+	return "", false
+}
+
+// CheckViolation, err bir check_violation ise kısıt adını döner. Kısıt tetikleyicileri de bu kodu
+// ve bir kısıt adını kullanır (0024, books_approved_has_author); ertelenmiş olanlar COMMIT'te atar,
+// WithTx hatayı sararak döndürür (errors.As sargıyı açar).
+func CheckViolation(err error) (constraint string, ok bool) {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == codeCheckViolation {
 		return pgErr.ConstraintName, true
 	}
 	return "", false

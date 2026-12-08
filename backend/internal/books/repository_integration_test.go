@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mtgezgin/bookhub/backend/internal/db"
@@ -25,19 +26,31 @@ func newFixture(t *testing.T) fixture {
 	return fixture{repo: NewRepository(pool), pool: pool}
 }
 
+// create, kitabı uygulamanın yoluyla (Create) açar ve aynı işlemde ortak test yazarına bağlar:
+// yazarsız yayında kitabı veritabanı reddeder (0024). Silmek çağıranın işidir.
+func (f fixture) create(t *testing.T, p CreateParams) db.BookView {
+	t.Helper()
+	var book db.BookView
+	testdb.WithAuthor(t, f.pool, func(tx pgx.Tx) int64 {
+		var err error
+		if book, err = NewRepository(tx).Create(context.Background(), p); err != nil {
+			t.Fatalf("%s kitabı eklenemedi: %v", p.Status, err)
+		}
+		return book.ID
+	})
+	return book
+}
+
 // createBook, gerçek DB'ye kitap ekler ve testin sonunda siler.
 func (f fixture) createBook(t *testing.T, status string) db.BookView {
 	t.Helper()
-	book, err := f.repo.Create(context.Background(), CreateParams{CreateBookParams: db.CreateBookParams{
+	book := f.create(t, CreateParams{CreateBookParams: db.CreateBookParams{
 		Title:    "Test Kitabı " + status,
 		Slug:     testdb.Unique("test-" + strings.ToLower(status)),
 		Author:   "Test Yazar",
 		Language: "tr",
 		Status:   status,
 	}})
-	if err != nil {
-		t.Fatalf("%s kitabı eklenemedi: %v", status, err)
-	}
 	t.Cleanup(func() { testdb.Exec(t, f.pool, "DELETE FROM books WHERE id = $1", book.ID) })
 	return book
 }

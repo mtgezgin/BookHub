@@ -36,6 +36,23 @@ func knownAuthor(t *testing.T, pool *pgxpool.Pool, admin int64) string {
 	return name
 }
 
+// newAuthor, verilen adla bir yazar kaydı açar ve kimliğini döner (yönetici kitabı var olan
+// kayıtlarla ekler, Faz 19C). Ad bir authorTag içermelidir: temizlik ona göre yapılır.
+func newAuthor(t *testing.T, pool *pgxpool.Pool, admin int64, name string) int64 {
+	t.Helper()
+	a, err := authors.NewService(pool, nil).Create(context.Background(), admin, authors.CreateParams{Name: name})
+	if err != nil {
+		t.Fatalf("yazar açılamadı: %v", err)
+	}
+	return a.ID
+}
+
+// anAuthor, adı önemli olmayan testler için tek yazarlık liste.
+func anAuthor(t *testing.T, pool *pgxpool.Pool, admin int64) []int64 {
+	t.Helper()
+	return []int64{newAuthor(t, pool, admin, "Kayıtlı Yazar "+authorTag(t, pool))}
+}
+
 func paramsBy(t *testing.T, author string) books.CreateParams {
 	t.Helper()
 	p := params(t)
@@ -166,78 +183,75 @@ func TestSuggestKnownAuthorsLinkRealDB(t *testing.T) {
 	})
 }
 
-// TestAdminWritesCreateAuthorsRealDB: yöneticinin yazdığı yazar metni kayıt AÇAR (yönetici ada
-// kefildir): doğrudan ekleme ve düzeltme. Açılan yazarlar denetim kaydına yazılır; var olan yazar
-// yeniden açılmaz.
-func TestAdminWritesCreateAuthorsRealDB(t *testing.T) {
+// TestCreateApprovedLinksAuthorsRealDB: yönetici kitabı var olan yazar KAYITLARIYLA ekler (Faz 19C).
+// Kitap verilen sırayla bağlanır, yazar metni kayıtlardan üretilir, kimlikler denetim kaydına yazılır.
+// Yazar açılmaz; boş liste ve olmayan kimlik reddedilir ve geride kitap kalmaz. Düzeltme (Update)
+// yazarlara dokunmaz.
+func TestCreateApprovedLinksAuthorsRealDB(t *testing.T) {
 	pool := testdb.Pool(t)
 	s := NewService(pool)
 	ctx := context.Background()
 	admin := createUser(t, pool)
 	tag := authorTag(t, pool)
-	a, b, c := "Ada Yazar "+tag, "Bora Yazar "+tag, "Cem Yazar "+tag
+	a, b := "Ada Yazar "+tag, "Bora Yazar "+tag
+	aID, bID := newAuthor(t, pool, admin, a), newAuthor(t, pool, admin, b)
 
-	book, err := s.CreateApproved(ctx, admin, paramsBy(t, a+", "+b))
+	// Çağıranın yazdığı metin kullanılmaz: metin kayıtlardan üretilir.
+	book, err := s.CreateApproved(ctx, admin, paramsBy(t, "Başka Biri"), []int64{bID, aID})
 	if err != nil {
 		t.Fatalf("CreateApproved: %v", err)
 	}
 	cleanupBook(t, pool, book.ID)
-	if got := linked(t, pool, book.ID); !slices.Equal(got, []string{a, b}) {
-		t.Fatalf("yazarlar = %v", got)
+	if got := linked(t, pool, book.ID); !slices.Equal(got, []string{b, a}) {
+		t.Fatalf("yazarlar verilen sırayla bağlanmalı: %v", got)
 	}
-	if n := createdInAudit(t, s, book.ID, "book.create"); n != 2 {
-		t.Errorf("denetim kaydında 2 açılan yazar bekleniyordu: %d", n)
+	if book.Author != b+", "+a || book.Status != books.StatusApproved {
+		t.Errorf("dönen kitap: yazar metni %q, statü %s", book.Author, book.Status)
+	}
+	if got := auditAuthorIDs(t, s, book.ID, "book.create"); !slices.Equal(got, []int64{bID, aID}) {
+		t.Errorf("denetim kaydında author_ids = %v", got)
 	}
 
-	second, err := s.CreateApproved(ctx, admin, paramsBy(t, b+", "+a))
-	if err != nil {
-		t.Fatalf("ikinci kitap: %v", err)
+	countBooks := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM books WHERE submitted_by = $1", admin).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	cleanupBook(t, pool, second.ID)
-	if got := linked(t, pool, second.ID); !slices.Equal(got, []string{b, a}) {
-		t.Errorf("ikinci kitabın sırası kendi metnindeki gibi olmalı: %v", got)
+	if _, err := s.CreateApproved(ctx, admin, params(t), []int64{}); !errors.Is(err, authors.ErrRequired) {
+		t.Errorf("boş yazar listesi: istenen ErrRequired, gelen %v", err)
 	}
-	if n := createdInAudit(t, s, second.ID, "book.create"); n != 0 {
-		t.Errorf("var olan yazarlar yeniden açılmamalı: %d", n)
+	if _, err := s.CreateApproved(ctx, admin, params(t), nil); !errors.Is(err, authors.ErrRequired) {
+		t.Errorf("yazar listesi yok: istenen ErrRequired, gelen %v", err)
+	}
+	if _, err := s.CreateApproved(ctx, admin, params(t), []int64{aID, 1 << 40}); !errors.Is(err, authors.ErrUnknown) {
+		t.Errorf("olmayan yazar: istenen ErrUnknown, gelen %v", err)
+	}
+	if n := countBooks(); n != 1 {
+		t.Errorf("reddedilen eklemeler kitap bırakmamalı: %d kitap", n)
 	}
 	var count int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM authors WHERE name LIKE '%' || $1", tag).Scan(&count); err != nil || count != 2 {
-		t.Errorf("iki kitap için toplam 2 yazar bekleniyordu: %d (%v)", count, err)
+		t.Errorf("kitap eklemek yazar açmamalı: %d yazar (%v)", count, err)
 	}
 
-	// Düzeltme: yazar metni değişince kitap yeniden bağlanır; eski bağ kalmaz.
-	text := c + ", " + a
-	if _, err := s.Update(ctx, admin, book.ID, books.UpdateParams{UpdateBookDetailsParams: db.UpdateBookDetailsParams{Author: &text}}); err != nil {
+	// Düzeltme yazarlara dokunmaz; yazar metni gelse de yok sayılır (HTTP ucu alanı zaten kabul etmez).
+	title, text := "Yeni Başlık "+tag, "Cem Yazar "+tag
+	updated, err := s.Update(ctx, admin, book.ID, books.UpdateParams{UpdateBookDetailsParams: db.UpdateBookDetailsParams{Title: &title, Author: &text}})
+	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if got := linked(t, pool, book.ID); !slices.Equal(got, []string{c, a}) {
-		t.Errorf("düzeltmeden sonra yazarlar = %v", got)
+	if updated.Title != title || updated.Author != b+", "+a {
+		t.Errorf("yalnız başlık değişmeli: %q, yazar metni %q", updated.Title, updated.Author)
 	}
-	if n := createdInAudit(t, s, book.ID, "book.update"); n != 1 {
-		t.Errorf("düzeltmede 1 yazar açılmalı: %d", n)
-	}
-
-	// Yazar metni gönderilmeyen düzeltme bağlara dokunmaz.
-	title := "Yeni Başlık " + tag
-	if _, err := s.Update(ctx, admin, book.ID, books.UpdateParams{UpdateBookDetailsParams: db.UpdateBookDetailsParams{Title: &title}}); err != nil {
-		t.Fatalf("Update (başlık): %v", err)
-	}
-	if got := linked(t, pool, book.ID); !slices.Equal(got, []string{c, a}) {
-		t.Errorf("başlık düzeltmesi yazarları değiştirmemeli: %v", got)
-	}
-
-	// Metinde ad yoksa (yalnız noktalama) kitap yazarsız kalamaz: yazım geri alınır.
-	empty := " , . "
-	if _, err := s.Update(ctx, admin, book.ID, books.UpdateParams{UpdateBookDetailsParams: db.UpdateBookDetailsParams{Author: &empty}}); !errors.Is(err, authors.ErrRequired) {
-		t.Errorf("adsız yazar metni reddedilmeli: %v", err)
-	}
-	if got := authorText(t, s, book.ID); got != text {
-		t.Errorf("reddedilen düzeltme metni değiştirmemeli: %q", got)
+	if got := linked(t, pool, book.ID); !slices.Equal(got, []string{b, a}) {
+		t.Errorf("düzeltme yazarları değiştirmemeli: %v", got)
 	}
 }
 
-// createdInAudit, kitabın son `action` kaydındaki authors_created uzunluğu.
-func createdInAudit(t *testing.T, s *Service, bookID int64, action string) int {
+// auditAuthorIDs, kitabın son `action` kaydındaki author_ids.
+func auditAuthorIDs(t *testing.T, s *Service, bookID int64, action string) []int64 {
 	t.Helper()
 	logs, err := s.History(context.Background(), bookID)
 	if err != nil {
@@ -248,15 +262,15 @@ func createdInAudit(t *testing.T, s *Service, bookID int64, action string) int {
 			continue
 		}
 		var d struct {
-			Created []int64 `json:"authors_created"`
+			AuthorIDs []int64 `json:"author_ids"`
 		}
 		if err := json.Unmarshal(l.Details, &d); err != nil {
 			t.Fatalf("details JSON değil: %v", err)
 		}
-		return len(d.Created)
+		return d.AuthorIDs
 	}
 	t.Fatalf("%s kaydı yok", action)
-	return 0
+	return nil
 }
 
 // TestSetAuthorsRealDB: yönetici kitabın yazarlarını kayıtlardan seçer. Sıra verilen sıradır, yazar
@@ -330,7 +344,7 @@ func TestRestoreRequiresAuthorsRealDB(t *testing.T) {
 	admin := createUser(t, pool)
 	tag := authorTag(t, pool)
 
-	b, err := s.CreateApproved(ctx, admin, paramsBy(t, "Arşiv Yazarı "+tag))
+	b, err := s.CreateApproved(ctx, admin, params(t), []int64{newAuthor(t, pool, admin, "Arşiv Yazarı "+tag)})
 	if err != nil {
 		t.Fatalf("CreateApproved: %v", err)
 	}

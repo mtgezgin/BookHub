@@ -71,7 +71,7 @@ func (s *Service) Suggest(ctx context.Context, userID int64, p books.CreateParam
 		if n > 1 {
 			p.Slug = slug.Numbered(base, n)
 		}
-		book, err := s.create(ctx, userID, "book.suggest", p, false)
+		book, err := s.create(ctx, userID, "book.suggest", p, nil)
 		if !errors.Is(err, books.ErrDuplicateSlug) || n == maxSlugAttempts {
 			return book, err
 		}
@@ -84,17 +84,20 @@ const maxSlugAttempts = 20
 
 // CreateApproved, admin'in doğrudan eklediği kitabı yayında (APPROVED) başlatır. Yazar metnindeki
 // kayıtlı olmayan adlar için yazar açılır (Faz 19A): yayındaki her kitabın yazar kaydı olur.
-func (s *Service) CreateApproved(ctx context.Context, actorID int64, p books.CreateParams) (db.BookView, error) {
+func (s *Service) CreateApproved(ctx context.Context, actorID int64, p books.CreateParams, authorIDs []int64) (db.BookView, error) {
 	p.Status = books.StatusApproved
 	p.SubmittedBy = &actorID
-	return s.create(ctx, actorID, "book.create", p, true)
+	p.Author = "" // metin yazar kayıtlarından üretilir (SetBookAuthors); çağıranın yazdığı kullanılmaz
+	return s.create(ctx, actorID, "book.create", p, authorIDs)
 }
 
-// create, kitabı açar ve yazar metnini yazar kayıtlarına bağlar (Faz 19A, spec K3):
-//   - byAdmin: yöneticinin yazdığı metin. Kayıtlı olmayan ad için yazar AÇILIR; yönetici ada kefildir.
-//   - okurun önerisi: adların HEPSİ kayıtlıysa bağlanır; değilse kitap bağsız kalır ve onay
-//     sırasında yöneticinin önünde çözülür (transition). Okurun yazdığı addan yazar doğmaz.
-func (s *Service) create(ctx context.Context, actorID int64, action string, p books.CreateParams, byAdmin bool) (db.BookView, error) {
+// create, kitabı açar ve yazar kayıtlarına bağlar:
+//   - yöneticinin eklemesi (yayında açılır): authorIDs'teki kayıtlara, kapak sırasıyla. Yazar metni
+//     kayıtlardan üretilir (Faz 19C). Liste boşsa authors.ErrRequired, olmayan kimlik ErrUnknown.
+//   - okurun önerisi (authorIDs yok): metindeki adların HEPSİ kayıtlıysa bağlanır; değilse kitap
+//     bağsız kalır ve onay sırasında yöneticinin önünde çözülür (transition). Okurun yazdığı addan
+//     yazar doğmaz (Faz 19A, spec K3).
+func (s *Service) create(ctx context.Context, actorID int64, action string, p books.CreateParams, authorIDs []int64) (db.BookView, error) {
 	var book db.BookView
 	err := database.WithTx(ctx, s.conn, func(tx pgx.Tx) error {
 		// books.Repository'yi tx ÜZERİNDE kuruyoruz: slug çakışması → ErrDuplicateSlug
@@ -106,24 +109,21 @@ func (s *Service) create(ctx context.Context, actorID int64, action string, p bo
 		}
 		q := db.New(tx)
 		details := map[string]any{"status": b.Status}
-		if byAdmin {
-			created, err := authors.LinkOrCreate(ctx, q, b.ID, b.Author)
-			if err != nil {
+		if p.Status == books.StatusApproved {
+			if err := authors.SetBookAuthors(ctx, q, b.ID, authorIDs); err != nil {
 				return err
 			}
-			if len(created) > 0 {
-				details["authors_created"] = created
-			}
+			details["author_ids"] = authorIDs
 		} else if _, err := authors.LinkKnown(ctx, q, b.ID, b.Author); err != nil {
 			return err
 		}
-		// Bağlama yazar metnini kayıtlardaki yazıma çevirmiş olabilir ("ORHAN KEMAL" → "Orhan Kemal").
+		// Bağlama yazar metnini kayıtlardan üretir (öneride "ORHAN KEMAL" → "Orhan Kemal").
 		if book, err = q.GetBook(ctx, b.ID); err != nil {
 			return fmt.Errorf("eklenen kitap okunamadı (id=%d): %w", b.ID, err)
 		}
 		return audit.Write(ctx, q, actorID, action, audit.EntityBook, b.ID, details)
 	})
-	return book, err
+	return book, authors.RuleErr(err)
 }
 
 // Approve / Reject / Archive / Restore: durum makinesindeki geçişler.
@@ -195,6 +195,7 @@ func (s *Service) transition(ctx context.Context, actorID, bookID int64, a Actio
 		}
 		return audit.Write(ctx, q, actorID, "book."+string(a), audit.EntityBook, bookID, details)
 	})
+	err = authors.RuleErr(err)
 	s.publicChanged(ctx, err)
 	return book, err
 }
@@ -246,6 +247,7 @@ func (s *Service) SetAuthors(ctx context.Context, actorID, bookID int64, authorI
 		}
 		return audit.Write(ctx, q, actorID, "book.authors", audit.EntityBook, bookID, map[string]any{"author_ids": authorIDs})
 	})
+	err = authors.RuleErr(err)
 	s.publicChanged(ctx, err)
 	return book, err
 }
@@ -269,10 +271,11 @@ func (s *Service) UnmatchedAuthors(ctx context.Context, book db.BookView) ([]str
 
 // Update, kitabın bilgilerini kısmen günceller (nil alan = dokunma) ve hangi alanların
 // gönderildiğini denetim kaydına yazar. Kapak ve sayfa sayısı varsayılan baskıya gider (Faz 16);
-// kitabın varsayılan baskısı yoksa açılır. Yazar metni gönderildiyse kitap o metindeki yazarlara
-// yeniden bağlanır; kayıtlı olmayan ad için yazar açılır (yöneticinin yazdığı metin, Faz 19A).
+// kitabın varsayılan baskısı yoksa açılır. Yazarlara DOKUNMAZ: kitabın yazarları yalnız SetAuthors
+// ile değişir (Faz 19C); p.Author ne gelirse gelsin yok sayılır.
 func (s *Service) Update(ctx context.Context, actorID, bookID int64, p books.UpdateParams) (db.BookView, error) {
 	p.ID = bookID
+	p.Author = nil // UpdateBookDetails sorgusu metni hâlâ yazabiliyor; bu yoldan yazılmaz (yazar metni kayıtlardan üretilir)
 	var book db.BookView
 	err := database.WithTx(ctx, s.conn, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -287,15 +290,6 @@ func (s *Service) Update(ctx context.Context, actorID, bookID int64, p books.Upd
 			return fmt.Errorf("kitap güncellenemedi (id=%d): %w", bookID, err)
 		}
 		details := map[string]any{"fields": changedFields(p)}
-		if p.Author != nil {
-			created, err := authors.LinkOrCreate(ctx, q, bookID, *p.Author)
-			if err != nil {
-				return err
-			}
-			if len(created) > 0 {
-				details["authors_created"] = created
-			}
-		}
 		// Kitap satırından SONRA: varsayılan baskı yeni açılacaksa kitabın güncel adını ve dilini alır.
 		if p.CoverURL != nil || p.PageCount != nil {
 			if err := q.PatchPrimaryEdition(ctx, db.PatchPrimaryEditionParams{
@@ -326,7 +320,6 @@ func changedFields(p books.UpdateParams) []string {
 	}
 	add("title", p.Title != nil)
 	add("slug", p.Slug != nil)
-	add("author", p.Author != nil)
 	add("description", p.Description != nil)
 	add("cover_url", p.CoverURL != nil)
 	add("publication_year", p.PublicationYear != nil)

@@ -55,9 +55,10 @@ func (f *fakeModeration) Suggest(_ context.Context, user int64, p books.CreatePa
 	f.gotCreate = p
 	return f.book, f.err
 }
-func (f *fakeModeration) CreateApproved(_ context.Context, actor int64, p books.CreateParams) (db.BookView, error) {
+func (f *fakeModeration) CreateApproved(_ context.Context, actor int64, p books.CreateParams, authorIDs []int64) (db.BookView, error) {
 	f.rec("CreateApproved", actor, 0)
 	f.gotCreate = p
+	f.gotAuthorIDs = authorIDs
 	return f.book, f.err
 }
 func (f *fakeModeration) Update(_ context.Context, actor, id int64, p books.UpdateParams) (db.BookView, error) {

@@ -25,11 +25,6 @@ func createAuthor(t *testing.T, pool *pgxpool.Pool, name string) (id int64, slug
 	return id, slug
 }
 
-func link(t *testing.T, pool *pgxpool.Pool, bookID, authorID int64, position int) {
-	t.Helper()
-	testdb.Exec(t, pool, `INSERT INTO book_authors (book_id, author_id, position) VALUES ($1, $2, $3)`, bookID, authorID, position)
-}
-
 // TestRepositoryRealDB: yazar sayfası yalnız yayındaki kitapları sayar ve listeler; yayında kitabı
 // olmayan yazar "yok"tur; kitaplar en yeni önce ve sayfalar kararlı.
 func TestRepositoryRealDB(t *testing.T) {
@@ -38,14 +33,11 @@ func TestRepositoryRealDB(t *testing.T) {
 	ctx := context.Background()
 
 	authorID, slug := createAuthor(t, pool, "Entegrasyon Yazarı")
-	first := testdb.CreateBook(t, pool, "", books.StatusApproved)
-	second := testdb.CreateBook(t, pool, "", books.StatusApproved)
-	third := testdb.CreateBook(t, pool, "", books.StatusApproved)
-	pending := testdb.CreateBook(t, pool, "", books.StatusPending)
-	archived := testdb.CreateBook(t, pool, "", books.StatusArchived)
-	for _, id := range []int64{first, second, third, pending, archived} {
-		link(t, pool, id, authorID, 1)
-	}
+	first := testdb.CreateBookBy(t, pool, "", books.StatusApproved, authorID)
+	second := testdb.CreateBookBy(t, pool, "", books.StatusApproved, authorID)
+	third := testdb.CreateBookBy(t, pool, "", books.StatusApproved, authorID)
+	testdb.CreateBookBy(t, pool, "", books.StatusPending, authorID)
+	testdb.CreateBookBy(t, pool, "", books.StatusArchived, authorID)
 	// Sıra created_at'e göre; üçü de aynı anda açılmış olabilir, o yüzden açıkça yazılır.
 	testdb.Exec(t, pool, `UPDATE books SET created_at = now() - interval '2 days' WHERE id = $1`, first)
 	testdb.Exec(t, pool, `UPDATE books SET created_at = now() - interval '1 day' WHERE id = ANY($1)`, []int64{second, third})
@@ -102,8 +94,7 @@ func repoBooksPaging(t *testing.T, repo *Repository, ctx context.Context, author
 
 func repoHiddenAuthor(t *testing.T, pool *pgxpool.Pool, repo *Repository, ctx context.Context) {
 	hiddenID, hiddenSlug := createAuthor(t, pool, "Görünmeyen Yazar")
-	only := testdb.CreateBook(t, pool, "", books.StatusPending)
-	link(t, pool, only, hiddenID, 1)
+	testdb.CreateBookBy(t, pool, "", books.StatusPending, hiddenID)
 	if _, err := repo.Get(ctx, hiddenSlug); !errors.Is(err, ErrNotFound) {
 		t.Errorf("yalnız bekleyen kitabı olan yazar: istenen ErrNotFound, gelen %v", err)
 	}
@@ -125,9 +116,7 @@ func TestBookAuthorsOrderRealDB(t *testing.T) {
 	// Kimlik ve ad sırası kapak sırasının TERSİ olsun: sıralama gerçekten position'a göre mi?
 	secondID, _ := createAuthor(t, pool, "Aaa İkinci Yazar")
 	firstID, firstSlug := createAuthor(t, pool, "Zzz Birinci Yazar")
-	book := testdb.CreateBook(t, pool, "", books.StatusApproved)
-	link(t, pool, book, firstID, 1)
-	link(t, pool, book, secondID, 2)
+	book := testdb.CreateBookBy(t, pool, "", books.StatusApproved, firstID, secondID)
 
 	list, err := bookRepo.Authors(ctx, book)
 	if err != nil {
@@ -137,7 +126,8 @@ func TestBookAuthorsOrderRealDB(t *testing.T) {
 		t.Errorf("kapak sırası bekleniyordu: %+v", list)
 	}
 
-	bare := testdb.CreateBook(t, pool, "", books.StatusApproved)
+	// Yayındaki kitabın yazarı hep vardır (0024); yazar kaydı olmayan kitap bekleyen bir öneridir.
+	bare := testdb.CreateBook(t, pool, "", books.StatusPending)
 	none, err := bookRepo.Authors(ctx, bare)
 	if err != nil || len(none) != 0 {
 		t.Errorf("yazar kaydı olmayan kitap: boş liste bekleniyordu, gelen %+v (%v)", none, err)
@@ -152,7 +142,7 @@ func TestAuthorLiteratureRealDB(t *testing.T) {
 	ctx := context.Background()
 
 	authorID, slug := createAuthor(t, pool, "Edebiyatlı Yazar")
-	link(t, pool, testdb.CreateBook(t, pool, "", books.StatusApproved), authorID, 1)
+	testdb.CreateBookBy(t, pool, "", books.StatusApproved, authorID)
 
 	if a, err := repo.Get(ctx, slug); err != nil || a.Literature != nil {
 		t.Fatalf("edebiyatsız yazar: Literature nil olmalı (%+v, %v)", a.Literature, err)

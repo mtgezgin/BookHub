@@ -18,7 +18,7 @@ import (
 // *moderation.Service bunu sağlar.
 type moderationService interface {
 	Suggest(ctx context.Context, userID int64, p books.CreateParams) (db.BookView, error)
-	CreateApproved(ctx context.Context, actorID int64, p books.CreateParams) (db.BookView, error)
+	CreateApproved(ctx context.Context, actorID int64, p books.CreateParams, authorIDs []int64) (db.BookView, error)
 	Update(ctx context.Context, actorID, bookID int64, p books.UpdateParams) (db.BookView, error)
 	Approve(ctx context.Context, actorID, bookID int64) (db.BookView, error)
 	Reject(ctx context.Context, actorID, bookID int64, reason string) (db.BookView, error)
@@ -256,7 +256,6 @@ func handleAdminGetBook(svc moderationService, store bookStore) http.HandlerFunc
 type updateBookRequest struct {
 	Title           *string `json:"title"`
 	Slug            *string `json:"slug"`
-	Author          *string `json:"author"`
 	Description     *string `json:"description"`
 	CoverURL        *string `json:"cover_url"`
 	PublicationYear *int32  `json:"publication_year"`
@@ -271,7 +270,7 @@ func trimPtr(p *string) {
 }
 
 func (req *updateBookRequest) normalize() {
-	for _, p := range []*string{req.Title, req.Slug, req.Author, req.Description, req.CoverURL, req.Language} {
+	for _, p := range []*string{req.Title, req.Slug, req.Description, req.CoverURL, req.Language} {
 		trimPtr(p)
 	}
 }
@@ -288,9 +287,6 @@ func (req updateBookRequest) validate() error {
 	}
 	if req.Slug != nil {
 		checkSlug(&v, *req.Slug)
-	}
-	if req.Author != nil {
-		checkAuthor(&v, *req.Author)
 	}
 	if req.Description != nil {
 		checkDescription(&v, *req.Description)
@@ -311,7 +307,6 @@ func (req updateBookRequest) toParams() books.UpdateParams {
 		UpdateBookDetailsParams: db.UpdateBookDetailsParams{
 			Title:           req.Title,
 			Slug:            req.Slug,
-			Author:          req.Author,
 			Description:     req.Description,
 			PublicationYear: req.PublicationYear,
 			Language:        req.Language,

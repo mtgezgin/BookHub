@@ -32,11 +32,21 @@ func TestRatingErrorBranches(t *testing.T) {
 	})
 }
 
+// TestAdminPatchRejectsAuthor: PATCH yazar metni kabul etmez (Faz 19C): alan gövdede yoktur, istek
+// 400 olur ve servise GİTMEZ. Kitabın yazarları yalnız PUT …/authors ile değişir.
+func TestAdminPatchRejectsAuthor(t *testing.T) {
+	for _, body := range []string{`{"author":"Yeni Yazar"}`, `{"title":"T","author":"Yeni Yazar"}`, `{"author_ids":[1]}`} {
+		fake := &fakeModeration{book: db.BookView{ID: 5}}
+		rec := do(t, adminRouter(deps{moderation: fake, books: fakeBooks{}}), http.MethodPatch, "/api/admin/books/5", body)
+		if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_json" || len(fake.calls) != 0 {
+			t.Errorf("%s: 400 invalid_json ve servis çağrısı YOK bekleniyordu: %d %v", body, rec.Code, fake.calls)
+		}
+	}
+}
+
 // TestAdminPatchRejectsInvalidFields: PATCH'te geçersiz alan 400 olur ve servise GİTMEZ.
 func TestAdminPatchRejectsInvalidFields(t *testing.T) {
 	for _, body := range []string{
-		`{"author":"   "}`,
-		`{"author":"` + strings.Repeat("y", maxAuthorLen+1) + `"}`,
 		`{"description":"` + strings.Repeat("d", maxDescriptionLen+1) + `"}`,
 		`{"language":"türkçe"}`,
 		`{"language":""}`,

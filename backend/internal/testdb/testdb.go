@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mtgezgin/bookhub/backend/internal/database"
@@ -23,6 +24,10 @@ var (
 	migrateOnce sync.Once
 	migrateErr  error
 	counter     atomic.Int64
+
+	authorOnce sync.Once
+	authorID   int64
+	authorErr  error
 )
 
 // Pool, TEST_DATABASE_URL'e bağlı, şeması güncel bir havuz döner; değişken tanımlı
@@ -86,19 +91,84 @@ func CreateUser(t *testing.T, pool *pgxpool.Pool, displayName string) int64 {
 }
 
 // CreateBook, benzersiz slug'lı bir kitap açar ve test bitince siler. Başlık boşsa slug başlık olur.
+// Yayındaki (APPROVED) kitap ortak test yazarına bağlanır: yazarsız yayında kitabı veritabanı
+// reddeder (0024). Başka statüdeki kitap bağsız kalır.
 func CreateBook(t *testing.T, pool *pgxpool.Pool, title, status string) int64 {
 	t.Helper()
+	if status == "APPROVED" {
+		return CreateBookBy(t, pool, title, status, sharedAuthor(t, pool))
+	}
+	return CreateBookBy(t, pool, title, status)
+}
+
+// CreateBookBy, CreateBook gibi bir kitap açar ve onu AYNI İŞLEMDE verilen yazarlara, verilen
+// sırayla (kapak sırası) bağlar. Yazarları testin kendisi kuruyorsa bu kullanılır.
+func CreateBookBy(t *testing.T, pool *pgxpool.Pool, title, status string, authorIDs ...int64) int64 {
+	t.Helper()
+	ctx := context.Background()
 	slug := Unique("book")
 	if title == "" {
 		title = slug
 	}
 	var id int64
-	err := pool.QueryRow(context.Background(),
-		`INSERT INTO books (title, slug, author, status) VALUES ($1, $2, 'Yazar', $3) RETURNING id`,
-		title, slug, status).Scan(&id)
+	err := database.WithTx(ctx, pool, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx,
+			`INSERT INTO books (title, slug, author, status) VALUES ($1, $2, 'Yazar', $3) RETURNING id`,
+			title, slug, status).Scan(&id); err != nil {
+			return err
+		}
+		for i, authorID := range authorIDs {
+			if _, err := tx.Exec(ctx, `INSERT INTO book_authors (book_id, author_id, position) VALUES ($1, $2, $3)`,
+				id, authorID, i+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatalf("kitap açılamadı: %v", err)
 	}
 	t.Cleanup(func() { Exec(t, pool, "DELETE FROM books WHERE id = $1", id) })
 	return id
+}
+
+// WithAuthor, write'ı tek bir transaction'da çalıştırır ve döndürdüğü kitabı aynı işlemde ortak test
+// yazarına bağlar. Yayındaki kitabı uygulamanın yazar yolundan (moderation) geçmeden açan ya da
+// yayına alan testler içindir: "yayındaki kitabın yazar kaydı var" kuralı COMMIT'te denetlenir
+// (0024), kitap ile bağı aynı işlemde yazılmalıdır. Kitap zaten bağlıysa dokunmaz.
+//
+// books.author METNİNE dokunmaz (testin yazdığı metin kalır; arama testleri ona bakar). Gerçek
+// yolda metin kayıtlardan üretilir; bunu sınayan testler authors/moderation paketlerindedir.
+func WithAuthor(t *testing.T, pool *pgxpool.Pool, write func(tx pgx.Tx) (bookID int64)) {
+	t.Helper()
+	ctx := context.Background()
+	author := sharedAuthor(t, pool)
+	err := database.WithTx(ctx, pool, func(tx pgx.Tx) error {
+		bookID := write(tx)
+		_, err := tx.Exec(ctx, `INSERT INTO book_authors (book_id, author_id, position)
+			SELECT $1, $2, 1 WHERE NOT EXISTS (SELECT 1 FROM book_authors WHERE book_id = $1)`, bookID, author)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("kitap test yazarına bağlanamadı: %v", err)
+	}
+}
+
+// sharedAuthor, bütün testlerin paylaştığı yazar kaydı (süreç başına bir kez bakılır; paralel koşan
+// paketler aynı satırı bulur). Silinmez: kitapları silinince kitapsız kalır, herkese açık
+// listelerde görünmez.
+func sharedAuthor(t *testing.T, pool *pgxpool.Pool) int64 {
+	t.Helper()
+	authorOnce.Do(func() {
+		ctx := context.Background()
+		if _, authorErr = pool.Exec(ctx, `INSERT INTO authors (name, slug) VALUES ('Test Yazarı', 'test-yazari')
+			ON CONFLICT (slug) DO NOTHING`); authorErr != nil {
+			return
+		}
+		authorErr = pool.QueryRow(ctx, `SELECT id FROM authors WHERE slug = 'test-yazari'`).Scan(&authorID)
+	})
+	if authorErr != nil {
+		t.Fatalf("ortak test yazarı açılamadı: %v", authorErr)
+	}
+	return authorID
 }

@@ -787,12 +787,146 @@ başlarken yapıldı (herkese açık API'den, salt okunur):
   veritabanında bozuk harfle duruyor ("Smoke Edebiyat�…"); betik Windows'ta Türkçe harfi yanlış
   kodlamayla gönderiyor olabilir. Canlıya karşı koşmadığı için canlıda yok; incelenmedi.
 
-## 🪜 19C — adımlar (daraltma, özet)
+## 🪜 19C — adımlar (daraltma; 2026-12-08'de ayrıntılandı, D1–D3 aynı gün onaylandı)
 
-1. Migration: yazarsız kalmış yayındaki kitaplar için taşıma bir kez daha; ardından "yayındaki
-   kitabın yazarı var" kuralı için veritabanı güvencesi (ertelenmiş kısıt tetikleyicisi; ayrıntısı o
-   gün karşılaştırılarak).
-2. Yönetici kitap uçları yalnız `author_ids` kabul eder.
+Yalnız backend: arayüzde yöneticinin kitap ekleme ya da düzeltme formu yok; `POST` ve
+`PATCH /api/admin/books` uçlarını bugün yalnız testler ve `mvp_smoke.sh` çağırıyor.
+
+### Kararlar (D1–D3; kullanıcı onayı 2026-12-08, önerildiği gibi)
+
+- **D1 — Veritabanı güvencesi ertelenmiş kısıt tetikleyicisidir.** "Yayındaki (`APPROVED`) kitabın en
+  az bir yazar kaydı var" kuralı işlem SONUNDA denetlenir; kitap ile yazarları aynı transaction'da
+  yazılabilir (`SetBookAuthors` önce siler, sonra ekler).
+- **D2 — `POST /api/admin/books` yalnız `author_ids` kabul eder.** Zorunlu, 1–20 pozitif kimlik
+  (`PUT …/authors` ile aynı sınırlar). `author` alanı gövdeden çıkar; gönderen istek 400 alır
+  (bilinmeyen alan). Olmayan kimlik, `PUT …/authors`'ın bugün verdiği yanıtı verir.
+- **D3 — `PATCH /api/admin/books/{id}` `author` kabul etmez.** Yazar değişikliği yalnız
+  `PUT /api/admin/books/{id}/authors` ile yapılır: ilişkiye tek yazma yolu kalır.
+
+Okurun önerisi (`POST /api/books/suggestions`) **değişmez**: metin kalır, K3'teki gibi eşlenir.
+
+### Başlangıç durumu (2026-12-08'de bakıldı)
+
+- **Canlı:** yayındaki 53 kitabın 53'ünün yazar kaydı var (herkese açık API'den, salt okunur sayım).
+  Taşımanın yeniden koşması canlıda bir şey değiştirmemeli; tetikleyici var olan veriye takılmaz.
+- **Kuralı bugün çiğneyen yerler** (hepsi uygulama dışı; tetikleyici gelince kırılırlar):
+  - `backend/scripts/demo_seed.sql` ve `perf_seed.sql`: yayındaki kitapları ekleyip COMMIT eder,
+    taşıma ancak sonra çağrılır (`Makefile`, `demo-seed`).
+  - `internal/testdb.CreateBook`: yazarsız `APPROVED` kitap açar; hemen her entegrasyon testi kullanır.
+  - Tek tek testler: doğrudan `INSERT INTO books … 'APPROVED'` ya da `UPDATE books SET status`
+    yazanlar (`moderation`, `books/search`, `database/schema` testleri) ve yayındaki kitabın
+    yazarlarını silen `moderation/authors_integration_test.go`.
+- **`authors.LinkOrCreate`** yalnız yöneticinin yazdığı metin için var (kitap ekleme ve düzeltme).
+  D2 ve D3'ten sonra çağıranı kalmaz.
+
+### Spec'ten sapma: taşıma fonksiyonu SİLİNMEZ
+
+0021 ve 19A kayıtları "daraltma migration'ı `backfill_book_authors()`'ı çağırır, ardından siler"
+diyordu. Silinmeyecek: demo ve yük testi verisi kitapları migration'lardan sonra, yazar METNİYLE
+ekliyor; kuralı sağlamalarının tek yolu aynı fonksiyonu kendi transaction'larında çağırmak.
+Uygulama kodu onu çağırmamaya devam eder.
+
+### Adım 1 — migration `0024` (genişletme değil, KISIT)
+
+1. `SELECT backfill_book_authors();` (bir kez daha; bağlı kitaba dokunmaz).
+2. Ön denetim: yazarsız `APPROVED` kitap kaldıysa migration **hata verip durur** (kitap kimliklerini
+   mesaja yazar). Deploy'un "Plan + migrate" işi kırılır, yeni sürüm yayınlanmaz, canlı eski kodla
+   çalışmayı sürdürür. Sessizce düzeltme yok: yazarı çözülemeyen kitap insan kararıdır.
+3. Denetim fonksiyonu + iki `CONSTRAINT TRIGGER … DEFERRABLE INITIALLY DEFERRED`:
+   - `books`: `AFTER INSERT OR UPDATE OF status` — satır işlem sonunda hâlâ `APPROVED` ise yazarı olmalı.
+   - `book_authors`: `AFTER DELETE` — kitap hâlâ var ve `APPROVED` ise en az bir yazarı kalmalı
+     (kitap silinince ilişkiler `CASCADE` ile gider; kitap yoksa denetim geçer).
+   Fonksiyon satırın İŞLEM SONUNDAKİ hâlini okur (tetikleyiciye gelen eski görüntüyü değil).
+   Hata kodu ayırt edilebilir olur (özel `ERRCODE` ya da kısıt adı); servis onu `authors.ErrRequired`'a
+   çevirir, yani yarışta bile 500 yerine 409 `authors_required`.
+4. `ARCHIVED`, `PENDING`, `REJECTED` kitap kuralın dışında: arşivdeki kitap yazarsız kalabilir, geri
+   yüklenirken (`APPROVED`) denetlenir.
+5. Down: tetikleyiciler ve denetim fonksiyonu silinir; veri değişmez.
+6. Kilit: `CREATE TRIGGER` iki tabloda kısa süreli `SHARE ROW EXCLUSIVE` alır; `lock_timeout = '5s'`.
+   Geriye uyum: canlıdaki (eski) kod kuralı zaten uyguluyor (onayda `authors_required`, eklemede
+   `LinkOrCreate`), migration ile yeni kodun yayını arasında kırılacak bir yol yok.
+
+Test (`migrate_0024_integration_test.go`): yazarsız yayında kitap varken migration durur; sonrasında
+yazarsız `APPROVED` ekleme, `PENDING → APPROVED` güncelleme ve son yazarı silme COMMIT'te reddedilir;
+aynı işlemde "sil + ekle" ve "kitap + yazar birlikte" geçer; kitap silme geçer; arşivdeki kitap
+yazarsız kalabilir; down sonrası kural kalkar.
+
+### Adım 2 — yazma yolu ve uçlar
+
+- `createBookRequest` ikiye ayrılır: öneri gövdesi (`author` metni, bugünkü gibi) ve yönetici gövdesi
+  (`author_ids`). Yönetici yolunda kitap boş yazar metniyle açılır, `SetBookAuthors` ilişkiyi yazar ve
+  metni yazar adlarından üretir (aynı transaction).
+- `updateBookRequest` ve `books.UpdateParams`'tan `author` çıkar; denetim kaydının `changed`
+  listesinden de.
+- `authors.LinkOrCreate` ve testleri silinir (çağıranı kalmaz).
+- Tetikleyici hatasının `ErrRequired`'a çevrilmesi (`database` paketindeki mevcut hata yardımcılarının
+  yanında).
+- Denetim kaydı: `book.create` ayrıntısına `author_ids` yazılır (`authors_created` artık oluşmaz).
+
+### Adım 3 — kuralı çiğneyen yerlerin düzeltilmesi
+
+- `demo_seed.sql`, `perf_seed.sql`: `SELECT backfill_book_authors()` COMMIT'ten önce, aynı
+  transaction'da. `Makefile`'daki ayrı çağrı kalkar (0023'ün yeniden uygulanması kalır).
+- `testdb.CreateBook`: `APPROVED` kitaba ortak bir test yazarı bağlar (tek transaction).
+- Yukarıda sayılan testler kuralla uyumlu hâle gelir; kuralı bilerek çiğneyip davranış sınayanlar
+  (yazarsız yayında kitap senaryoları) artık kurulamayacağı için ya `ARCHIVED`/`PENDING` üzerinden
+  yeniden yazılır ya da tetikleyici testine taşınır. Hangi test neye dönüştü, adım kaydına yazılır.
+- `mvp_smoke.sh`: yönetici kitap eklemeden önce yazar açar (`POST /api/admin/authors`), `author_ids`
+  yollar.
+- 0021'in yorumundaki "ardından fonksiyonu siler" ifadesine dokunulmaz (canlıya çıkmış migration
+  değişmez); sapma bu spec'te ve 0024'ün yorumunda yazılıdır.
+
+### Adım 4 — doğrulama ve yayın
+
+- Yerelde: `make test`, entegrasyon testleri, `make smoke`, `make e2e` (tam takım: demo verisi yolu
+  değişti). Ölçüm turu yok: okuma sorguları değişmiyor; tetikleyici yalnız kitap ekleme, statü
+  değişimi ve yazar silmede tek satırlık `EXISTS` çalıştırır.
+- Tek PR (`Refs #144`). Merge Deploy'u tetikler; migration canlıda bir kez koşar.
+- Canlıda: `/health` sürümü, Live check üç senaryo, yayındaki 53 kitabın yazar sayımı (yukarıdaki
+  salt okunur sayımın tekrarı). Yönetici uçları canlıda elle denenmez (canlıda elle hesap yok).
+- Sonra: #144 kapanır (kullanıcı onayıyla), STATUS, ROADMAP ve FEATURE_REQUESTS'te CAT-05 notu güncellenir.
+
+#### Adım 1–3 — kayıt (2026-12-08)
+
+- **Migration `0024_approved_book_has_author.sql`** planlandığı gibi: taşıma, ön denetim (yazarsız
+  yayında kitap varsa kimlikleriyle hata), denetim fonksiyonu ve iki ertelenmiş kısıt tetikleyicisi.
+  Hata `23514`, kısıt adı `books_approved_has_author`.
+  - Plana ek: `book_authors` tetikleyicisi `UPDATE OF book_id`'yi de izler (bağı başka kitaba taşımak
+    da kitabı yazarsız bırakır; uygulama bunu yapmıyor, kural yine de kapalı).
+  - `books` tetikleyicisinde `WHEN (NEW.status = 'APPROVED')`: yayına girmeyen satır için denetim
+    kuyruğa girmez (öneri, ret, arşivleme).
+- **Uçlar (D2, D3):** `adminCreateBookRequest` (`author_ids`; yazar dışı alanların kuralları öneri
+  gövdesiyle ortak), `updateBookRequest`'ten `author` çıktı. `author` gönderen istek iki uçta da 400
+  `invalid_json` (bilinmeyen alan). Olmayan kimlik 400 `unknown_author`, boş liste 400
+  `validation_error`.
+- **Servis:** `CreateApproved(ctx, actor, params, authorIDs)`; kitap boş yazar metniyle açılır,
+  `SetBookAuthors` bağlar ve metni üretir. `Update` yazarlara dokunmaz. `authors.LinkOrCreate` silindi.
+  Denetim kaydı: `book.create` ayrıntısında `author_ids` (`authors_created` artık oluşmaz).
+- **Kural ihlalinin çevirisi:** `database.CheckViolation` + `authors.RuleErr`. Hata COMMIT'te, yani
+  `database.WithTx`'in dönüşünde gelir; `create`, statü geçişi ve `SetAuthors` dönüşlerini `RuleErr`'den
+  geçirir (409 `authors_required`). Uygulamanın kendi denetimi (`requireAuthors`) yerinde; bu son hat.
+- **Yapılmayan:** `UpdateBookDetails` sorgusundaki `author` parametresi kaldırılmadı (yerelde `sqlc`
+  kurulu değil; üretilen kod elle değiştirilmez). Servis alanı her zaman boş geçer; sorgudan
+  çıkarmak küçük bir takip işi.
+- **Kuralı çiğneyen yerler:**
+  - `demo_seed.sql`, `perf_seed.sql`: taşıma kendi transaction'larında, COMMIT'ten önce.
+    `Makefile`'daki ayrı çağrı kalktı.
+  - `testdb.CreateBook`: yayındaki kitabı ortak bir test yazarına (`test-yazari`) aynı işlemde bağlar.
+    Yeni yardımcılar: `CreateBookBy` (kitap + verilen yazarlar) ve `WithAuthor` (uygulamanın
+    `Create` yoluyla ya da ham `UPDATE` ile yayına alan testler için).
+  - Dönüşen testler: `authors` ve `literatures` depo testleri (`CreateBook` + `link` → `CreateBookBy`);
+    `books`, `editions`, `cmd/api` testlerinde `repo.Create` → `WithAuthor` içinde; "yazar kaydı
+    olmayan kitap" senaryosu bekleyen kitaba taşındı; `TestAdminWritesCreateAuthorsRealDB` →
+    `TestCreateApprovedLinksAuthorsRealDB`; `TestLinkRulesRealDB` yalnız `LinkKnown`'ı sınar; yeni
+    `TestRuleErrRealDB`, `TestAdminPatchRejectsAuthor` ve `TestHandleCreateBook`'ta sekiz yeni satır.
+  - `mvp_smoke.sh`: yazar açar, yazar metniyle eklemenin 400 olduğunu ve `author_ids` ile 201'i sınar.
+- **Yerelde bulunan, koddan olmayan:** yerel `bookhub_test` veritabanında `backfill_book_authors`
+  yoktu (0021'in geliştirme sırasındaki eski bir hâliyle kurulmuş); veritabanı silinip yeniden
+  kuruldu. CI her koşuda sıfırdan kurar; canlıda 0021 `main`'deki dosyadan uygulandı. Fonksiyon
+  canlıda yoksa 0024 "Plan + migrate"te durur ve hiçbir şey değişmez.
+- **Sonuçlar (yerel):** `go test -race ./...` (Postgres + Redis ile) yeşil; `golangci-lint` 0 bulgu;
+  `make e2e` 24/24; `make smoke` 33/33; `make authors-check` `0|0`; `perf_seed.sql` atılabilir bir
+  kopyada 12,6 sn'de yüklendi (18.000 yayında kitabın hepsi bağlı). Frontend değişmedi.
 
 ## ⚠️ Önemli noktalar
 
