@@ -252,7 +252,9 @@ func TestPublicChangeHookRealDB(t *testing.T) {
 	ctx := context.Background()
 	user, admin := createUser(t, pool), createUser(t, pool)
 
-	b, err := s.Suggest(ctx, user, params(t))
+	// Yazarı kayıtlı bir öneri: onay yazar kaydı ister. (Eskiden params'taki "Yazar" adı, başka bir
+	// testin yönetici eklemesiyle açtığı kayda denk geliyordu; o yol 19C'de kalktı.)
+	b, err := s.Suggest(ctx, user, paramsBy(t, knownAuthor(t, pool, admin)))
 	if err != nil {
 		t.Fatalf("Suggest: %v", err)
 	}

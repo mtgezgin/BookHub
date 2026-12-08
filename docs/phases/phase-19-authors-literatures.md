@@ -928,6 +928,13 @@ yazarsız kalabilir; down sonrası kural kalkar.
   `make e2e` 24/24; `make smoke` 33/33; `make authors-check` `0|0`; `perf_seed.sql` atılabilir bir
   kopyada 12,6 sn'de yüklendi (18.000 yayında kitabın hepsi bağlı). Frontend değişmedi.
 
+#### PR'da çıkanlar (PR [#170](https://github.com/mtgezgin/BookHub/pull/170), 2026-12-08)
+
+- **CI'da tek test düştü** (`TestPublicChangeHookRealDB`): "Yazar" adlı bir öneriyi onaylıyor ve o adın
+  kayıtlı olmasına güveniyordu; kaydı başka bir testin yönetici eklemesi (`LinkOrCreate`) açıyordu.
+  Yerelde önceki koşulardan kalan kayıt yüzünden görünmedi. Test artık kendi açtığı yazarla öneriyor.
+  Ders: test düzeneği değişince takım SIFIRDAN kurulmuş veritabanında da koşulur (CI'ın koşulu).
+
 ## ⚠️ Önemli noktalar
 
 - `books.author` ile `book_authors` ayrışırsa arama ile yazar sayfası farklı şeyler gösterir. Tek
