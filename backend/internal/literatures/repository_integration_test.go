@@ -38,11 +38,6 @@ func createAuthor(t *testing.T, pool *pgxpool.Pool, name string, literatureID *i
 	return id
 }
 
-func link(t *testing.T, pool *pgxpool.Pool, bookID, authorID int64, position int) {
-	t.Helper()
-	testdb.Exec(t, pool, `INSERT INTO book_authors (book_id, author_id, position) VALUES ($1, $2, $3)`, bookID, authorID, position)
-}
-
 // litFixture, TestRepositoryRealDB'nin kurduğu dünya.
 type litFixture struct {
 	id        int64
@@ -74,21 +69,14 @@ func TestRepositoryRealDB(t *testing.T) {
 	outsider := createAuthor(t, pool, "Edebiyatsız", nil)     // başka kitap, edebiyat yok
 	hiddenAuthor := createAuthor(t, pool, "Gizli", &hiddenID) // edebiyatının tek yazarı, kitabı bekliyor
 
-	f.solo = testdb.CreateBook(t, pool, "", books.StatusApproved)
-	f.shared = testdb.CreateBook(t, pool, "", books.StatusApproved)
-	alisPending := testdb.CreateBook(t, pool, "", books.StatusPending)
-	archived := testdb.CreateBook(t, pool, "", books.StatusArchived)
-	waitingBook := testdb.CreateBook(t, pool, "", books.StatusPending)
-	other := testdb.CreateBook(t, pool, "", books.StatusApproved)
-	hiddenBook := testdb.CreateBook(t, pool, "", books.StatusPending)
-	link(t, pool, f.solo, f.zeynep, 1)
-	link(t, pool, f.shared, f.zeynep, 1)
-	link(t, pool, f.shared, f.ali, 2)
-	link(t, pool, alisPending, f.ali, 1)
-	link(t, pool, archived, f.zeynep, 1)
-	link(t, pool, waitingBook, waiting, 1)
-	link(t, pool, other, outsider, 1)
-	link(t, pool, hiddenBook, hiddenAuthor, 1)
+	// Kitap ile yazarları aynı işlemde: yazarsız yayında kitabı veritabanı reddeder (0024).
+	f.solo = testdb.CreateBookBy(t, pool, "", books.StatusApproved, f.zeynep)
+	f.shared = testdb.CreateBookBy(t, pool, "", books.StatusApproved, f.zeynep, f.ali)
+	testdb.CreateBookBy(t, pool, "", books.StatusPending, f.ali)
+	testdb.CreateBookBy(t, pool, "", books.StatusArchived, f.zeynep)
+	testdb.CreateBookBy(t, pool, "", books.StatusPending, waiting)
+	testdb.CreateBookBy(t, pool, "", books.StatusApproved, outsider)
+	testdb.CreateBookBy(t, pool, "", books.StatusPending, hiddenAuthor)
 	testdb.Exec(t, pool, `UPDATE books SET created_at = now() - interval '2 days' WHERE id = $1`, f.solo)
 
 	t.Run("sayılar: yayında kitabı olan 2 yazar, 2 kitap (ortak kitap bir kez)", func(t *testing.T) { repoCounts(t, repo, ctx, f) })
@@ -179,8 +167,7 @@ func repoCache(t *testing.T, pool *pgxpool.Pool, ctx context.Context, f litFixtu
 	if l, err := repo.Get(ctx, f.slug); err != nil || l.BookCount != 2 {
 		t.Fatalf("ilk okuma: %+v, %v", l, err)
 	}
-	fresh := testdb.CreateBook(t, pool, "", books.StatusApproved)
-	link(t, pool, fresh, f.ali, 1)
+	fresh := testdb.CreateBookBy(t, pool, "", books.StatusApproved, f.ali)
 
 	if l, _ := repo.Get(ctx, f.slug); l.BookCount != 2 {
 		t.Errorf("süre dolmadan sayı değişmemeli: %d", l.BookCount)

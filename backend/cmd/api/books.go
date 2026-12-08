@@ -271,7 +271,9 @@ func handleListBooks(store bookStore, minVotes int64) http.HandlerFunc {
 	}
 }
 
-// createBookRequest, POST /api/admin/books'un İSTEMCİDEN KABUL ETTİĞİ alanlar.
+// createBookRequest, kitap gövdesinin İSTEMCİDEN KABUL EDİLEN alanları: okurun önerisi
+// (POST /api/books/suggestions) bunu doğrudan kullanır; yöneticinin eklemesi
+// (adminCreateBookRequest) yazar metni yerine yazar kimlikleri alır.
 //
 // db.CreateBookParams'a doğrudan decode ETMİYORUZ: o struct'ta `Status` alanı var ve
 // istemci `{"status":"APPROVED"}` yollayarak kendi kitabını yayına alabilirdi
@@ -324,15 +326,20 @@ func (req *createBookRequest) normalize() {
 // validate, normalize edilmiş gövdeyi denetler; TÜM problemleri tek hatada toplar.
 func (req createBookRequest) validate() error {
 	var v validator
-	checkTitle(&v, req.Title)
-	checkSlug(&v, req.Slug) // title'dan türetilemediyse (ör. yalnız emoji) boş kalır
+	req.checkFields(&v)
 	checkAuthor(&v, req.Author)
-	checkDescription(&v, req.Description)
-	checkCoverURL(&v, req.CoverURL)
-	checkLanguage(&v, req.Language)
-	checkPublicationYear(&v, req.PublicationYear)
-	checkPageCount(&v, req.PageCount)
 	return v.err()
+}
+
+// checkFields: yazar dışındaki alanların kuralları (öneri ve yönetici eklemesi ortak).
+func (req createBookRequest) checkFields(v *validator) {
+	checkTitle(v, req.Title)
+	checkSlug(v, req.Slug) // title'dan türetilemediyse (ör. yalnız emoji) boş kalır
+	checkDescription(v, req.Description)
+	checkCoverURL(v, req.CoverURL)
+	checkLanguage(v, req.Language)
+	checkPublicationYear(v, req.PublicationYear)
+	checkPageCount(v, req.PageCount)
 }
 
 // toParams, doğrulanmış gövdeyi sorgu parametrelerine ELLE eşler. Angarya gibi görünür
@@ -403,9 +410,62 @@ func checkPageCount(v *validator, n *int32) {
 	}
 }
 
-// readBookRequest, create ve öneri uçlarının ortak gövde okuma + doğrulama adımı.
+// readBookRequest, öneri ucunun gövde okuma + doğrulama adımı.
 func readBookRequest(w http.ResponseWriter, r *http.Request) (createBookRequest, bool) {
 	return readBody[createBookRequest](w, r)
+}
+
+// adminCreateBookRequest, POST /api/admin/books gövdesi (Faz 19C): öneri gövdesinin alanları, ama
+// yazar METNİ yerine yazar KİMLİKLERİ (kapak sırasıyla). `author` alanı yok: gönderen istek 400 alır
+// (readJSON bilinmeyen alanı reddeder). Yönetici var olan yazar kayıtlarını seçer; olmayan yazarı
+// önce POST /api/admin/authors ile açar. Kitabın yazar metni kayıtlardan üretilir.
+type adminCreateBookRequest struct {
+	Title           string  `json:"title"`
+	Slug            string  `json:"slug"`
+	AuthorIDs       []int64 `json:"author_ids"`
+	Description     string  `json:"description"`
+	CoverURL        string  `json:"cover_url"`
+	PublicationYear *int32  `json:"publication_year"`
+	PageCount       *int32  `json:"page_count"`
+	Language        string  `json:"language"`
+}
+
+// book, yazar dışındaki alanları öneri gövdesine taşır: kırpma, varsayılan dil, slug türetme ve
+// alan kuralları tek yerde (createBookRequest) kalır.
+func (req adminCreateBookRequest) book() createBookRequest {
+	return createBookRequest{
+		Title: req.Title, Slug: req.Slug, Description: req.Description, CoverURL: req.CoverURL,
+		PublicationYear: req.PublicationYear, PageCount: req.PageCount, Language: req.Language,
+	}
+}
+
+func (req *adminCreateBookRequest) normalize() {
+	b := req.book()
+	b.normalize()
+	req.Title, req.Slug, req.Description, req.CoverURL, req.Language = b.Title, b.Slug, b.Description, b.CoverURL, b.Language
+}
+
+func (req adminCreateBookRequest) validate() error {
+	var v validator
+	b := req.book()
+	b.checkFields(&v)
+	checkAuthorIDs(&v, req.AuthorIDs)
+	return v.err()
+}
+
+func (req adminCreateBookRequest) toParams() books.CreateParams { return req.book().toParams() }
+
+// checkAuthorIDs: kitabın yazar listesi (ekleme ve PUT …/authors). Boş liste kabul edilmez:
+// yazarsız kitap yayına giremez.
+func checkAuthorIDs(v *validator, ids []int64) {
+	v.check(len(ids) >= 1, "author_ids en az bir yazar içermeli")
+	v.check(len(ids) <= maxAuthorsPerBook, "en fazla %d yazar bağlanabilir", maxAuthorsPerBook)
+	for _, id := range ids {
+		if id < 1 {
+			v.add("author_ids yalnızca pozitif id içerebilir")
+			break
+		}
+	}
 }
 
 // handleCreateBook, POST /api/admin/books — admin doğrudan (onaylı) kitap ekler.
@@ -417,13 +477,13 @@ func handleCreateBook(svc moderationService) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		req, ok := readBookRequest(w, r)
+		req, ok := readBody[adminCreateBookRequest](w, r)
 		if !ok {
 			return
 		}
 
-		// Statüyü (APPROVED) ve ekleyeni SERVİS belirler; kayıt ile denetim satırı aynı tx.
-		book, err := svc.CreateApproved(r.Context(), actor, req.toParams())
+		// Statüyü (APPROVED) ve ekleyeni SERVİS belirler; kitap, yazar bağları ve denetim satırı aynı tx.
+		book, err := svc.CreateApproved(r.Context(), actor, req.toParams(), req.AuthorIDs)
 		if err != nil {
 			writeBookWriteError(w, "CreateBook", err)
 			return

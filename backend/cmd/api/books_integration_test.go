@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mtgezgin/bookhub/backend/internal/books"
 	"github.com/mtgezgin/bookhub/backend/internal/db"
 	"github.com/mtgezgin/bookhub/backend/internal/testdb"
@@ -28,16 +30,22 @@ func TestGetBookEndpointRealDB(t *testing.T) {
 
 	ids := make(map[string]int64, 2)
 	for _, status := range []string{books.StatusApproved, books.StatusPending} {
-		book, err := repo.Create(context.Background(), books.CreateParams{CreateBookParams: db.CreateBookParams{
-			Title:    "Uçtan Uca Testi " + status,
-			Slug:     testdb.Unique("e2e-" + strings.ToLower(status)),
-			Author:   "Test Yazar",
-			Language: "tr",
-			Status:   status,
-		}})
-		if err != nil {
-			t.Fatalf("%s kitabı eklenemedi: %v", status, err)
-		}
+		// Kitap ile yazar bağı aynı işlemde: yazarsız yayında kitabı veritabanı reddeder (0024).
+		var book db.BookView
+		testdb.WithAuthor(t, pool, func(tx pgx.Tx) int64 {
+			var err error
+			book, err = books.NewRepository(tx).Create(context.Background(), books.CreateParams{CreateBookParams: db.CreateBookParams{
+				Title:    "Uçtan Uca Testi " + status,
+				Slug:     testdb.Unique("e2e-" + strings.ToLower(status)),
+				Author:   "Test Yazar",
+				Language: "tr",
+				Status:   status,
+			}})
+			if err != nil {
+				t.Fatalf("%s kitabı eklenemedi: %v", status, err)
+			}
+			return book.ID
+		})
 		ids[status] = book.ID
 		t.Cleanup(func() { testdb.Exec(t, pool, "DELETE FROM books WHERE id = $1", book.ID) })
 	}

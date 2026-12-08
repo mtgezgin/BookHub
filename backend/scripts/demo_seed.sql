@@ -112,6 +112,11 @@ LEFT JOIN users u ON u.email = s.submitter_email
 ORDER BY s.ord
 ON CONFLICT DO NOTHING;
 
+-- Yazar kayıtları (Faz 19): yayındaki kitaplar yazar metinlerinden bağlanır. AYNI transaction'da
+-- olmak zorunda: "yayındaki kitabın yazar kaydı var" kuralı COMMIT'te denetlenir (0024). Fonksiyon
+-- 0021'in taşımasıdır (tek kaynak); bağlı kitaba ve var olan yazara dokunmaz, yeniden çalıştırılabilir.
+SELECT backfill_book_authors();
+
 -- Platon'un tarihi (MÖ) CHECK'e takılmaz ama uygulama doğrulaması 1450'den öncesini kabul
 -- etmez; demo veride "bilinmiyor" (NULL) yapıyoruz.
 UPDATE books SET publication_year = NULL WHERE slug = 'devlet';

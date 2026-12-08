@@ -168,12 +168,9 @@ func TestListFiltersRealDB(t *testing.T) {
 	}
 	mk := func(title, status string) db.BookView {
 		t.Helper()
-		b, err := f.repo.Create(ctx, CreateParams{CreateBookParams: db.CreateBookParams{
+		b := f.create(t, CreateParams{CreateBookParams: db.CreateBookParams{
 			Title: title, Slug: testdb.Unique("liste"), Author: "Frank Herbert", Language: "tr", Status: status,
 		}})
-		if err != nil {
-			t.Fatal(err)
-		}
 		t.Cleanup(func() { testdb.Exec(t, f.pool, "DELETE FROM books WHERE id = $1", b.ID) })
 		if err := f.repo.SetGenres(ctx, b.ID, []int64{genre}); err != nil {
 			t.Fatal(err)

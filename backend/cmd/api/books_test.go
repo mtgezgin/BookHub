@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/mtgezgin/bookhub/backend/internal/authors"
 	"github.com/mtgezgin/bookhub/backend/internal/books"
 	"github.com/mtgezgin/bookhub/backend/internal/db"
 	"github.com/mtgezgin/bookhub/backend/internal/ratings"
@@ -135,7 +137,7 @@ func TestHandlersDoNotLeakInternalErrors(t *testing.T) {
 	for _, c := range []struct{ method, url, body string }{
 		{http.MethodGet, "/api/books/1", ""},
 		{http.MethodGet, "/api/books", ""},
-		{http.MethodPost, "/api/admin/books", `{"title":"T","slug":"t","author":"A"}`},
+		{http.MethodPost, "/api/admin/books", `{"title":"T","slug":"t","author_ids":[1]}`},
 	} {
 		t.Run(c.method+" "+c.url, func(t *testing.T) {
 			rec := do(t, router, c.method, c.url, c.body)
@@ -238,7 +240,7 @@ func TestListBooksQueryParams(t *testing.T) {
 // "status gönderilirse 400" bir REGRESYON testidir: bu uç bir ara istemcinin status
 // yollayıp kitabını kendi yayına almasına izin veriyordu (mass-assignment).
 func TestHandleCreateBook(t *testing.T) {
-	const valid = `{"title":"The Go Programming Language","slug":"gopl","author":"Donovan"}`
+	const valid = `{"title":"The Go Programming Language","slug":"gopl","author_ids":[1]}`
 	long := strings.Repeat("ş", maxTitleLen+1) // rune sayar: "ş" 2 bayt ama 1 karakter
 
 	tests := []struct {
@@ -249,26 +251,36 @@ func TestHandleCreateBook(t *testing.T) {
 		wantCode   string // "" = başarı
 	}{
 		{name: "geçerli gövde → 201", body: valid, fake: fakeModeration{book: db.BookView{ID: 7}}, wantStatus: http.StatusCreated},
-		{name: "yayın yılı alt sınırı 1450 kabul", body: `{"title":"T","slug":"t","author":"a","publication_year":1450}`, wantStatus: http.StatusCreated},
-		{name: "tam sınırda başlık (300 karakter) kabul", body: `{"title":"` + strings.Repeat("ş", maxTitleLen) + `","slug":"t","author":"a"}`, wantStatus: http.StatusCreated},
+		{name: "yayın yılı alt sınırı 1450 kabul", body: `{"title":"T","slug":"t","author_ids":[1],"publication_year":1450}`, wantStatus: http.StatusCreated},
+		{name: "tam sınırda başlık (300 karakter) kabul", body: `{"title":"` + strings.Repeat("ş", maxTitleLen) + `","slug":"t","author_ids":[1]}`, wantStatus: http.StatusCreated},
 
-		{name: "REGRESYON: istemci status yollarsa → 400", body: `{"title":"S","slug":"s","author":"X","status":"APPROVED"}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
-		{name: "bilinmeyen alan (typo) → 400", body: `{"titel":"Y","slug":"y","author":"X"}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
+		{name: "REGRESYON: istemci status yollarsa → 400", body: `{"title":"S","slug":"s","author_ids":[1],"status":"APPROVED"}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
+		{name: "bilinmeyen alan (typo) → 400", body: `{"titel":"Y","slug":"y","author_ids":[1]}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
 		{name: "yarım JSON → 400", body: `{"title": "yarım`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
 		{name: "söz dizimi hatası → 400", body: `{"title":,}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
-		{name: "yanlış tip → 400", body: `{"title":123,"slug":"s","author":"a"}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
+		{name: "yanlış tip → 400", body: `{"title":123,"slug":"s","author_ids":[1]}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
 		{name: "boş gövde → 400", body: ``, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
 		{name: "iki JSON nesnesi → 400", body: valid + `{"title":"ikinci"}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
 
 		{name: "zorunlu alanlar eksik → 400", body: `{"description":"x"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
-		{name: "yalnız boşluk başlık → 400", body: `{"title":"   ","slug":"s","author":"a"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
-		{name: "301 karakterlik başlık → 400", body: `{"title":"` + long + `","slug":"s","author":"a"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
-		{name: "geçersiz slug → 400", body: `{"title":"T","slug":"Kötü Slug!","author":"a"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
-		{name: "javascript: kapak URL'si → 400 (XSS)", body: `{"title":"T","slug":"t","author":"a","cover_url":"javascript:alert(1)"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
-		{name: "geçersiz dil kodu → 400", body: `{"title":"T","slug":"t","author":"a","language":"türkçe"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
-		{name: "page_count 0 → 400", body: `{"title":"T","slug":"t","author":"a","page_count":0}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
-		{name: "yayın yılı 1449 → 400", body: `{"title":"T","slug":"t","author":"a","publication_year":1449}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
-		{name: "yayın yılı 9999 → 400", body: `{"title":"T","slug":"t","author":"a","publication_year":9999}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "yalnız boşluk başlık → 400", body: `{"title":"   ","slug":"s","author_ids":[1]}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "301 karakterlik başlık → 400", body: `{"title":"` + long + `","slug":"s","author_ids":[1]}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "geçersiz slug → 400", body: `{"title":"T","slug":"Kötü Slug!","author_ids":[1]}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "javascript: kapak URL'si → 400 (XSS)", body: `{"title":"T","slug":"t","author_ids":[1],"cover_url":"javascript:alert(1)"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "geçersiz dil kodu → 400", body: `{"title":"T","slug":"t","author_ids":[1],"language":"türkçe"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "page_count 0 → 400", body: `{"title":"T","slug":"t","author_ids":[1],"page_count":0}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "yayın yılı 1449 → 400", body: `{"title":"T","slug":"t","author_ids":[1],"publication_year":1449}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "yayın yılı 9999 → 400", body: `{"title":"T","slug":"t","author_ids":[1],"publication_year":9999}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+
+		// Faz 19C: yazar METNİ kabul edilmez; kitap var olan yazar kayıtlarıyla eklenir.
+		{name: "author metni → 400 (bilinmeyen alan)", body: `{"title":"T","slug":"t","author":"Donovan"}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
+		{name: "author_ids yanında author → 400", body: `{"title":"T","slug":"t","author_ids":[1],"author":"Donovan"}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json"},
+		{name: "author_ids yok → 400", body: `{"title":"T","slug":"t"}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "author_ids boş → 400", body: `{"title":"T","slug":"t","author_ids":[]}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "author_ids sıfır ya da negatif → 400", body: `{"title":"T","slug":"t","author_ids":[1,0]}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "21 yazar → 400", body: `{"title":"T","slug":"t","author_ids":[` + strings.TrimSuffix(strings.Repeat("1,", maxAuthorsPerBook+1), ",") + `]}`, wantStatus: http.StatusBadRequest, wantCode: "validation_error"},
+		{name: "olmayan yazar → 400 unknown_author", body: valid, fake: fakeModeration{err: authors.ErrUnknown}, wantStatus: http.StatusBadRequest, wantCode: "unknown_author"},
+		{name: "veritabanı kuralı (yazarsız yayın) → 409 authors_required", body: valid, fake: fakeModeration{err: authors.ErrRequired}, wantStatus: http.StatusConflict, wantCode: "authors_required"},
 
 		{name: "aynı slug → 409 (500 değil)", body: valid, fake: fakeModeration{err: books.ErrDuplicateSlug}, wantStatus: http.StatusConflict, wantCode: "slug_conflict"},
 		{name: "repo hatası → 500", body: valid, fake: fakeModeration{err: errors.New("x")}, wantStatus: http.StatusInternalServerError, wantCode: "internal"},
@@ -298,7 +310,7 @@ func TestHandleCreateBookWritesExactParams(t *testing.T) {
 
 	t.Run("tüm alanlar aynen, trim uygulanmış, statü handler'da belirlenmiyor", func(t *testing.T) {
 		fake := &fakeModeration{book: db.BookView{ID: 1}}
-		body := `{"title":"  The Go Programming Language  ","slug":"gopl","author":" Donovan ",
+		body := `{"title":"  The Go Programming Language  ","slug":"gopl","author_ids":[7,3],
 			"description":" Go'nun kutsal kitabı ","cover_url":"https://example.test/gopl.jpg",
 			"publication_year":2015,"page_count":380,"language":"en"}`
 		rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", body)
@@ -307,12 +319,16 @@ func TestHandleCreateBookWritesExactParams(t *testing.T) {
 		}
 		want := books.CreateParams{
 			CreateBookParams: db.CreateBookParams{
-				Title: "The Go Programming Language", Slug: "gopl", Author: "Donovan",
+				Title: "The Go Programming Language", Slug: "gopl",
 				Description: "Go'nun kutsal kitabı", PublicationYear: &year, Language: "en",
 			},
 			CoverURL: "https://example.test/gopl.jpg", PageCount: &pages,
 		}
 		assertParams(t, fake.gotCreate, want)
+		// Yazar METNİ servise gitmez (kayıtlardan üretilir); kimlikler kapak sırasıyla gider.
+		if !slices.Equal(fake.gotAuthorIDs, []int64{7, 3}) {
+			t.Errorf("author_ids sırasıyla servise gitmeli: %v", fake.gotAuthorIDs)
+		}
 		if fake.gotActor != 1 || fake.calls[0] != "CreateApproved" {
 			t.Errorf("CreateApproved token'daki admin (1) ile çağrılmalı: aktör %d, çağrılar %v", fake.gotActor, fake.calls)
 		}
@@ -330,7 +346,7 @@ func TestHandleCreateBookWritesExactParams(t *testing.T) {
 // testCreateBookDerivesSlug: TestHandleCreateBookWritesExactParams içindeki "slug gönderilmezse başlıktan türetilir (Türkçe karakterler dahil)" alt testi.
 func testCreateBookDerivesSlug(t *testing.T) {
 	fake := &fakeModeration{book: db.BookView{ID: 1}}
-	rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"Şeker Portakalı","author":"José Mauro"}`)
+	rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"Şeker Portakalı","author_ids":[1]}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("durum kodu: istenen 201, gelen %d (%s)", rec.Code, rec.Body)
 	}
@@ -343,7 +359,7 @@ func testCreateBookDerivesSlug(t *testing.T) {
 func testCreateBookTruncatesSlug(t *testing.T) {
 	fake := &fakeModeration{book: db.BookView{ID: 1}}
 	title := strings.TrimSpace(strings.Repeat("Çok Uzun Bir Başlık ", 15)) // ~300 karakter
-	rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"`+title+`","author":"a"}`)
+	rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"`+title+`","author_ids":[1]}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("durum kodu: istenen 201, gelen %d (%s)", rec.Code, rec.Body)
 	}
@@ -355,7 +371,7 @@ func testCreateBookTruncatesSlug(t *testing.T) {
 // testCreateBookDefaultLanguage: TestHandleCreateBookWritesExactParams içindeki "language gönderilmezse varsayılan tr (DB DEFAULT devreye girmez)" alt testi.
 func testCreateBookDefaultLanguage(t *testing.T) {
 	fake := &fakeModeration{book: db.BookView{ID: 1}}
-	rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"T","slug":"t","author":"a"}`)
+	rec := do(t, adminRouter(deps{moderation: fake}), http.MethodPost, "/api/admin/books", `{"title":"T","slug":"t","author_ids":[1]}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("durum kodu: istenen 201, gelen %d", rec.Code)
 	}

@@ -21,6 +21,10 @@ SELECT 'Kitap ' || g, 'perf-kitap-' || g, 'Yazar ' || (g % 500),
        CASE WHEN g % 10 = 0 THEN 'PENDING' ELSE 'APPROVED' END, 'tr'
 FROM generate_series(1, 20000) g;
 
+-- Yayındaki kitaplar yazar metinlerinden bağlanır (500 yazar). Aynı transaction'da: "yayındaki
+-- kitabın yazar kaydı var" kuralı COMMIT'te denetlenir (0024).
+SELECT backfill_book_authors();
+
 INSERT INTO ratings (user_id, book_id, score)
 SELECT u0.min_id + (g % 2000),
        b0.min_id + floor(20000 * power(random(), 3))::int,

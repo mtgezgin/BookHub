@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mtgezgin/bookhub/backend/internal/books"
@@ -18,14 +19,20 @@ import (
 func newBook(t *testing.T, pool *pgxpool.Pool, cover string, pages int32) db.BookView {
 	t.Helper()
 	slug := testdb.Unique("baski")
-	b, err := books.NewRepository(pool).Create(context.Background(), books.CreateParams{
-		CreateBookParams: db.CreateBookParams{Title: "Suç ve Ceza " + slug, Slug: slug, Author: "Dostoyevski", Language: "tr", Status: books.StatusApproved},
-		CoverURL:         cover,
-		PageCount:        &pages,
+	// Kitap ile yazar bağı aynı işlemde: yazarsız yayında kitabı veritabanı reddeder (0024).
+	var b db.BookView
+	testdb.WithAuthor(t, pool, func(tx pgx.Tx) int64 {
+		var err error
+		b, err = books.NewRepository(tx).Create(context.Background(), books.CreateParams{
+			CreateBookParams: db.CreateBookParams{Title: "Suç ve Ceza " + slug, Slug: slug, Author: "Dostoyevski", Language: "tr", Status: books.StatusApproved},
+			CoverURL:         cover,
+			PageCount:        &pages,
+		})
+		if err != nil {
+			t.Fatalf("kitap açılamadı: %v", err)
+		}
+		return b.ID
 	})
-	if err != nil {
-		t.Fatalf("kitap açılamadı: %v", err)
-	}
 	t.Cleanup(func() { testdb.Exec(t, pool, "DELETE FROM books WHERE id = $1", b.ID) })
 	return b
 }

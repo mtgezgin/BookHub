@@ -42,6 +42,21 @@ const (
 	constraintName = "author_names_pkey"
 )
 
+// constraintApprovedHasAuthor: 0024'teki kısıt tetikleyicilerinin attığı hatanın kısıt adı.
+const constraintApprovedHasAuthor = "books_approved_has_author"
+
+// RuleErr, "yayındaki kitabın yazar kaydı var" veritabanı kuralının (0024) ihlalini ErrRequired'a
+// çevirir; başka hatayı olduğu gibi döner. Kural COMMIT'te denetlenir, yani hata transaction
+// fonksiyonunun içinden değil database.WithTx'in dönüşünden gelir: kitap–yazar ilişkisine ya da
+// kitabın statüsüne yazan her işlem dönüşünü buradan geçirir. Uygulama kuralı zaten kendisi
+// denetler (requireAuthors, SetBookAuthors); bu, denetimin kaçırdığı yarış için son hattır.
+func RuleErr(err error) error {
+	if c, ok := database.CheckViolation(err); ok && c == constraintApprovedHasAuthor {
+		return ErrRequired
+	}
+	return err
+}
+
 // fallbackSlug: addan adres türetilemezse (Latin olmayan ad). 0021'deki taşımayla aynı.
 const fallbackSlug = "yazar"
 
@@ -112,38 +127,6 @@ func LinkKnown(ctx context.Context, q *db.Queries, bookID int64, text string) (b
 		return false, err
 	}
 	return true, SetBookAuthors(ctx, q, bookID, m.IDs)
-}
-
-// LinkOrCreate, YÖNETİCİNİN yazdığı yazar metni için: kayıtlı olmayan her ad için yazar açar,
-// sonra kitabı hepsine bağlar. Yönetici metni yazarak ada kefil olmuştur. Açılan yazarların
-// kimliklerini döndürür (denetim kaydı için). Metinde hiç ad yoksa ErrRequired.
-func LinkOrCreate(ctx context.Context, q *db.Queries, bookID int64, text string) (created []int64, err error) {
-	m, err := Resolve(ctx, q, text)
-	if err != nil {
-		return nil, err
-	}
-	if len(m.Names) == 0 {
-		return nil, ErrRequired
-	}
-	for i, id := range m.IDs {
-		if id != 0 {
-			continue
-		}
-		// Aynı ad metinde iki kez geçiyorsa ilk turda açılmıştır.
-		if existing, err := q.AuthorIDByName(ctx, m.Names[i]); err == nil {
-			m.IDs[i] = existing
-			continue
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("yazar adı sorgulanamadı: %w", err)
-		}
-		a, err := Create(ctx, q, CreateParams{Name: m.Names[i]})
-		if err != nil {
-			return nil, err
-		}
-		m.IDs[i] = a.ID
-		created = append(created, a.ID)
-	}
-	return created, SetBookAuthors(ctx, q, bookID, m.IDs)
 }
 
 // CreateParams, yeni yazar. Slug boşsa addan türetilir ve doluysa numaralanır ("orhan-kemal-2");

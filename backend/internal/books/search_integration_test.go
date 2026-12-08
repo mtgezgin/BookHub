@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mtgezgin/bookhub/backend/internal/db"
 	"github.com/mtgezgin/bookhub/backend/internal/testdb"
 )
@@ -32,12 +34,9 @@ func newSearchFixture(t *testing.T) searchFixture {
 func (s searchFixture) book(t *testing.T, title, author, status string) int64 {
 	t.Helper()
 	ctx := context.Background()
-	b, err := s.repo.Create(ctx, CreateParams{CreateBookParams: db.CreateBookParams{
+	b := fixture{repo: s.repo, pool: s.pool}.create(t, CreateParams{CreateBookParams: db.CreateBookParams{
 		Title: title, Slug: testdb.Unique("ara"), Author: author, Language: "tr", Status: status,
 	}})
-	if err != nil {
-		t.Fatalf("kitap eklenemedi (%s): %v", title, err)
-	}
 	t.Cleanup(func() { testdb.Exec(t, s.pool, "DELETE FROM books WHERE id = $1", b.ID) })
 	if err := s.repo.SetGenres(ctx, b.ID, []int64{s.genreID}); err != nil {
 		t.Fatal(err)
@@ -242,7 +241,13 @@ func TestSearchFollowsWritesRealDB(t *testing.T) {
 		}
 	}
 	expect("saatleri ayarlama", false) // PENDING
-	testdb.Exec(t, s.pool, "UPDATE books SET status = $1 WHERE id = $2", StatusApproved, id)
+	// Yayına alma ile yazar bağı aynı işlemde: yazarsız kitap yayına giremez (0024).
+	testdb.WithAuthor(t, s.pool, func(tx pgx.Tx) int64 {
+		if _, err := tx.Exec(context.Background(), "UPDATE books SET status = $1 WHERE id = $2", StatusApproved, id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	})
 	expect("saatleri ayarlama", true)
 	expect("ayarlama enstitusu", true)
 

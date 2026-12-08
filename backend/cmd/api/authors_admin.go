@@ -218,14 +218,7 @@ func handleSetBookAuthors(svc moderationService, store bookStore) http.HandlerFu
 			return
 		}
 		var v validator
-		v.check(len(req.AuthorIDs) >= 1, "author_ids en az bir yazar içermeli")
-		v.check(len(req.AuthorIDs) <= maxAuthorsPerBook, "en fazla %d yazar bağlanabilir", maxAuthorsPerBook)
-		for _, aid := range req.AuthorIDs {
-			if aid < 1 {
-				v.add("author_ids yalnızca pozitif id içerebilir")
-				break
-			}
-		}
+		checkAuthorIDs(&v, req.AuthorIDs)
 		if err := v.err(); err != nil {
 			writeRequestError(w, err)
 			return

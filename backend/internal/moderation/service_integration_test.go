@@ -190,7 +190,7 @@ func TestCreateApprovedAndUpdateRealDB(t *testing.T) {
 	ctx := context.Background()
 	admin := createUser(t, pool)
 
-	b, err := s.CreateApproved(ctx, admin, params(t))
+	b, err := s.CreateApproved(ctx, admin, params(t), anAuthor(t, pool, admin))
 	if err != nil {
 		t.Fatalf("CreateApproved: %v", err)
 	}
@@ -208,7 +208,7 @@ func TestCreateApprovedAndUpdateRealDB(t *testing.T) {
 		t.Errorf("yalnızca başlık değişmeli: %+v", updated)
 	}
 
-	other, err := s.CreateApproved(ctx, admin, params(t))
+	other, err := s.CreateApproved(ctx, admin, params(t), anAuthor(t, pool, admin))
 	if err != nil {
 		t.Fatalf("CreateApproved: %v", err)
 	}
@@ -252,7 +252,9 @@ func TestPublicChangeHookRealDB(t *testing.T) {
 	ctx := context.Background()
 	user, admin := createUser(t, pool), createUser(t, pool)
 
-	b, err := s.Suggest(ctx, user, params(t))
+	// Yazarı kayıtlı bir öneri: onay yazar kaydı ister. (Eskiden params'taki "Yazar" adı, başka bir
+	// testin yönetici eklemesiyle açtığı kayda denk geliyordu; o yol 19C'de kalktı.)
+	b, err := s.Suggest(ctx, user, paramsBy(t, knownAuthor(t, pool, admin)))
 	if err != nil {
 		t.Fatalf("Suggest: %v", err)
 	}
@@ -338,7 +340,7 @@ func TestCreateDuplicateSlugRollsBackRealDB(t *testing.T) {
 	admin := createUser(t, pool)
 
 	p := params(t)
-	first, err := s.CreateApproved(ctx, admin, p)
+	first, err := s.CreateApproved(ctx, admin, p, anAuthor(t, pool, admin))
 	if err != nil {
 		t.Fatalf("CreateApproved: %v", err)
 	}
@@ -346,7 +348,7 @@ func TestCreateDuplicateSlugRollsBackRealDB(t *testing.T) {
 
 	dup := p
 	dup.Title = "Başka Başlık " + p.Slug
-	got, err := s.CreateApproved(ctx, admin, dup)
+	got, err := s.CreateApproved(ctx, admin, dup, anAuthor(t, pool, admin))
 	if !errors.Is(err, books.ErrDuplicateSlug) {
 		t.Fatalf("aynı slug: istenen ErrDuplicateSlug, gelen %v", err)
 	}
@@ -363,7 +365,7 @@ func TestCreateDuplicateSlugRollsBackRealDB(t *testing.T) {
 	}
 
 	var auditRows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE actor_id = $1`, admin).Scan(&auditRows); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE actor_id = $1 AND action = 'book.create'`, admin).Scan(&auditRows); err != nil {
 		t.Fatalf("denetim sayımı: %v", err)
 	}
 	if auditRows != 1 {
@@ -400,7 +402,7 @@ func TestSuggestSameTitleTwiceRealDB(t *testing.T) {
 	if first.Slug != p.Slug || second.Slug != p.Slug+"-2" || third.Slug != p.Slug+"-3" {
 		t.Errorf("slug'lar: %q, %q, %q; istenen taban, -2, -3", first.Slug, second.Slug, third.Slug)
 	}
-	if _, err := s.CreateApproved(ctx, user, p); !errors.Is(err, books.ErrDuplicateSlug) {
+	if _, err := s.CreateApproved(ctx, user, p, anAuthor(t, pool, user)); !errors.Is(err, books.ErrDuplicateSlug) {
 		t.Errorf("admin eklemesi çakışmayı bildirmeli, gelen %v", err)
 	}
 }

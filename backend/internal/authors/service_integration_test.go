@@ -267,8 +267,7 @@ func TestSearchRealDB(t *testing.T) {
 	}
 }
 
-// TestLinkRulesRealDB: LinkKnown kayıt açmaz ve kısmi bağlamaz; LinkOrCreate eksikleri açar ve metinde
-// iki kez geçen yeni adı bir kez açar.
+// TestLinkRulesRealDB: LinkKnown kayıt açmaz ve kısmi bağlamaz; adların hepsi kayıtlıysa bağlar.
 func TestLinkRulesRealDB(t *testing.T) {
 	pool := testdb.Pool(t)
 	ctx := context.Background()
@@ -277,30 +276,59 @@ func TestLinkRulesRealDB(t *testing.T) {
 	inTx := func(fn func(q *db.Queries) error) error {
 		return database.WithTx(ctx, pool, func(tx pgx.Tx) error { return fn(db.New(tx)) })
 	}
+	known := "Kayıtlı " + tag
+	if err := inTx(func(q *db.Queries) error { _, err := Create(ctx, q, CreateParams{Name: known}); return err }); err != nil {
+		t.Fatalf("yazar açılamadı: %v", err)
+	}
 
 	unknown := "Hiç Kayıtlı Değil " + tag
 	var ok bool
-	if err := inTx(func(q *db.Queries) (err error) { ok, err = LinkKnown(ctx, q, book, unknown); return }); err != nil || ok {
-		t.Fatalf("LinkKnown kayıtlı olmayan adı bağlamamalı: %v %v", ok, err)
+	if err := inTx(func(q *db.Queries) (err error) { ok, err = LinkKnown(ctx, q, book, known+", "+unknown); return }); err != nil || ok {
+		t.Fatalf("LinkKnown bir adı bile kayıtlı olmayan metni bağlamamalı (kısmi bağlama yok): %v %v", ok, err)
 	}
 	if _, err := db.New(pool).AuthorIDByName(ctx, unknown); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("LinkKnown yazar açmamalı: %v", err)
 	}
-
-	var created []int64
-	text := unknown + ", " + "hiç kayıtlı değil " + tag + ", İkinci " + tag
-	if err := inTx(func(q *db.Queries) (err error) { created, err = LinkOrCreate(ctx, q, book, text); return }); err != nil {
-		t.Fatalf("LinkOrCreate: %v", err)
-	}
-	if len(created) != 2 {
-		t.Errorf("iki ayrı ad için iki yazar açılmalı (aynı ad iki kez geçse de): %v", created)
-	}
-	if got := bookAuthorText(t, pool, book); got != unknown+", İkinci "+tag {
-		t.Errorf("yazar metni = %q", got)
+	if got := bookAuthorText(t, pool, book); got != "Yazar" {
+		t.Errorf("bağlanmayan kitabın metni değişmemeli: %q", got)
 	}
 
-	if err := inTx(func(q *db.Queries) (err error) { _, err = LinkOrCreate(ctx, q, book, " ,; "); return }); !errors.Is(err, ErrRequired) {
-		t.Errorf("adsız metin: istenen ErrRequired, gelen %v", err)
+	if err := inTx(func(q *db.Queries) (err error) { ok, err = LinkKnown(ctx, q, book, "KAYITLI "+tag); return }); err != nil || !ok {
+		t.Fatalf("adların hepsi kayıtlıysa bağlanmalı: %v %v", ok, err)
+	}
+	if got := bookAuthorText(t, pool, book); got != known {
+		t.Errorf("yazar metni kayıttaki yazımla üretilmeli: %q", got)
+	}
+}
+
+// TestRuleErrRealDB: "yayındaki kitabın yazar kaydı var" veritabanı kuralının (0024) ihlali COMMIT'te
+// gelir ve RuleErr onu ErrRequired'a çevirir; başka hataya dokunmaz.
+func TestRuleErrRealDB(t *testing.T) {
+	pool := testdb.Pool(t)
+	ctx := context.Background()
+	book := testdb.CreateBook(t, pool, "", books.StatusApproved)
+
+	err := database.WithTx(ctx, pool, func(tx pgx.Tx) error { return db.New(tx).ClearBookAuthors(ctx, book) })
+	if err == nil {
+		t.Fatal("yayındaki kitabın yazarlarını silmek COMMIT'te reddedilmeli")
+	}
+	if errors.Is(err, ErrRequired) {
+		t.Fatal("çevrilmemiş hata ErrRequired olmamalı (test bir şey kanıtlamazdı)")
+	}
+	if got := RuleErr(err); !errors.Is(got, ErrRequired) {
+		t.Errorf("RuleErr: istenen ErrRequired, gelen %v", got)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM book_authors WHERE book_id = $1", book).Scan(&n); err != nil || n != 1 {
+		t.Errorf("reddedilen silme geri alınmalı: %d bağ (%v)", n, err)
+	}
+
+	other := errors.New("başka hata")
+	if got := RuleErr(other); got != other {
+		t.Errorf("başka hata olduğu gibi dönmeli: %v", got)
+	}
+	if RuleErr(nil) != nil {
+		t.Error("nil nil kalmalı")
 	}
 }
 

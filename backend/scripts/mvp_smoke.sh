@@ -160,7 +160,14 @@ check "ortalama/sayı" "$STATS" "7.5/2"
 echo "11-12) Ağırlıklı skor hesaplanır; top-rated onu kullanır"
 # Farklı ortalamalı ikinci bir kitap: katalogda oylu TEK kitap varsa C = o kitabın
 # ortalaması olur ve ağırlıklı skor basit ortalamaya eşit çıkar (Faz 6 dersi) — ayırt edilemez.
+# Yönetici kitabı var olan yazar kaydıyla ekler (Faz 19C): önce yazar, sonra author_ids.
+req POST /api/admin/authors "$ADMIN_TOKEN" "{\"name\":\"Smoke Yazarı $TS\"}"
+check "yönetici yazar açar → 201" "$CODE" 201
+SMOKE_AUTHOR_ID="$(last_id)"
 req POST /api/admin/books "$ADMIN_TOKEN" "{\"title\":\"Smoke Karşılaştırma $TS\",\"author\":\"Y\"}"
+check "yazar metniyle kitap ekleme → 400" "$CODE" 400
+req POST /api/admin/books "$ADMIN_TOKEN" "{\"title\":\"Smoke Karşılaştırma $TS\",\"author_ids\":[$SMOKE_AUTHOR_ID]}"
+check "author_ids ile kitap ekleme → 201" "$CODE" 201
 OTHER_ID="$(last_id)"
 req PUT "/api/books/$OTHER_ID/rating" "$USER_TOKEN" '{"score":3}'
 req GET "/api/books/top-rated?limit=50"
