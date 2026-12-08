@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · 🚧 **19B sürüyor** (backend canlıda: PR [#151](https://github.com/mtgezgin/BookHub/pull/151), 2026-12-03; arayüz yazıldı, PR 2 sırada) · 19C sırada ·
+> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · ✅ **19B canlıda** (backend: PR [#151](https://github.com/mtgezgin/BookHub/pull/151), 2026-12-03; arayüz: PR [#168](https://github.com/mtgezgin/BookHub/pull/168), 2026-12-07; Live check'in edebiyat senaryosu canlıda yeşil) · 19C sırada ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),

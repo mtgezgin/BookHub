@@ -1,6 +1,6 @@
 # BookHub — Özellik talepleri ve ürün geliştirme planı
 
-Tarih: **20 Eylül 2026** · Son güncelleme: **17 Ekim 2026** (durum özeti; sıra artık [ROADMAP.md](ROADMAP.md)'de)  
+Tarih: **20 Eylül 2026** · Son güncelleme: **8 Aralık 2026** (madde durumları ve yedi yeni madde; aşağıdaki tablo 17 Ekim'deki hâli gösterir; sıra [ROADMAP.md](ROADMAP.md)'de)  
 Durum: **Ürün önerisi / önceliklendirilecek backlog**
 
 Bu belge, mevcut kitap kataloğunu kişisel kitaplık, okuma takibi ve topluluk üzerinden keşif ürününe dönüştürmek için önerilen özellikleri somutlaştırır. Özelliklerin uygulanmış olduğunu veya bütün iş kurallarının kesinleştiğini ifade etmez. Kapsam, önceki kod incelemesi ve ürün görüşmesine dayanır; güncel uygulama durumunun yeniden denetimi değildir.
@@ -63,6 +63,24 @@ kitapları, [SOC-04](#soc-04--kitap-bağlantısı-önizlemesi) bağlantı önizl
 [DATA-03](#data-03--başka-sitelerden-içe-aktarma) içe aktarma, [UX-03](#ux-03--telefona-kurulabilir-site-pwa-ilk-adım)
 kurulabilir site. READ-04 ve DATA-03 önce § 18'de ertelenmişti. Sıraları [ROADMAP](ROADMAP.md)'te.
 
+**Güncelleme (7 Aralık 2026, durum düzeltmesi):** canlıya çıkmış dört madde hâlâ "Önerildi" görünüyordu; işaretlendi.
+- REV-01 ve REV-02: Faz 17B, canlıda 26 Kasım ([#80](https://github.com/mtgezgin/BookHub/issues/80)).
+- REV-04: Faz 17C, canlıda 28 Kasım ([#128](https://github.com/mtgezgin/BookHub/issues/128)).
+- CAT-05: Faz 19A, canlıda 2 Aralık ([#144](https://github.com/mtgezgin/BookHub/issues/144)); `books.author` sütununun daraltması (19C) bekliyor.
+- DISC-05: yazar sayfası "yazarın kitapları" ihtiyacını karşılıyor; katalogdaki yazar süzgeci ve detaydaki şerit yapılmadı. "Kısmen".
+- DISC-06: Faz 19B, canlıda 7 Aralık (backend PR [#151](https://github.com/mtgezgin/BookHub/pull/151), arayüz PR [#168](https://github.com/mtgezgin/BookHub/pull/168)). Katalogda edebiyat süzgeci yapılmadı.
+
+**Güncelleme (8 Aralık 2026, ürün incelemesi):** 7 Aralık'taki ürün incelemesinin (belgeler, GitHub, canlı siteye
+HTTP istekleri; bulgular repoda ve canlıda doğrulandı) ardından yedi madde "Önerildi" olarak eklendi (kullanıcı
+onayı; kimlik ve öncelik önerisi asistandan): [VIS-01](#vis-01--arama-motoru-görünürlüğü),
+[VIS-02](#vis-02--kalıcı-kitap-adresi), [VIS-03](#vis-03--kayıt-olmadan-deneme),
+[CAT-06](#cat-06--kataloğu-toplu-büyütme), [MEAS-01](#meas-01--ürün-ölçümü),
+[LEGAL-01](#legal-01--gizlilik-ve-kullanım-koşulları-sayfaları), [NOTIF-02](#notif-02--e-postayla-bildirim).
+Sıraları [ROADMAP](ROADMAP.md)'te. İncelemenin backlog maddesi olmayan bulguları (README, meta açıklama, GitHub
+vitrini, özel alan adı, hata izleme, demo incelemeleri) ROADMAP'te iş olarak duruyor.
+
+Üstteki tablo 17 Ekim'in fotoğrafıdır ve güncellenmez; bir maddenin bugünkü durumu kendi başlığının altındaki satırdadır.
+
 ## 1. Ürün yönü ve temel ihtiyaç
 
 **Ürün sözü:** Okumak istediğin kitapları bul, okumalarını takip et ve düşüncelerini paylaş.
@@ -91,15 +109,18 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 | Kişisel kitaplık ve raflar | LIB-01–03 | Kitaplarımı nerede düzenleyeceğim? |
 | Okuma oturumları ve ilerleme | READ-01–04 | Ne okuyorum, ne kadar ilerledim? |
 | Okuma hedefi ve kişisel özet | STATS-01–02 | Okuma alışkanlığım nasıl değişiyor? |
-| Kitap detayı ve katalog kimliği | CAT-01–04 | Bu kitap bana uygun mu, doğru baskı mı? |
-| İncelemeler ve değerlendirmeler | REV-01–03 | Okuyanlar ne düşünüyor? |
+| Kitap detayı ve katalog kimliği | CAT-01–06 | Bu kitap bana uygun mu, doğru baskı mı? |
+| İncelemeler ve değerlendirmeler | REV-01–05 | Okuyanlar ne düşünüyor? |
 | Kullanıcı katkısı ve moderasyon | MOD-01–04 | Katkıma ne oldu, hatayı nasıl düzeltebilirim? |
-| Arama, keşif ve öneriler | DISC-01–05 | Sırada ne okuyabilirim? |
+| Arama, keşif ve öneriler | DISC-01–06 | Sırada ne okuyabilirim? |
 | Profil, görünürlük ve sosyal akış | SOC-01–04 | Kimlerle neyi paylaşacağım? |
 | Hesap erişimi ve oturum kontrolü | ACC-01–05 | Hesabımı nasıl korur ve yönetirim? |
 | Veri sahipliği ve taşınabilirlik | DATA-01–03 | Verimi alabilir veya hesabımı silebilir miyim? |
-| Uygulama içi bildirimler | NOTIF-01 | Katkımın sonucunu nasıl öğrenirim? |
+| Bildirimler | NOTIF-01–02 | Katkımın sonucunu nasıl öğrenirim? |
 | Ortak kullanıcı deneyimi | UX-01–03 | İşlemler anlaşılır ve erişilebilir mi? |
+| Görünürlük | VIS-01–03 | Siteyi nasıl bulurum, kayıt olmadan ne görürüm? |
+| Ölçüm | MEAS-01 | Ürün işe yarıyor mu, nereden bileceğiz? |
+| Yasal sayfalar | LEGAL-01 | Verime ne oluyor, kurallar ne? |
 
 ## 4. Kişisel kitaplık ve raflar
 
@@ -235,7 +256,7 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 
 ### CAT-05 — Yazar kaydı ve yazar sayfası
 
-- [ ] **P1 · Önerildi** (2026-11-27)
+- [x] **P1 · Tamamlandı** (Faz 19A, [#144](https://github.com/mtgezgin/BookHub/issues/144); canlıda 2026-12-02; `books.author` daraltması 19C'de bekliyor)
 - **Kullanıcı ihtiyacı:** Bir yazarı tanımak ve bütün kitaplarını tek yerde görmek.
 - **Ekran/akış:** Kitap detayında yazar adı → yazar sayfası (kısa biyografi, edebiyatı, kitapları) → kitap.
 - **İlk kapsam:** Yazar ayrı bir kayıt (ad, kısa biyografi, sayfa adresi); mevcut kitaplar yazar kayıtlarına bağlanır; yazar sayfası. Yazarı yalnız admin tanımlar ve düzenler.
@@ -243,11 +264,21 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 - **Kabul kriterleri:** Her yayındaki kitap en az bir yazar kaydına bağlı. Yazar sayfası yayında olmayan kitapları göstermez. Arama yazar adını eskisi gibi bulur (`search_fold`).
 - **Bağımlılıklar:** CAT-02. DISC-05 ve DISC-06 buna dayanır; DISC-05'in "düz metin eşleşmesi" ilk kapsamı bu kayıtla yer değiştirir.
 
+### CAT-06 — Kataloğu toplu büyütme
+
+- [ ] **P1 · Önerildi** (2026-12-08)
+- **Kullanıcı ihtiyacı:** Aradığım kitabın katalogda olması. Katalog 2026-10-04'ten beri 53 kitap; keşif, benzer kitaplar ve edebiyat sayfaları bu sayıyla sınırlı kalıyor.
+- **Ekran/akış:** Yönetici → İçe aktar → ISBN listesi ya da dosya → eşleşme önizlemesi (yeni / zaten var / bulunamadı) → seçilenler taslak olarak oluşur → normal moderasyon akışıyla yayınlanır.
+- **İlk kapsam:** Yalnız yönetici. Dış kaynaktan başlık, yazar, yıl, sayfa, dil ve kapak taslağı; yazar adı mevcut yazar kaydına çözülür (CAT-05), baskı kaydı oluşur (CAT-02).
+- **İş kuralları:** Dış sonuç doğrudan yayınlanmaz. Var olan eser ya da baskı yeniden oluşturulmaz. Kapak adresleri F37 (#104) kuralına uyar. Kaynak ve alınma zamanı kayıtta izlenir. Sağlayıcı seçimi, kullanım şartları, kapak görseli hakları ve kota spec'te araştırılır; bu madde sağlayıcı taahhüdü içermez.
+- **Kabul kriterleri:** Aynı ISBN ikinci kez içe aktarılınca mükerrer kayıt oluşmaz. Önizlemesiz yazım yok. Sağlayıcı kesintisinde iş yarım veriyle yayınlanmaz. Eklenen kitaplar aramada ve yazar sayfasında görünür.
+- **Bağımlılıklar:** CAT-02, CAT-05, MOD-02. CAT-03 aynı dış kaynak araştırmasına dayanır: CAT-03 tek kitabı kullanıcı önerisinde ön doldurur, bu madde yöneticinin toplu işidir.
+
 ## 8. İncelemeler ve değerlendirmeler
 
 ### REV-01 — Kendi kitap incelemesini yazma ve yönetme
 
-- [ ] **P0 · Önerildi**
+- [x] **P0 · Tamamlandı** (Faz 17B, [#80](https://github.com/mtgezgin/BookHub/issues/80); canlıda 2026-11-26, canlı doğrulama 2026-11-27)
 - **Kullanıcı ihtiyacı:** Puanımın nedenini anlatmak ve sonradan düzeltmek.
 - **İlk kapsam:** Kitap başına kullanıcıya ait tek inceleme; yazma, düzenleme ve silme; oluşturma/güncelleme tarihi. Mevcut puan aynı kaynaktan gösterilir, ikinci bir puan alanı oluşturulmaz. Puan vermeden inceleme yazmak mümkündür.
 - **İş kuralları:** İnceleme uzun değerlendirmedir; mevcut kısa yorumlarla aynı şey değildir. Kullanıcı yalnız kendi incelemesini yönetir. İncelemeyi silmek puanı otomatik silmez; bu açıkça belirtilir. Metin sınırı ve moderasyon görünürlüğü belirlenir.
@@ -257,7 +288,7 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 
 ### REV-02 — Spoiler işareti ve kontrollü gösterim
 
-- [ ] **P0 · Önerildi**
+- [x] **P0 · Tamamlandı** (Faz 17B, [#80](https://github.com/mtgezgin/BookHub/issues/80); canlıda 2026-11-26; REV-04 ile parça başına spoiler'a genişledi)
 - **İlk kapsam:** İnceleme yazarken spoiler işareti; listede ve detayda gizlenmiş metin; Spoiler'ı göster eylemi.
 - **İş kuralları:** Gizleme yalnız detayda değil kart, profil ve bildirim önizlemesinde de uygulanır. İşaretli içeriğin metin özeti otomatik açığa çıkarılmaz.
 - **Kabul kriterleri:** Kullanıcı açmadan spoiler metnini görmez. Klavye ve ekran okuyucuyla açma kontrolü kullanılabilir. İşaret düzenlenebilir.
@@ -273,7 +304,7 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 
 ### REV-04 — Zengin metinli inceleme ve seçici spoiler
 
-- [ ] **P1 · Önerildi** (2026-11-27)
+- [x] **P1 · Tamamlandı** (Faz 17C, [#128](https://github.com/mtgezgin/BookHub/issues/128); canlıda 2026-11-28, daraltma 2026-11-30)
 - **Kullanıcı ihtiyacı:** İncelememi biçimlendirmek ve yalnız spoiler olan kısmı gizlemek; okurken spoiler olmayan kısmı görebilmek.
 - **İlk kapsam:** İnceleme düzenleyicisinde paragraf, kalın, italik, alıntı, liste ve **satır içi spoiler**. Okuma tarafında her spoiler parçası kendi düğmesiyle açılır. Başlık, resim ve bağlantı ilk sürümde yok.
 - **İş kuralları:** İnceleme HTML olarak saklanmaz; yapılandırılmış bir belge olarak saklanır ve sunucu her kaydı izin listesine göre doğrular. Okuma tarafı belgeyi kendi bileşenleriyle çizer (editör kütüphanesi yalnız yazana iner). Hazır bir editör çekirdeği kullanılır; sıfırdan editör yazılmaz (kullanıcı kararı, 2026-11-27). Eski düz metin incelemeler tek paragraflı belgeye çevrilir. Uzunluk sınırı görünen metne göre sayılır.
@@ -282,7 +313,7 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 
 ### REV-05 — Zengin metinli yorumlar; düzenleyicide başlık, kod ve bağlantı
 
-- [ ] **P1 · Önerildi** (2026-12-01)
+- [ ] **P1 · Planlandı** (2026-12-01; Faz 17D, spec onaylı, [#146](https://github.com/mtgezgin/BookHub/issues/146))
 - **Kullanıcı ihtiyacı:** Yorumda vurgu yapmak, kitaptan bir cümleyi alıntılamak, spoiler'ı gizlemek; incelemeyi başlıklarla bölmek, kod ve kaynak bağlantısı eklemek.
 - **Ekran/akış:** Kitap detayı → yorum alanına odaklan (düzenleyici o anda yüklenir) → biçimlendir → gönder → listede biçimli gör. İnceleme düzenleyicisinde yeni düğmeler: başlık, kod, kod bloğu, bağlantı.
 - **İlk kapsam:** Yorumlar belge olarak saklanır (ProseMirror JSON; REV-04'ün biçimi). Yorum şeması incelemeden dardır. İncelemeye başlık (H2/H3), satır içi kod, kod bloğu ve bağlantı eklenir.
@@ -361,7 +392,7 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 
 ### DISC-05 — Yazarın diğer kitapları
 
-- [ ] **P1 · Önerildi** (2026-11-23)
+- [ ] **P1 · Kısmen** (2026-11-23; yazar sayfası Faz 19A ile canlıda 2026-12-02; katalogda yazar süzgeci ve detaydaki şerit yok)
 - **Kullanıcı ihtiyacı:** Sevdiğim yazarın başka ne yazdığını görmek.
 - **Ekran/akış:** Kitap detayında yazar adı bir bağlantı → katalog o yazarın kitaplarıyla açılır (süzgeç URL'de) → süzgeç etiketiyle kaldırılır.
 - **İlk kapsam:** Katalogda yazar süzgeci; detayda "Yazarın diğer kitapları" şeridi (en çok birkaç kitap, "tümü" bağlantısı).
@@ -371,7 +402,7 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 
 ### DISC-06 — Edebiyatlara göre keşif
 
-- [ ] **P1 · Önerildi** (2026-11-27)
+- [x] **P1 · Tamamlandı** (Faz 19B, [#144](https://github.com/mtgezgin/BookHub/issues/144); canlıda 2026-12-07: backend PR [#151](https://github.com/mtgezgin/BookHub/pull/151), arayüz PR [#168](https://github.com/mtgezgin/BookHub/pull/168); ilk kapsamdaki katalog edebiyat süzgeci yapılmadı)
 - **Kullanıcı ihtiyacı:** Fransız, İngiliz, Türk, Rus edebiyatı gibi bir edebiyatın yazarlarını ve kitaplarını bir arada gezmek.
 - **Ekran/akış:** Ana sayfa → Edebiyatlar → edebiyat sayfası (tanıtım, öne çıkan yazarlar, kitaplar) → yazar ya da kitap. Kitap ve yazar sayfalarından edebiyata bağlantı.
 - **İlk kapsam:** Edebiyat kaydı (ad, kısa tanıtım, sayfa adresi); edebiyat sayfası; edebiyatlar listesi; katalogda edebiyat süzgeci. Edebiyatı yalnız admin tanımlar.
@@ -514,6 +545,15 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 - **Kabul kriterleri:** Başarısız moderasyon işlemi başarı bildirimi üretmez. Aynı karar tek bildirim oluşturur. Bildirimi okundu yapmak diğer kullanıcının verisini etkilemez.
 - **Bağımlılıklar:** MOD-01–03. İlk sürüm dışında: push ve pazarlama e-postaları. MOD-01 bildirim olmadan da kullanılabilir olmalı.
 
+### NOTIF-02 — E-postayla bildirim
+
+- [ ] **P2 · Önerildi** (2026-12-08)
+- **Kullanıcı ihtiyacı:** Siteye girmeden, önerimin sonucunu ya da beni ilgilendiren bir gelişmeyi öğrenmek.
+- **İlk kapsam:** NOTIF-01'deki olayların e-posta karşılığı; hesap ayarlarında tür bazında aç/kapat; her e-postada tek tıkla abonelikten çıkma.
+- **İş kuralları:** Varsayılan kapalı (açık rıza). Yalnız doğrulanmış adrese gönderilir. E-postada spoiler ve başka kullanıcının kişisel verisi yer almaz. Gönderim kotası uygulanır.
+- **Kabul kriterleri:** Kapatılan tür gönderilmez. Abonelikten çıkma oturum açmadan çalışır. Aynı olay için ikinci e-posta gitmez.
+- **Bağımlılıklar:** NOTIF-01, ACC-01 (doğrulanmış adres), ACC-03; bir e-posta sağlayıcısı ve gönderen alan adı (özel alan adı).
+
 ### UX-01 — İşlem durumu ve giriş sonrası devam etme
 
 - [ ] **P0 · Önerildi**
@@ -538,6 +578,58 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 - **İş kuralları:** Bir service worker eklenirse API yanıtlarını önbelleğe almaz (kişisel veri; çıkışta temizlik Faz 16d'de istemci tarafında) ve yeni sürüm yayınlanınca eski kodu sunmaya devam etmez. CSP'nin `default-src 'self'`'i aynı kökenden manifest ve worker'a zaten izin verir; gevşetilmez.
 - **Kabul kriterleri:** Android Chrome'da kurulabilir. Kurulu uygulamada giriş, çıkış ve yenileme çerezi akışı tarayıcıdakiyle aynı çalışır. Yeni yayından sonra kurulu uygulama yeni sürümü açar.
 - **Bağımlılıklar:** UX-02 (mobil düzen), SOC-01'in hızlı ilerleme alanı.
+
+## 14a. Görünürlük, ölçüm ve yasal sayfalar
+
+Bu bölüm 2026-12-08'de eklendi; sonraki bölümlerin numarası değişmesin diye "14a".
+
+### VIS-01 — Arama motoru görünürlüğü
+
+- [ ] **P1 · Önerildi** (2026-12-08)
+- **Kullanıcı ihtiyacı:** Bir kitabı ya da yazarı arama motorunda aradığımda BookHub sayfasını bulabilmek.
+- **Bugünkü durum (canlıda doğrulandı, 2026-12-07):** `/robots.txt`, `/sitemap.xml` ve olmayan adresler 200 ile aynı `index.html`'i dönüyor; her sayfa sunucudan "BookHub" başlığıyla çıkıyor.
+- **İlk kapsam:** `robots.txt`; yayındaki kitap, yazar ve edebiyat sayfalarını listeleyen `sitemap.xml`; bu sayfalar için sunucuda üretilen başlık, açıklama ve kanonik adres; olmayan adreste 404 durum kodu.
+- **İş kuralları:** Etiketleri sunucuda üretme mekanizması SOC-04 ile ortaktır; iki madde birlikte tasarlanır. Sınırlar aynı: yeni servis yok, veri HTML'e kaçışlanarak yazılır, yalnız yayındaki kayıtlar, CSP gevşetilmez, kişisel veri etikete girmez. Oturum gerektiren sayfalar (kitaplık, hesap, yönetim) dizine kapalıdır. Kanonik adres özel alan adına göre yazılır; alan adı kararı bu işten önce verilir.
+- **Kabul kriterleri:** Sitemap yalnız yayındaki kayıtları içerir ve arşivlenen kitap çıkar. Kitap sayfasının sunucu yanıtında kitaba özgü başlık var. Olmayan kitap ve olmayan adres 404 döner (tek sayfa uygulaması yine "bulunamadı" ekranını çizer). Sitemap sorgusu 500 bin kitapta ölçülür (Faz 16c yöntemi).
+- **Bağımlılıklar:** SOC-04 (ortak mekanizma), özel alan adı kararı, VIS-02 (adres biçimi değişecekse önce o).
+
+### VIS-02 — Kalıcı kitap adresi
+
+- [ ] **P2 · Önerildi** (2026-12-08)
+- **Kullanıcı ihtiyacı:** Paylaştığım bağlantının ne olduğu adresinden anlaşılsın.
+- **Bugünkü durum:** Kitap adresi kimlikle (`/books/54`); `slug` veride var, yazar ve edebiyat sayfaları slug kullanıyor.
+- **İlk kapsam:** Kitap sayfası slug'lı adreste; eski kimlikli adres yenisine yönlendirir.
+- **İş kuralları:** Eski bağlantılar kırılmaz. Başlık değişince eski slug'ın akıbeti (yönlendirme mi, kimlik + slug birleşik adres mi) spec'in ana kararıdır. Slug benzersizliği veritabanında zorlanır.
+- **Kabul kriterleri:** Kimlikli eski adres aynı kitabı açar. Aynı başlıklı iki kitap farklı adres alır. Canlı kontrol senaryoları ve paylaşılmış bağlantılar çalışmaya devam eder.
+- **Bağımlılıklar:** CAT-02. VIS-01 ve SOC-04'ten önce yapılırsa kanonik adres bir kez yazılır.
+
+### VIS-03 — Kayıt olmadan deneme
+
+- [ ] **P1 · Önerildi** (2026-12-08)
+- **Kullanıcı ihtiyacı:** Hesap açmadan önce kitaplık ve okuma takibinin nasıl çalıştığını görmek.
+- **Bugünkü durum:** Ürün döngüsünün "kitaplığına ekle → oku → değerlendir" kısmı yalnız kayıtlı kullanıcıya görünüyor.
+- **İlk kapsam:** Seçenekler spec'te karşılaştırılır: (a) herkese açık, salt okunur örnek kitaplık ve okuma özeti sayfası; (b) tarayıcıda kalan misafir kipi; (c) paylaşılan demo hesabı.
+- **İş kuralları:** Paylaşılan ve yazılabilen bir hesap moderasyon ve kötüye kullanım yükü getirir; önerilen başlangıç (a). Örnek veri gerçek bir kullanıcının verisi değildir. Deneme, kayıt akışının güvenlik kurallarını (rate limit, CSRF) gevşetmez.
+- **Kabul kriterleri:** Ziyaretçi oturum açmadan dolu bir kitaplık ve okuma ilerlemesi örneği görür. Örnek sayfadan kayıt ekranına tek adımda geçilir. Örnek veri ziyaretçi tarafından değiştirilemez.
+- **Bağımlılıklar:** LIB-02, READ-01; STATS-01 ve SOC-01 canlıya çıkınca örnek onları da gösterir.
+
+### MEAS-01 — Ürün ölçümü
+
+- [ ] **P1 · Önerildi** (2026-12-08; gerçek kullanıcıya açılmadan önce)
+- **İhtiyaç:** § 17'deki ölçülerin (ilk ekleme oranı, okuma takibine dönüş, başlatma → bitirme) bugün hiçbiri sayılmıyor; ürün kararları kullanım verisi olmadan veriliyor.
+- **İlk kapsam:** § 17 tablosundaki ölçüler için sayımlar. Önce var olan tablolardan (kitaplık, okuma, inceleme kayıtları) sorguyla çıkarılabilenler; ancak ondan sonra, eksik kalanlar için olay kaydı.
+- **İş kuralları:** Kitap adı, inceleme metni ve e-posta ölçüme girmez (§ 17). Üçüncü taraf izleyici ve çerez yok; CSP gevşetilmez. Ölçülen her şey gizlilik sayfasında yazılır (LEGAL-01). Hata izleme ayrı bir iştir (ROADMAP, teknik hat).
+- **Kabul kriterleri:** § 17'deki her ölçünün tanımı, sorgusu ve ilk değeri belgelenir. Ölçüm kapatılınca uygulama aynen çalışır.
+- **Bağımlılıklar:** LEGAL-01; telemetri altyapısı ([#96](https://github.com/mtgezgin/BookHub/issues/96)) teknik metrikler içindir, ürün ölçüsünün yerini tutmaz.
+
+### LEGAL-01 — Gizlilik ve kullanım koşulları sayfaları
+
+- [ ] **P0 · Önerildi** (2026-12-08; gerçek kullanıcıya açılma kapısı)
+- **Kullanıcı ihtiyacı:** Hangi verimin neden tutulduğunu, kimin gördüğünü ve nasıl sildireceğimi bilmek.
+- **İlk kapsam:** Gizlilik (KVKK aydınlatma) sayfası ve kullanım koşulları sayfası; kayıt ekranından ve alt bilgiden bağlantı; kayıt sırasında kabul.
+- **İş kuralları:** Sayfalar gerçekte yapılanı anlatır: tutulan veri, saklama süresi, yedekler, kullanılan altyapı sağlayıcıları, silme yolu (DATA-02). Metnin hukuki yeterliliği asistanın doğrulayabileceği bir şey değildir; yayından önce kullanıcı (gerekirse bir hukukçu) onaylar. Bugünkü demo uyarısı gerçek kullanıcıya açılana kadar kalır.
+- **Kabul kriterleri:** Kayıt ekranından iki sayfaya ulaşılır. Sayfalardaki her veri türü koddaki bir tabloya karşılık gelir; yeni veri türü ekleyen faz sayfayı da günceller.
+- **Bağımlılıklar:** DATA-02 (silme yolu), MEAS-01 (ne ölçüldüğü). ACC-05'in ön koşullarından biridir.
 
 ## 15. Teslimat paketleri
 
@@ -569,6 +661,7 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 - Bunların tamamlanması genel kullanıma açılma kapısıdır; yalnız geliştirme sıralamasında C yazması güvenlik/hak sahipliği özelliklerini erteleme gerekçesi değildir.
 - NOTIF-01, MOD-03, ACC-04 ve DATA-01 takip eden küçük teslimatlar olabilir.
 - Gerçek kullanıcıya açılma kararıyla birlikte değerlendirilir (2026-11-23): CAT-04, DATA-03, UX-03.
+- Genel kullanıma açılma kapısına eklendi (2026-12-08): LEGAL-01, MEAS-01; hata izleme (ROADMAP, teknik hat).
 
 ### Paket D — Keşif ve okuma özeti
 
