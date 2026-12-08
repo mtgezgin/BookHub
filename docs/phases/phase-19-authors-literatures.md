@@ -1,6 +1,6 @@
 # Faz 19 — Yazarlar ve edebiyatlar
 
-> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · ✅ **19B canlıda** (backend: PR [#151](https://github.com/mtgezgin/BookHub/pull/151), 2026-12-03; arayüz: PR [#168](https://github.com/mtgezgin/BookHub/pull/168), 2026-12-07; Live check'in edebiyat senaryosu canlıda yeşil) · 19C sırada ·
+> Durum: ✅ **19A canlıda** (2026-12-02, PR [#149](https://github.com/mtgezgin/BookHub/pull/149); canlı doğrulama aynı gün) · ✅ **19B canlıda** (backend: PR [#151](https://github.com/mtgezgin/BookHub/pull/151), 2026-12-03; arayüz: PR [#168](https://github.com/mtgezgin/BookHub/pull/168), 2026-12-07; Live check'in edebiyat senaryosu canlıda yeşil) · ✅ **19C canlıda** (PR [#170](https://github.com/mtgezgin/BookHub/pull/170), 2026-12-08) ·
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) CAT-05, DISC-06, DISC-05 ·
 > Issue: [#144](https://github.com/mtgezgin/BookHub/issues/144) · İlgili:
 > [phase-16](phase-16-works-editions.md) (genişlet → daralt örneği),
@@ -982,3 +982,20 @@ yazarsız kalabilir; down sonrası kural kalkar.
   - Kriter 8 (axe) canlıda ölçülmedi; yerel E2E'de yazar sayfası ve diyalog ihlalsiz.
 - **Açık kalan:** #144 kapanmadı; 19B (edebiyatlar) ve 19C (daraltma) aynı issue'da. 19A ile yeni
   kodun yayını arasında eski kodla yayına alınmış kitap yok (sayım: yazarsız 0).
+
+### 19C — yayın ve canlı doğrulama (2026-12-08)
+
+- PR [#170](https://github.com/mtgezgin/BookHub/pull/170) `main`'e girdi (`101d9fc`).
+  [Deploy](https://github.com/mtgezgin/BookHub/actions/runs/48151426593) üç işiyle yeşil: "Plan + migrate"
+  yeni migration olarak yalnız `0024_approved_book_has_author.sql`'i saydı ve uyguladı (ön denetim
+  takılmadı; taşıma fonksiyonu canlıda vardı), sonra Release ve Verify live.
+- **Sürüm:** `/health` ve `/version.txt` `101d9fc`; `release` = `main` = `101d9fc`.
+- **Live check yeşil** ([koşu](https://github.com/mtgezgin/BookHub/actions/runs/48152018085)): yazar, edebiyat
+  ve inceleme senaryoları.
+- **Sayım** (herkese açık API'den, salt okunur): yayındaki 53 kitabın 53'ünün yazar kaydı var
+  (yayından önceki sayımla aynı; kriter 1).
+- **Doğrulanamayan:** yönetici uçlarının yeni gövdesi canlıda elle denenmedi (canlıda elle hesap
+  açılmaz); kanıtı CI'daki handler ve entegrasyon testleri ile E2E işindeki `mvp_smoke.sh`.
+  `api` loglarında yayından sonra `ERROR` olup olmadığına bakılmadı (panel, kullanıcıda).
+- **Takip:** `UpdateBookDetails` sorgusundaki kullanılmayan `author` parametresi (`sqlc` ile
+  yeniden üretim gerekir). #144'ün kapatılması kullanıcı onayıyla.

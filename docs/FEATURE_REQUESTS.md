@@ -66,7 +66,7 @@ kurulabilir site. READ-04 ve DATA-03 önce § 18'de ertelenmişti. Sıraları [R
 **Güncelleme (7 Aralık 2026, durum düzeltmesi):** canlıya çıkmış dört madde hâlâ "Önerildi" görünüyordu; işaretlendi.
 - REV-01 ve REV-02: Faz 17B, canlıda 26 Kasım ([#80](https://github.com/mtgezgin/BookHub/issues/80)).
 - REV-04: Faz 17C, canlıda 28 Kasım ([#128](https://github.com/mtgezgin/BookHub/issues/128)).
-- CAT-05: Faz 19A, canlıda 2 Aralık ([#144](https://github.com/mtgezgin/BookHub/issues/144)); `books.author` sütununun daraltması (19C) bekliyor.
+- CAT-05: Faz 19A, canlıda 2 Aralık ([#144](https://github.com/mtgezgin/BookHub/issues/144)); daraltma (19C: veritabanı kuralı, `author_ids`) canlıda 8 Aralık.
 - DISC-05: yazar sayfası "yazarın kitapları" ihtiyacını karşılıyor; katalogdaki yazar süzgeci ve detaydaki şerit yapılmadı. "Kısmen".
 - DISC-06: Faz 19B, canlıda 7 Aralık (backend PR [#151](https://github.com/mtgezgin/BookHub/pull/151), arayüz PR [#168](https://github.com/mtgezgin/BookHub/pull/168)). Katalogda edebiyat süzgeci yapılmadı.
 
@@ -256,7 +256,7 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 
 ### CAT-05 — Yazar kaydı ve yazar sayfası
 
-- [x] **P1 · Tamamlandı** (Faz 19A, [#144](https://github.com/mtgezgin/BookHub/issues/144); canlıda 2026-12-02; `books.author` daraltması 19C'de bekliyor)
+- [x] **P1 · Tamamlandı** (Faz 19A, [#144](https://github.com/mtgezgin/BookHub/issues/144); canlıda 2026-12-02; daraltma 19C, canlıda 2026-12-08)
 - **Kullanıcı ihtiyacı:** Bir yazarı tanımak ve bütün kitaplarını tek yerde görmek.
 - **Ekran/akış:** Kitap detayında yazar adı → yazar sayfası (kısa biyografi, edebiyatı, kitapları) → kitap.
 - **İlk kapsam:** Yazar ayrı bir kayıt (ad, kısa biyografi, sayfa adresi); mevcut kitaplar yazar kayıtlarına bağlanır; yazar sayfası. Yazarı yalnız admin tanımlar ve düzenler.
