@@ -83,7 +83,8 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 | 17 | Okuma takibi ve inceleme (raf ve ilerleme, okuma kısıtları, incelemeler; migration 0016–0018) | ✅ (canlı 2026-11-26; canlı doğrulama 2026-11-27) |
 | 17C | Zengin metinli inceleme ve seçici spoiler (belge olarak saklama, `internal/richtext`, Tiptap düzenleyicisi; migration 0019 genişletme, 0020 daraltma) | ✅ (canlı 2026-11-28; daraltma canlı 2026-11-30, #141) |
 | 19A | Yazar kaydı (genişletme): `authors`, `author_names`, `book_authors` (migration 0021), yazar sayfası, kitapta yazar bağlantıları, moderasyonda yazar çözme | ✅ (canlı 2026-12-02, #144) |
-| 19B | Edebiyatlar: `literatures`, `authors.literature_id` (migration 0022), demo verisi (0023: 12 edebiyat, 33 yazar), okuma ve yönetici uçları; arayüz (liste, edebiyat sayfası, yazar ve kitap sayfasından bağlantı) | ✅ (backend canlı 2026-12-03, #151; arayüz canlı 2026-12-07, #168). 19C daraltma sırada |
+| 19B | Edebiyatlar: `literatures`, `authors.literature_id` (migration 0022), demo verisi (0023: 12 edebiyat, 33 yazar), okuma ve yönetici uçları; arayüz (liste, edebiyat sayfası, yazar ve kitap sayfasından bağlantı) | ✅ (backend canlı 2026-12-03, #151; arayüz canlı 2026-12-07, #168) |
+| 19C | Daraltma: yayındaki kitabın yazar kaydı veritabanı kuralı (migration 0024, ertelenmiş kısıt tetikleyicileri); yönetici kitap uçları yalnız `author_ids` alır | ✅ (canlı 2026-12-08, #170) |
 
 Bir fazın uçları, kararları, ölçümleri ve commit'leri kendi belgesinde: [phases/](phases/).
 MVP tanımı `backend/scripts/mvp_smoke.sh` ile doğrulanır (30 kontrol).
@@ -99,8 +100,8 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    ([#96](https://github.com/mtgezgin/BookHub/issues/96)) ve `api` loglarına bakıldı (2026-12-07: son 7 günde
    `ERROR` yok). Kalan tek iş, kullanıcıda (panel): Northflank sağlık kontrolleri (`api` → `/health`,
    `web` → `/healthz`, ikisi de port 8080); 2026-12-07'de iki serviste de tanımlı değildi.
-2. **Ürün hattı (sürüyor; sıra 2026-12-08'de değişti, [ROADMAP](ROADMAP.md) § Kararlar):** 19C daraltma
-   ([spec](phases/phase-19-authors-literatures.md)) → vitrin (README, meta açıklama, GitHub) → okuma özeti
+2. **Ürün hattı (sürüyor; sıra 2026-12-08'de değişti, [ROADMAP](ROADMAP.md) § Kararlar):** yazarlar ve edebiyatlar tamam (19A–19C canlıda,
+   [spec](phases/phase-19-authors-literatures.md)). Sıradaki: vitrin (README, meta açıklama, GitHub) → okuma özeti
    ve kişisel ana sayfa → özel alan adı kararı, sonra bağlantı önizlemesi ile arama motoru görünürlüğü
    (SOC-04, VIS-01) → katalog büyütme (CAT-06) ve demo incelemeleri → 17D, zengin metinli yorumlar
    ([#146](https://github.com/mtgezgin/BookHub/issues/146), spec onaylı) → notlar ve alıntılar.
