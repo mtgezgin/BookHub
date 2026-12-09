@@ -127,6 +127,8 @@ func newRouter(d deps) http.Handler {
 		r.Use(requireAuth(d.tokens))
 		r.Get("/api/me/library", handleListLibrary(d.library, d.books))
 		r.Get("/api/me/library/statuses", handleLibraryStatuses(d.library))
+		// Okuma özeti (Faz 20): salt okuma, okurun kendi kayıtlarından türetilir.
+		r.Get("/api/me/reading-stats", handleReadingStats(d.library))
 		r.Put("/api/me/library/{id}", handlePutLibraryEntry(d.shelf))
 		r.Delete("/api/me/library/{id}", handleRemoveLibraryEntry(d.shelf))
 

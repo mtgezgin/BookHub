@@ -182,6 +182,23 @@ want=round((v/(v+m))*r+(m/(v+m))*c,4)
 print('ok' if abs(want-b['weighted_score'])<0.001 and b['weighted_score']!=r else f'{want}!={b[\"weighted_score\"]}')")"
 check "weighted_score = Bayes formülü (basit ortalama değil)" "$TOP" ok
 
+echo "Faz 20) Okuma özeti: biten okuma kendi ayında sayılır; özet gizlidir"
+req GET "/api/me/reading-stats?year=2026"
+check "kimliksiz özet → 401" "$CODE" 401
+req GET "/api/me/reading-stats" "$USER_TOKEN"
+check "yılsız özet → 400" "$CODE" 400
+req POST "/api/me/books/$BOOK_ID/shelf/start" "$USER_TOKEN" '{"started_on":"2026-03-01"}'
+check "okumaya başla → 200" "$CODE" 200
+req GET "/api/me/library?status=READING" "$USER_TOKEN"
+check "süren okumada sürüm var" "$(field 'd["items"][0]["version"] is not None')" True
+req POST "/api/me/books/$BOOK_ID/shelf/finish" "$USER_TOKEN" '{"ended_on":"2026-03-15"}'
+check "bitir → 200" "$CODE" 200
+req GET "/api/me/reading-stats?year=2026" "$USER_TOKEN"
+check "özet → 200" "$CODE" 200
+check "12 ay, Mart'ta 1 okuma, 1 kitap" "$(field 'str(len(d["by_month"])) + "/" + str(d["by_month"][2]) + "/" + str(d["finished_count"]) + "/" + str(d["distinct_books"])')" "12/1/1/1"
+req GET "/api/me/reading-stats?year=2026" "$ADMIN_TOKEN"
+check "başkasının özeti boş" "$(field 'd["finished_count"]')" 0
+
 echo "Faz 13) Parola değiştirme: eski parola ölür, yenisi çalışır"
 NEW_USER_PW="$(openssl rand -base64 24)"
 req POST /api/auth/password "$USER_TOKEN" "{\"current_password\":\"yanlis-$TS\",\"new_password\":\"$NEW_USER_PW\"}"

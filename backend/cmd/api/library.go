@@ -18,6 +18,7 @@ import (
 type libraryStore interface {
 	Statuses(ctx context.Context, userID int64, bookIDs []int64) (map[int64]string, error)
 	List(ctx context.Context, userID int64, f library.ListFilter) ([]db.ListLibraryRow, int64, error)
+	Stats(ctx context.Context, userID int64, year int32) (library.Stats, error)
 }
 
 // maxStatusIDs, tek istekte durum sorulabilecek kitap sayısı (sayfa tavanıyla aynı).
@@ -47,6 +48,9 @@ type libraryItemResponse struct {
 	Unit       *string `json:"unit"`
 	Progress   *int32  `json:"progress"`
 	TotalPages *int32  `json:"total_pages"`
+	// Version, ana sayfadaki hızlı ilerlemede (Faz 20) PATCH …/shelf/reading'e geri gönderilir; eskiyse
+	// 409. Yalnız READING'de dolu: öbür durumlarda düzeltilecek bir okuma yok.
+	Version *int32 `json:"version"`
 }
 
 type libraryPage struct {
@@ -246,6 +250,7 @@ func handleListLibrary(ls libraryStore, bs bookStore) http.HandlerFunc {
 			}
 			if row.Status == library.StatusReading {
 				item.Unit, item.Progress, item.TotalPages = row.Unit, row.Progress, row.TotalPages
+				item.Version = new(row.Version)
 			}
 			items = append(items, item)
 		}

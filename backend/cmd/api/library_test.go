@@ -26,6 +26,9 @@ type fakeLibrary struct {
 	gotIDs    []int64
 	gotFilter *library.ListFilter
 	calls     int
+
+	stats   library.Stats
+	gotYear int32
 }
 
 func (f *fakeLibrary) Statuses(_ context.Context, user int64, ids []int64) (map[int64]string, error) {
@@ -37,6 +40,12 @@ func (f *fakeLibrary) List(_ context.Context, user int64, filter library.ListFil
 	f.calls++
 	f.gotUser, f.gotFilter = user, &filter
 	return f.rows, f.total, f.err
+}
+
+func (f *fakeLibrary) Stats(_ context.Context, user int64, year int32) (library.Stats, error) {
+	f.calls++
+	f.gotUser, f.gotYear = user, year
+	return f.stats, f.err
 }
 
 func libraryRouter(fake *fakeLibrary) http.Handler {
@@ -262,9 +271,9 @@ func testListLibraryItem(t *testing.T) {
 // testListLibraryProgress: TestListLibrary içindeki "ilerleme yalnız okurken; başka durumdaki bayat değer gitmez" alt testi.
 func testListLibraryProgress(t *testing.T) {
 	fake := &fakeLibrary{total: 3, rows: []db.ListLibraryRow{
-		{BookView: db.BookView{ID: 1}, Status: "READING", Unit: new("page"), Progress: new(int32(42)), TotalPages: new(int32(310))},
-		{BookView: db.BookView{ID: 2}, Status: "READING"}, // Faz 15'ten kalan: ilerleme girilmemiş
-		{BookView: db.BookView{ID: 3}, Status: "READ", Unit: new("page"), Progress: new(int32(99)), TotalPages: new(int32(310))},
+		{BookView: db.BookView{ID: 1}, Status: "READING", Unit: new("page"), Progress: new(int32(42)), TotalPages: new(int32(310)), Version: 4},
+		{BookView: db.BookView{ID: 2}, Status: "READING", Version: 1}, // Faz 15'ten kalan: ilerleme girilmemiş
+		{BookView: db.BookView{ID: 3}, Status: "READ", Unit: new("page"), Progress: new(int32(99)), TotalPages: new(int32(310)), Version: 7},
 	}}
 	rec := do(t, libraryRouter(fake), http.MethodGet, "/api/me/library", "")
 	var page struct {
@@ -272,6 +281,7 @@ func testListLibraryProgress(t *testing.T) {
 			Unit       *string `json:"unit"`
 			Progress   *int32  `json:"progress"`
 			TotalPages *int32  `json:"total_pages"`
+			Version    *int32  `json:"version"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || len(page.Items) != 3 {
@@ -284,6 +294,10 @@ func testListLibraryProgress(t *testing.T) {
 		if it.Unit != nil || it.Progress != nil || it.TotalPages != nil {
 			t.Errorf("%d. öğede ilerleme null olmalı: %+v", i+2, it)
 		}
+	}
+	// Sürüm (Faz 20, hızlı ilerleme): okunan her kitapta dolu (ilerleme girilmemiş olsa da), başka durumda null.
+	if v0, v1, v2 := page.Items[0].Version, page.Items[1].Version, page.Items[2].Version; v0 == nil || *v0 != 4 || v1 == nil || *v1 != 1 || v2 != nil {
+		t.Errorf("sürümler: %v %v %v; istenen 4, 1, null", v0, v1, v2)
 	}
 }
 
