@@ -103,7 +103,8 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    `web` → `/healthz`; readiness ve liveness, HTTP, port 8080); dördü de geçiyor. Partide açık iş kalmadı.
 2. **Ürün hattı (sürüyor; sıra 2026-12-08'de değişti, [ROADMAP](ROADMAP.md) § Kararlar):** yazarlar ve edebiyatlar tamam (19A–19C canlıda,
    [spec](phases/phase-19-authors-literatures.md)). Vitrin tamam (README, meta açıklama, GitHub;
-   2026-12-09, PR #173). Sıradaki: okuma özeti ve kişisel ana sayfa → özel alan adı kararı, sonra bağlantı önizlemesi ile arama motoru görünürlüğü
+   2026-12-09, PR #173). Sıradaki: okuma özeti ve kişisel ana sayfa (Faz 20,
+   [#175](https://github.com/mtgezgin/BookHub/issues/175), [spec](phases/phase-20-reading-summary.md) onaylandı, 2026-12-10) → özel alan adı kararı, sonra bağlantı önizlemesi ile arama motoru görünürlüğü
    (SOC-04, VIS-01) → katalog büyütme (CAT-06) ve demo incelemeleri → 17D, zengin metinli yorumlar
    ([#146](https://github.com/mtgezgin/BookHub/issues/146), spec onaylı) → notlar ve alıntılar.
 3. **Teknik hat, parti dışında (zamanı açık):** CodeQL ve SonarCloud'da test kapsamı (CI öğrenme adımları),
