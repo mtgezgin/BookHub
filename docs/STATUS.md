@@ -33,7 +33,8 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 - **Gözlemlenebilirlik (2026-11-18):** API OpenTelemetry ile iz ve metrik üretiyor; yerelde
   `make obs-up` (Grafana :3002, Prometheus :9090). **Canlıda açık (2026-12-02'den beri):** API izleri ve metrikleri doğrudan Grafana Cloud'a gönderiyor
   ([#96](https://github.com/mtgezgin/BookHub/issues/96); kullanıcı kurdu, 2026-12-07'de panellerden doğrulandı:
-  izlerde HTTP, sorgu ve Redis adımları, pano veri gösteriyor, bellek etkisi yaklaşık +2 MiB). Alarm kuralı yok.
+  izlerde HTTP, sorgu ve Redis adımları, pano veri gösteriyor, bellek etkisi yaklaşık +2 MiB). Alarm (2026-12-09): Grafana'da iki kural,
+  e-postayla bildirir · [PROCESS §7](PROCESS.md).
 - **Bekleyen operasyon işleri:** sağlamlaştırma partisinden kalanlar
   ([#152](https://github.com/mtgezgin/BookHub/issues/152), [Sıradaki](#sıradaki)). Şifreli yedek haftalık
   koşuyor ([#100](https://github.com/mtgezgin/BookHub/issues/100) kapandı); yayını geri alma bir kez
