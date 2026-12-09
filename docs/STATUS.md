@@ -28,12 +28,13 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
   bildirmesini bekler ve **Live check** ardından kendiliğinden koşar (REVIEW_FEEDBACK F22, 2026-12-05);
   günde bir erişilebilirlik (`uptime.yml`, #63; GitHub koşuyu saatlerce geç başlatabiliyor), haftalık
   imaj taraması (`scan.yml`, #48), her PR'da bağımlılık incelemesi. Süreli Trivy istisnası yok
-  ([#106](https://github.com/mtgezgin/BookHub/issues/106)). Northflank sağlık kontrolleri ve hata
-  izleme henüz yok · [PROCESS §7](PROCESS.md).
+  ([#106](https://github.com/mtgezgin/BookHub/issues/106)). Northflank sağlık kontrolleri
+  tanımlı (2026-12-09); hata izleme henüz yok · [PROCESS §7](PROCESS.md).
 - **Gözlemlenebilirlik (2026-11-18):** API OpenTelemetry ile iz ve metrik üretiyor; yerelde
   `make obs-up` (Grafana :3002, Prometheus :9090). **Canlıda açık (2026-12-02'den beri):** API izleri ve metrikleri doğrudan Grafana Cloud'a gönderiyor
   ([#96](https://github.com/mtgezgin/BookHub/issues/96); kullanıcı kurdu, 2026-12-07'de panellerden doğrulandı:
-  izlerde HTTP, sorgu ve Redis adımları, pano veri gösteriyor, bellek etkisi yaklaşık +2 MiB). Alarm kuralı yok.
+  izlerde HTTP, sorgu ve Redis adımları, pano veri gösteriyor, bellek etkisi yaklaşık +2 MiB). Alarm (2026-12-09): Grafana'da iki kural,
+  e-postayla bildirir · [PROCESS §7](PROCESS.md).
 - **Bekleyen operasyon işleri:** sağlamlaştırma partisinden kalanlar
   ([#152](https://github.com/mtgezgin/BookHub/issues/152), [Sıradaki](#sıradaki)). Şifreli yedek haftalık
   koşuyor ([#100](https://github.com/mtgezgin/BookHub/issues/100) kapandı); yayını geri alma bir kez
@@ -98,8 +99,8 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    yayın doğrulaması (F22), geri alma provası (F39), Sonar borcu (#125), belge temizliği. Erişilebilirlik
    kontrolünü sıklaştırmaktan vazgeçildi (kullanıcı kararı, 2026-12-06). Telemetri canlıda
    ([#96](https://github.com/mtgezgin/BookHub/issues/96)) ve `api` loglarına bakıldı (2026-12-07: son 7 günde
-   `ERROR` yok). Kalan tek iş, kullanıcıda (panel): Northflank sağlık kontrolleri (`api` → `/health`,
-   `web` → `/healthz`, ikisi de port 8080); 2026-12-07'de iki serviste de tanımlı değildi.
+   `ERROR` yok). Northflank sağlık kontrolleri 2026-12-09'da panelden tanımlandı (`api` → `/health`,
+   `web` → `/healthz`; readiness ve liveness, HTTP, port 8080); dördü de geçiyor. Partide açık iş kalmadı.
 2. **Ürün hattı (sürüyor; sıra 2026-12-08'de değişti, [ROADMAP](ROADMAP.md) § Kararlar):** yazarlar ve edebiyatlar tamam (19A–19C canlıda,
    [spec](phases/phase-19-authors-literatures.md)). Sıradaki: vitrin (README, meta açıklama, GitHub) → okuma özeti
    ve kişisel ana sayfa → özel alan adı kararı, sonra bağlantı önizlemesi ile arama motoru görünürlüğü

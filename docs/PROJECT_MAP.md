@@ -310,8 +310,8 @@ LOCKED`) · `LockUserPasswordForChange` (`FOR NO KEY UPDATE`) · `LockUserPasswo
 - [REVIEW_FEEDBACK.md](REVIEW_FEEDBACK.md)'deki açık bulgular: özet tablo güncel (kısmen çözülenler
   orada eğik yazıyla). F05 risk kabul edildi.
 - Kullanıcı silme ucu yok (hesap yalnızca veritabanından silinebiliyor).
-- Canlı izleme sınırlı: günlük uptime ve haftalık imaj taraması var; Northflank sağlık kontrolü, hata
-  izleme ve canlı telemetri (#96) yok — [DEPLOYMENT.md](DEPLOYMENT.md) §5.
+- Canlı izleme sınırlı: günlük uptime ve haftalık imaj taraması var; Northflank sağlık kontrolleri
+  tanımlı (2026-12-09); hata izleme yok — [DEPLOYMENT.md](DEPLOYMENT.md) §5.
 - Canlı veritabanının yedeği yok; şifreli yedek PR #101'de, kullanıcının anahtarını bekliyor (F23).
 - Küme içi Postgres yalnız demo içindir; prod'da yönetilen veritabanı.
 - Ürün tarafındaki istekler ayrı bir listede: [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); sırası

@@ -261,8 +261,24 @@ kırmızı koşuyu GitHub'ın iş akışı hata e-postasıyla bildirir:
   (gerekçesiyle) ya da imaj güncellenir. Örnek: nginx 1.30.6'nın istisnası uzatılmadı, web imajı resmi
   `nginx` imajına taşındı (#106).
 
-Northflank sağlık kontrolleri, hata izleme (Sentry ya da benzeri) ve gerçek zamanlı alarm henüz yok.
-Canlı telemetri (Grafana Cloud) hazır ama kapalı: [#96](https://github.com/mtgezgin/BookHub/issues/96).
+Northflank sağlık kontrolleri tanımlı (2026-12-09, [DEPLOYMENT §5](DEPLOYMENT.md)). Hata izleme (Sentry ya
+da benzeri) henüz yok.
+
+**Alarm (2026-12-09, Grafana Cloud).** Klasör `BookHub`, grup `bookhub-api` (1 dakikada bir), iki kural;
+ikisi de `team=bookhub` etiketiyle `bookhub-email` bildirim noktasına (hesabın giriş adresi) gider:
+
+- `BookHub API 5xx`: son 10 dakikada 3 ya da daha çok 5xx yanıt. Oran değil sayı, çünkü trafik çok az
+  (oran kuralının en az istek koşulu 7 günde yalnız 8 kez sağlanıyordu). `increase()` yeni doğan serinin
+  ilk örneğini saymaz; yeni başlamış pod'da kural bir hata geç ateşleyebilir.
+- `BookHub API veri kesildi`: 10 dakikadır HTTP metriği yok ve bu 5 dakika sürdü (servis kapalı ya da
+  telemetri kopuk). Uygulama trafik yokken de 60 saniyede bir metrik gönderir.
+
+Varsayılan bildirim politikası boş alıcıda bırakıldı; Grafana'nın otomatik kuralları e-posta üretmez.
+`asserts_up` uyarısı Grafana eklentisinin kendi sinyalidir, hep ateşlidir, sorun değildir. Kurallar
+panelde durur, depoda tanımlı değildir. Deneme bildirimi gelen
+kutusuna ulaştı (2026-12-09). Doğrulanmayan: gerçek bir uyarının ateşleyip e-posta ürettiği ve ücretsiz
+plana düşünce (2026-12-17) kuralların çalışmayı sürdürdüğü.
+Canlı telemetri (Grafana Cloud) açık (2026-12-07, [#96](https://github.com/mtgezgin/BookHub/issues/96)).
 
 ## 8. Etiketler
 

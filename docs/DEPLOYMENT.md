@@ -259,8 +259,12 @@ Eski `release.yml` (etiketle ghcr'ye imaj yayını) hiç çalışmadığı için
   saatlerce geç başlatabiliyor; iki koşu arası 31 saate çıktı)
   ([uptime.yml](../.github/workflows/uptime.yml), #63: `/healthz`, `/health`, `/api/books`) ve
   haftalık imaj taraması ([scan.yml](../.github/workflows/scan.yml), #48); ikisi de kırmızı
-  koşuda GitHub e-postasıyla bildirir. Northflank'ta sağlık kontrolü ve hata izleme henüz yok
-  (sağlık kontrolü panelde kurulacak: `api` için `/health`, `web` için `/healthz`, ikisi de port 8080).
+  koşuda GitHub e-postasıyla bildirir. Northflank'ta sağlık kontrolleri panelde tanımlı
+  (2026-12-09): `api` için `/health`, `web` için `/healthz`; iki serviste de readiness (ilk gecikme 5 sn,
+  aralık 10 sn) ve liveness (ilk gecikme 10 sn, aralık 15 sn), HTTP, port 8080, zaman aşımı 2 sn,
+  başarısızlık eşiği 3. `/health` veritabanına dokunmaz: veritabanı kesintisi konteyneri yeniden
+  başlatmaz, ama readiness de bunu görmez (onu uptime'ın `/api/books` isteği yakalar). Panelde kontrol
+  ayarını kaydetmek servisi yeniden yayınlar. Hata izleme henüz yok.
   Uptime'ın `/api/books` isteği Supabase'in hareketsizlik duraklamasını da önlemeli.
 - **Yedek tek katmanlı.** Supabase'in ücretsiz planında otomatik yedek yok; yedeği biz alıyoruz
   (şifreli, haftalık ve her migration'dan önce; yukarıdaki "Yedek" bölümü). Geri yükleme bir kez
