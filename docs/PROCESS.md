@@ -261,8 +261,9 @@ kırmızı koşuyu GitHub'ın iş akışı hata e-postasıyla bildirir:
   (gerekçesiyle) ya da imaj güncellenir. Örnek: nginx 1.30.6'nın istisnası uzatılmadı, web imajı resmi
   `nginx` imajına taşındı (#106).
 
-Northflank sağlık kontrolleri, hata izleme (Sentry ya da benzeri) ve gerçek zamanlı alarm henüz yok.
-Canlı telemetri (Grafana Cloud) hazır ama kapalı: [#96](https://github.com/mtgezgin/BookHub/issues/96).
+Northflank sağlık kontrolleri tanımlı (2026-12-09, [DEPLOYMENT §5](DEPLOYMENT.md)). Hata izleme (Sentry ya
+da benzeri) ve gerçek zamanlı alarm henüz yok.
+Canlı telemetri (Grafana Cloud) açık (2026-12-07, [#96](https://github.com/mtgezgin/BookHub/issues/96)).
 
 ## 8. Etiketler
 
