@@ -23,7 +23,7 @@ WITH q AS MATERIALIZED (
 -- Okuma alanları (Faz 17) kartlardaki ilerleme için; yalnız status = 'READING' iken dolu
 -- (0017'den beri veritabanı kısıtı: library_reading_only_when_reading).
 SELECT sqlc.embed(b), le.status, le.created_at AS added_at, r.score AS my_rating,
-       le.unit, le.progress, le.total_pages,
+       le.unit, le.progress, le.total_pages, le.version,
        (b.status = 'APPROVED')::boolean AS in_catalog,
        count(*) OVER () AS total
 FROM library_entries le

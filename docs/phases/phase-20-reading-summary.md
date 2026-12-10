@@ -164,6 +164,34 @@ birkaç milisaniyenin altında. Değilse durulur ve index kararı kullanıcıya 
 Yerelde: `go test -race ./...` (yeni veritabanında), golangci-lint, `make e2e`, `make smoke`. PR `Refs #175`.
 Yayından sonra: canlıda uç kimliksiz 401; Live check yeşil.
 
+#### PR 1 — kayıt (2026-12-10)
+
+- **Sorgular:** dördü de `reading_log.sql`'de; yıl aralığı `make_date(yıl, 1, 1)` ile kurulur (tarih
+  parametresi yerine tam sayı yıl: sqlc'de boş olamayan `date` parametresi `pgtype.Date` üretirdi).
+- **Yer:** özet `library.Repository.Stats`'ta (okuma tarafı; `Service` yalnız yazımların kapısı). Uç
+  `cmd/api/reading_stats.go`, var olan `libraryStore` sözleşmesine bir yöntem eklendi.
+- **Dört sorgu tek anlık görüntüden okunmaz:** arada bir okuma biterse sayılarla liste bir kayıt farklı
+  olabilir, sonraki istekte düzelir. Kişisel, salt okunur bir özet için kabul edildi (kodda not).
+- **Sözleşme testi korudu:** listeye `version` eklenince `TestLibraryItemContract` "izin listesinde
+  olmayan alan" diye düştü; alan bilerek listeye eklendi. Yeni ucun cevabı, liste satırı ve içindeki
+  kitap için de aynı kontrol yazıldı.
+- **sqlc:** yerelde kurulu değil; CI'daki sürümün resmi imajıyla çalıştırıldı
+  (`docker run … sqlc/sqlc:1.31.1 generate`).
+- **Yerelde:** `go test -race ./...` sıfırdan kurulmuş test veritabanında yeşil, golangci-lint 0,
+  `make smoke` 41/41 (özet için 8 adım), `make e2e` 24/24.
+- **Ölçüm** (`bookhub_authors_lab`, 500 bin kitap; ölçülen okurda 500 kapanmış okuma, 200 başka okurda
+  100'er; geri alınan transaction içinde, `EXPLAIN (ANALYZE, BUFFERS)`):
+
+  | Sorgu | Süre | Tampon | Plan |
+  |---|---|---|---|
+  | Toplamlar | 0,22 ms | 12 | `reading_log_user_book_idx` üzerinden bitmap tarama, 500 satır |
+  | Aylar | 0,13 ms | 12 | aynı |
+  | Yıllar | 0,18 ms | 12 | aynı |
+  | O yıl bitenler (160 satır) | 1,89 ms | 1292 | aynı + kitap başına `books_pkey` ve `editions_one_primary_idx` |
+
+  Hepsi `user_id` önekiyle okurun kendi satırlarını okur; yeni index gerekmedi. Liste sorgusunun maliyeti
+  satır başına kitap ve varsayılan baskı aramasıdır; 200 satır tavanı bunu sınırlar.
+
 ## 🪜 PR 2 — adımlar (arayüz)
 
 ### 6. "Şu an okuyorum" şeridi (`Home.tsx`)

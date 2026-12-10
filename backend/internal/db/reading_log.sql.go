@@ -131,6 +131,69 @@ func (q *Queries) LatestReadingLog(ctx context.Context, arg LatestReadingLogPara
 	return i, err
 }
 
+const listFinishedInYear = `-- name: ListFinishedInYear :many
+SELECT rl.id, rl.started_on, rl.ended_on,
+       b.id AS book_id, b.title, b.slug, b.author, b.cover_url,
+       (b.status = 'APPROVED')::boolean AS in_catalog
+FROM reading_log rl
+JOIN book_view b ON b.id = rl.book_id
+WHERE rl.user_id = $1 AND rl.outcome = 'FINISHED'
+  AND rl.ended_on >= make_date($2::int, 1, 1)
+  AND rl.ended_on < make_date($2::int + 1, 1, 1)
+ORDER BY rl.ended_on DESC, rl.id DESC
+LIMIT $3
+`
+
+type ListFinishedInYearParams struct {
+	UserID int64 `json:"user_id"`
+	Year   int32 `json:"year"`
+	Limit  int32 `json:"limit"`
+}
+
+type ListFinishedInYearRow struct {
+	ID        int64      `json:"id"`
+	StartedOn *time.Time `json:"started_on"`
+	EndedOn   *time.Time `json:"ended_on"`
+	BookID    int64      `json:"book_id"`
+	Title     string     `json:"title"`
+	Slug      string     `json:"slug"`
+	Author    string     `json:"author"`
+	CoverUrl  string     `json:"cover_url"`
+	InCatalog bool       `json:"in_catalog"`
+}
+
+// O yıl bitenler, en yeni önce. Kitap arşivlenmiş olabilir (in_catalog = false): okuma yine sayılır,
+// arayüz bağlantı vermez. LIMIT'i çağıran verir (tavan + 1: listenin kesildiği böyle anlaşılır).
+func (q *Queries) ListFinishedInYear(ctx context.Context, arg ListFinishedInYearParams) ([]ListFinishedInYearRow, error) {
+	rows, err := q.db.Query(ctx, listFinishedInYear, arg.UserID, arg.Year, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFinishedInYearRow
+	for rows.Next() {
+		var i ListFinishedInYearRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StartedOn,
+			&i.EndedOn,
+			&i.BookID,
+			&i.Title,
+			&i.Slug,
+			&i.Author,
+			&i.CoverUrl,
+			&i.InCatalog,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReadingLog = `-- name: ListReadingLog :many
 SELECT id, user_id, book_id, edition_id, outcome, unit, progress, total_pages, started_on, ended_on, created_at FROM reading_log
 WHERE user_id = $1 AND book_id = $2
@@ -204,6 +267,110 @@ func (q *Queries) LockReadingLog(ctx context.Context, arg LockReadingLogParams) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const readingStatsByMonth = `-- name: ReadingStatsByMonth :many
+SELECT EXTRACT(MONTH FROM ended_on)::int AS month, count(*) AS finished
+FROM reading_log
+WHERE user_id = $1 AND outcome = 'FINISHED'
+  AND ended_on >= make_date($2::int, 1, 1)
+  AND ended_on < make_date($2::int + 1, 1, 1)
+GROUP BY 1
+ORDER BY 1
+`
+
+type ReadingStatsByMonthParams struct {
+	UserID int64 `json:"user_id"`
+	Year   int32 `json:"year"`
+}
+
+type ReadingStatsByMonthRow struct {
+	Month    int32 `json:"month"`
+	Finished int64 `json:"finished"`
+}
+
+// Yalnız okuması olan aylar döner; 12 elemanlı diziyi (boş ay = 0) depo doldurur.
+func (q *Queries) ReadingStatsByMonth(ctx context.Context, arg ReadingStatsByMonthParams) ([]ReadingStatsByMonthRow, error) {
+	rows, err := q.db.Query(ctx, readingStatsByMonth, arg.UserID, arg.Year)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadingStatsByMonthRow
+	for rows.Next() {
+		var i ReadingStatsByMonthRow
+		if err := rows.Scan(&i.Month, &i.Finished); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const readingStatsTotals = `-- name: ReadingStatsTotals :one
+
+SELECT count(*) FILTER (WHERE ended_on >= make_date($1::int, 1, 1)
+                          AND ended_on < make_date($1::int + 1, 1, 1)) AS finished_count,
+       count(DISTINCT book_id) FILTER (WHERE ended_on >= make_date($1::int, 1, 1)
+                                         AND ended_on < make_date($1::int + 1, 1, 1)) AS distinct_books,
+       count(*) FILTER (WHERE ended_on IS NULL) AS undated_finished_count
+FROM reading_log
+WHERE user_id = $2 AND outcome = 'FINISHED'
+`
+
+type ReadingStatsTotalsParams struct {
+	Year   int32 `json:"year"`
+	UserID int64 `json:"user_id"`
+}
+
+type ReadingStatsTotalsRow struct {
+	FinishedCount        int64 `json:"finished_count"`
+	DistinctBooks        int64 `json:"distinct_books"`
+	UndatedFinishedCount int64 `json:"undated_finished_count"`
+}
+
+// OKUMA ÖZETİ (Faz 20). Özet saklanmaz, her istekte buradan türetilir: bir bitiş günü düzeltilince
+// toplam kendiliğinden değişir. Yalnız BİTEN okumalar sayılır (yarım bırakılan hiçbir sayıya girmez).
+// Yıl aralığı kolona fonksiyon uygulamadan yazılır (ended_on >= yıl başı AND < sonraki yıl başı).
+// ended_on bir takvim günüdür ve "bugün"ü istemci söyler: yıl sınırı okurun kendi gününe göredir.
+// Tek satır, üç sayı. Tekrar okuma finished_count'ta iki, distinct_books'ta bir sayılır.
+// undated: bitiş günü bilinmeyen ("zaten okudum") okumalar; yıla bağlanamaz, BÜTÜN zamanların sayısı.
+func (q *Queries) ReadingStatsTotals(ctx context.Context, arg ReadingStatsTotalsParams) (ReadingStatsTotalsRow, error) {
+	row := q.db.QueryRow(ctx, readingStatsTotals, arg.Year, arg.UserID)
+	var i ReadingStatsTotalsRow
+	err := row.Scan(&i.FinishedCount, &i.DistinctBooks, &i.UndatedFinishedCount)
+	return i, err
+}
+
+const readingStatsYears = `-- name: ReadingStatsYears :many
+SELECT DISTINCT EXTRACT(YEAR FROM ended_on)::int AS year
+FROM reading_log
+WHERE user_id = $1 AND outcome = 'FINISHED' AND ended_on IS NOT NULL
+ORDER BY 1 DESC
+`
+
+// Yıl seçicinin seçenekleri: bitiş günü bilinen biten okuması olan yıllar, yeniden eskiye.
+func (q *Queries) ReadingStatsYears(ctx context.Context, userID int64) ([]int32, error) {
+	rows, err := q.db.Query(ctx, readingStatsYears, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int32
+	for rows.Next() {
+		var year int32
+		if err := rows.Scan(&year); err != nil {
+			return nil, err
+		}
+		items = append(items, year)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateReadingLogDates = `-- name: UpdateReadingLogDates :one

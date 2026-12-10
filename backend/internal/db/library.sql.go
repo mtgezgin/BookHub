@@ -106,7 +106,7 @@ WITH q AS MATERIALIZED (
     SELECT search_tsquery(search_fold($4::text), '') AS tsq
 )
 SELECT b.id, b.title, b.slug, b.author, b.description, b.cover_url, b.publication_year, b.page_count, b.language, b.status, b.created_at, b.updated_at, b.submitted_by, b.rejection_reason, b.moderated_by, b.moderated_at, b.average_rating, b.rating_count, le.status, le.created_at AS added_at, r.score AS my_rating,
-       le.unit, le.progress, le.total_pages,
+       le.unit, le.progress, le.total_pages, le.version,
        (b.status = 'APPROVED')::boolean AS in_catalog,
        count(*) OVER () AS total
 FROM library_entries le
@@ -149,6 +149,7 @@ type ListLibraryRow struct {
 	Unit       *string   `json:"unit"`
 	Progress   *int32    `json:"progress"`
 	TotalPages *int32    `json:"total_pages"`
+	Version    int32     `json:"version"`
 	InCatalog  bool      `json:"in_catalog"`
 	Total      int64     `json:"total"`
 }
@@ -210,6 +211,7 @@ func (q *Queries) ListLibrary(ctx context.Context, arg ListLibraryParams) ([]Lis
 			&i.Unit,
 			&i.Progress,
 			&i.TotalPages,
+			&i.Version,
 			&i.InCatalog,
 			&i.Total,
 		); err != nil {
