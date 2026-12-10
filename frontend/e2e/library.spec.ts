@@ -1,8 +1,10 @@
-// library.spec.ts — kişisel kitaplık ve okuma takibi, İKİ senaryo TEK girişle:
+// library.spec.ts — kişisel kitaplık ve okuma takibi, ÜÇ senaryo TEK girişle:
 //  1. Kitaplık (Faz 15; Faz 17A-1'de raf kontrolüyle): ekle → "Zaten okudum" → katalog kartında rozet →
 //     Kitaplığım'da süz → çıkar; 360 px genişlikte yatay taşma yok (UX-02, F13).
 //  2. Okuma (Faz 17A-1): başla → ilerle → İKİ SEKMEDE 409 → yarım bırak → devam et → Kitaplığım'da
 //     ilerleme → bitir → "Puan ver" (spec Doğrulama 3, 6, 10'un yerel karşılığı).
+//  3. Ana sayfa ve özet (Faz 20): başla → ana sayfadaki "Şu an okuyorum" şeridinde ilerle ve bitir →
+//     Kitaplığım "Özet"te bu ayın sayısı bir artar; iki görünümde axe taraması.
 // RATE LIMIT BÜTÇESİ: 1 login. Tablo: e2e/helpers.ts. İkinci senaryo ayrı bir dosya olsaydı kendi
 // girişini yapar ve bütçeyi tavana (11) dayardı; bu yüzden aynı dosyada, aynı sayfayı paylaşarak
 // (describe.serial + beforeAll'da tek giriş). İkinci sekme aynı tarayıcı bağlamında açılır: oturum
@@ -12,6 +14,7 @@
 // yeniden deneme ise AYNI hesabı kullanır: ilk deneme kitabı kitaplıkta bırakmış olabilir. Senaryolar
 // bu yüzden önce kitabı (varsa) çıkarır ve sonunda kitaplığı yine boş bırakır. Okuma geçmişi çıkarmakla
 // silinmez (spec § Kararlar): iddialar geçmişin tamamına değil, en yeni satıra bakar.
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { READER_EMAIL, READER_NAME, readerPassword } from "./env";
@@ -228,4 +231,99 @@ test("okuma: başla, ilerle, iki sekmede 409, yarım bırak, devam et, Kitaplı�
   // Kitaplığı boş bırak (geçmiş kalır).
   await removeFromLibrary(page);
   await expect(historyRows(page).first()).toContainText("Bitirdin");
+});
+
+// ------------------------------------------------------------------------------------------------
+// Ana sayfa şeridi ve okuma özeti (Faz 20)
+
+const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const strip = (tab: Page) => tab.getByRole("region", { name: "Şu an okuyorum" });
+const stripCard = (tab: Page) => strip(tab).getByRole("list", { name: "Şu an okuduklarım" }).getByRole("listitem").filter({ hasText: BOOK });
+
+/** axe: sayfada WCAG 2.1 A/AA ihlali yok. Renk geçişleri bitmeden ölçülmesin diye hareket kapalı. */
+async function expectNoA11yViolations(tab: Page, what: string) {
+  await tab.emulateMedia({ reducedMotion: "reduce" });
+  const result = await new AxeBuilder({ page: tab }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(result.violations, `${what}: erişilebilirlik ihlali olmamalı`).toEqual([]);
+}
+
+/**
+ * Özet sayfasında bu ayın biten okuma sayısı. Önceki senaryo aynı gün bir okuma bitirdiği (ve CI'daki
+ * yeniden deneme aynı hesabı kullandığı) için mutlak sayı bilinmez; iddia "bir arttı"dır. Hiç okuma
+ * yoksa grafik çizilmez, sayı 0'dır.
+ */
+async function finishedThisMonth(tab: Page): Promise<number> {
+  await tab.goto("/library/stats");
+  await expect(tab.getByRole("navigation", { name: "Kitaplığım görünümleri" }).getByRole("link", { name: "Özet" })).toHaveAttribute("aria-current", "page");
+  const empty = tab.getByRole("heading", { name: /biten okuma yok$/ });
+  const chart = tab.getByRole("list", { name: /aylara göre biten okumalar$/ });
+  await expect(empty.or(chart)).toBeVisible();
+  if (await empty.isVisible()) return 0;
+  // Tarayıcının yerel ayı: sayfa da "bugün"ü tarayıcıdan alır (lib/day.ts).
+  const month = MONTHS[await tab.evaluate(() => new Date().getMonth())]!;
+  const text = await chart.getByRole("listitem").filter({ hasText: new RegExp(`^${month}: \\d+ okuma`) }).textContent();
+  return Number(text!.match(/: (\d+) okuma/)![1]);
+}
+
+test("ana sayfa şeridi: ilerle ve bitir; okuma özeti bu ay bir artar", async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const before = await finishedThisMonth(page);
+
+  // Okunan kitap yokken şerit boş durumunu gösterir.
+  await page.goto("/");
+  await expectLoggedIn(page, READER_NAME);
+  await expect(strip(page)).toContainText("Şu an okuduğun kitap yok");
+
+  await openBookFromCatalog(page);
+  await expect(moreButton(page)).toBeEnabled();
+  if (!(await addButton(page).isVisible())) await removeFromLibrary(page);
+  await moreButton(page).click();
+  await page.getByRole("menuitem", { name: "Okumaya başla" }).click();
+  await expectShelfStatus(page, "Şu an okuyorum");
+
+  // Ana sayfa: kitap şeritte, ilerlemesi 0.
+  await topbar(page).getByRole("link", { name: "BookHub" }).click();
+  const bar = stripCard(page).getByRole("progressbar", { name: `${BOOK}: okuma ilerlemen` });
+  await expect(bar).toHaveAttribute("aria-valuetext", /^0 \/ \d+ sayfa$/);
+  const total = Number((await bar.getAttribute("aria-valuetext"))!.match(/\/ (\d+)/)![1]);
+  await expectNoA11yViolations(page, "ana sayfa (şerit dolu)");
+
+  // Toplamı aşan değer sunucuya gitmeden reddedilir.
+  await stripCard(page).getByLabel(`Sayfa: ${BOOK}`).fill(String(total + 1));
+  await stripCard(page).getByRole("button", { name: `Kaydet: ${BOOK}` }).click();
+  await expect(stripCard(page).getByRole("alert")).toHaveText(`0 ile ${total} arasında bir tam sayı gir.`);
+
+  // Hızlı ilerleme: tek alan, tek düğme.
+  await stripCard(page).getByLabel(`Sayfa: ${BOOK}`).fill("30");
+  await stripCard(page).getByRole("button", { name: `Kaydet: ${BOOK}` }).click();
+  await expect(bar).toHaveAttribute("aria-valuetext", `30 / ${total} sayfa`);
+  await expect(stripCard(page).getByLabel(`Sayfa: ${BOOK}`)).toHaveValue("");
+
+  // Dar ekran: şerit (kapak, alan, iki düğme) yatay taşmasın.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expectNoHorizontalOverflow(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Bitirdim: onay yok; bildirim kitabın sayfasına bağlantı verir, kart şeritten düşer.
+  await stripCard(page).getByRole("button", { name: `Bitirdim: ${BOOK}` }).click();
+  const toast = page.getByRole("region", { name: "Bildirimler" });
+  await expect(toast).toContainText(`“${BOOK}” bitti`);
+  await expect(toast.getByRole("link", { name: "Kitaba git" })).toHaveAttribute("href", /^\/books\/\d+$/);
+  await expect(strip(page)).toContainText("Şu an okuduğun kitap yok");
+
+  // Özet: bu ay bir okuma daha; biten kitap listede ve sayfasına bağlı.
+  expect(await finishedThisMonth(page)).toBe(before + 1);
+  const year = await page.evaluate(() => new Date().getFullYear());
+  const finished = page.getByRole("region", { name: `${year} yılında bitenler` });
+  await expect(finished.getByRole("link", { name: BOOK, exact: true }).first()).toBeVisible();
+  await expectNoA11yViolations(page, "okuma özeti");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expectNoHorizontalOverflow(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Sekme "Kitaplar"a geri götürür; kitaplığı boş bırak (geçmiş kalır).
+  await page.getByRole("navigation", { name: "Kitaplığım görünümleri" }).getByRole("link", { name: "Kitaplar" }).click();
+  await page.getByRole("list", { name: "Kitaplığım" }).getByRole("link", { name: BOOK, exact: true }).click();
+  await expect(moreButton(page)).toBeEnabled();
+  await removeFromLibrary(page);
 });

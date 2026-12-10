@@ -10,6 +10,7 @@ import { BookCard } from "../components/BookCard";
 import { BookCover } from "../components/BookCover";
 import { ErrorBox, PageTitle } from "../components/common";
 import { EmptyState } from "../components/EmptyState";
+import { LibraryTabs } from "../components/LibraryTabs";
 import { ReadingProgress } from "../components/ReadingProgress";
 import { asGenre, asOffset, asQuery, Chip, GRID, useParamUpdater } from "../components/filters";
 import { useToast } from "../components/toast";
@@ -98,6 +99,7 @@ export function Library() {
       <PageTitle title="Kitaplığım" />
       <section className="mb-8 flex flex-col gap-4">
         <h1 className="text-3xl font-semibold sm:text-4xl">Kitaplığım</h1>
+        <LibraryTabs />
         <div role="group" aria-label="Durum" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
           <Chip active={status === ""} onClick={() => select("status", "")}>Tümü</Chip>
           {LIBRARY_STATUSES.map((s) => (

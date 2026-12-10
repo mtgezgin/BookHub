@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { ToastProvider, useToast } from "./toast";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -73,5 +74,19 @@ describe("toast", () => {
     click(el, "dört kez");
     const messages = Array.from(region(el).querySelectorAll("span")).map((s) => s.textContent);
     expect(messages).toEqual(["iki", "üç", "dört"]);
+  });
+
+  it("bağlantılı bildirim: bağlantı uygulama içi adrese gider ve tıklanınca bildirim kapanır", () => {
+    function LinkTrigger() {
+      const toast = useToast();
+      return <button onClick={() => toast("“Dune” bitti", "success", { label: "Kitaba git", to: "/books/3" })}>tetikle</button>;
+    }
+    const el = render(<MemoryRouter><ToastProvider><LinkTrigger /></ToastProvider></MemoryRouter>);
+    click(el, "tetikle");
+    const link = region(el).querySelector("a")!;
+    expect(link.textContent).toBe("Kitaba git");
+    expect(link.getAttribute("href")).toBe("/books/3");
+    act(() => link.click());
+    expect(region(el).textContent).toBe("");
   });
 });

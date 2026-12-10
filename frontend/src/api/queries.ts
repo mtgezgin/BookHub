@@ -54,6 +54,9 @@ export const queryKeys = {
   // Raf (Faz 17A-1): kitap sayfasının tek raf kontrolü. Kitaplık önekinin ALTINDA: çıkışta temizlik ve
   // eski kancaların "kitaplığı eskit"i onu kendiliğinden kapsar (spec § Kararlar "Veri katmanı").
   shelf: (userId: number, bookId: number) => ["me", userId, "library", "shelf", bookId] as const,
+  // Okuma özeti (Faz 20) de kitaplık önekinde: çıkışta silinir; bir okuma bitince ya da geçmiş düzeltilince
+  // "stats" görünümü eskitilir (api/libraryQueries.ts).
+  readingStats: (userId: number, year: number) => ["me", userId, "library", "stats", year] as const,
 };
 
 /**

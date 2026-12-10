@@ -1,10 +1,17 @@
 import { CircleCheck, CircleAlert, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { cn } from "../lib/utils";
 
 type Variant = "success" | "error";
-type Toast = { id: number; message: string; variant: Variant };
-type Notify = (message: string, variant?: Variant) => void;
+/**
+ * İsteğe bağlı bağlantı (Faz 20): bildirimin anlattığı şeyin sayfası, ör. ana sayfadan bitirilen kitabın
+ * sayfası (bitiş günü orada düzeltilir). Uygulama içi adres; bağlantılı bildirim Router'ın içinde çizilmelidir
+ * (main.tsx'te sağlayıcı zaten içeride).
+ */
+type ToastLink = { label: string; to: string };
+type Toast = { id: number; message: string; variant: Variant; link?: ToastLink };
+type Notify = (message: string, variant?: Variant, link?: ToastLink) => void;
 
 const DURATION_MS = 4000;
 const NOOP: Notify = () => {};
@@ -32,9 +39,9 @@ export function ToastProvider({ children }: Readonly<{ children: ReactNode }>) {
   }, []);
 
   const notify = useCallback<Notify>(
-    (message, variant = "success") => {
+    (message, variant, link) => {
       const id = ++nextId.current;
-      setToasts((all) => [...all.slice(-2), { id, message, variant }]); // en çok 3 tane
+      setToasts((all) => [...all.slice(-2), { id, message, variant: variant ?? "success", link }]); // en çok 3 tane
       timers.current.set(id, setTimeout(() => dismiss(id), DURATION_MS));
     },
     [dismiss],
@@ -65,6 +72,11 @@ export function ToastProvider({ children }: Readonly<{ children: ReactNode }>) {
             >
               <Icon aria-hidden="true" className={cn("size-4 shrink-0", t.variant === "error" ? "text-destructive" : "text-success")} />
               <span className="flex-1">{t.message}</span>
+              {t.link && (
+                <Link to={t.link.to} className="shrink-0 font-medium text-primary underline-offset-4 hover:underline" onClick={() => dismiss(t.id)}>
+                  {t.link.label}
+                </Link>
+              )}
               <button type="button" aria-label="Kapat" className="rounded-sm text-muted-foreground hover:text-foreground" onClick={() => dismiss(t.id)}>
                 <X aria-hidden="true" className="size-4" />
               </button>

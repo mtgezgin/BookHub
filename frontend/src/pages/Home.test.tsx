@@ -657,4 +657,55 @@ describe("Home", () => {
       expect(button(el, "En yeni").getAttribute("aria-pressed")).toBe("true");
     });
   });
+
+  describe("şu an okuyorum şeridi (Faz 20)", () => {
+    const STRIP = "section[aria-labelledby=reading-now-heading]";
+    const ALI = { id: 7, email: "ali@example.com", display_name: "Ali", role: "USER", created_at: "" } satisfies User;
+    const empty = { items: [], total: 0, limit: 5, offset: 0 };
+    // Şerit ayrı bir parça (lazy): içe aktarma bitene kadar birkaç tur daha beklenir.
+    const settle = async () => {
+      await act(async () => { await import("../components/ReadingNow"); });
+      await flush();
+    };
+
+    it("ziyaretçiye çizilmez ve kitaplık sorulmaz", async () => {
+      stub({ library: async () => empty });
+      const { el } = await render("/");
+      await settle();
+      expect(el.querySelector(STRIP)).toBeNull();
+      expect(calls.library).toBeUndefined();
+    });
+
+    it("giriş yapmış okurda karşılamadan önce çizilir", async () => {
+      h.user = ALI;
+      stub({ library: async () => empty, libraryStatuses: async () => ({ statuses: {} }) });
+      const { el } = await render("/");
+      await settle();
+      const strip = el.querySelector(STRIP)!;
+      expect(strip.textContent).toContain("Şu an okuduğun kitap yok");
+      expect(calls.library).toEqual([[{ status: "READING", limit: 5 }]]);
+      // Belge sırasında ilk bölüm: okur kaldığı yeri aramadan görür.
+      expect(el.querySelector("section")).toBe(strip);
+    });
+
+    it("arama, tür süzgeci ya da sonraki sayfa varken çizilmez", async () => {
+      h.user = ALI;
+      stub({ library: async () => empty, libraryStatuses: async () => ({ statuses: {} }) });
+      for (const path of ["/?q=dune", "/?genre=roman", "/?offset=12"]) {
+        const { el } = await render(path);
+        await settle();
+        expect(el.querySelector(STRIP), path).toBeNull();
+      }
+      expect(calls.library).toBeUndefined();
+    });
+
+    it("şerit yüklenemese de katalog çalışır", async () => {
+      h.user = ALI;
+      stub({ library: async () => { throw new Error("ağ"); }, libraryStatuses: async () => ({ statuses: {} }) });
+      const { el } = await render("/");
+      await settle();
+      expect(el.querySelector(`${STRIP} [role=alert]`)).not.toBeNull();
+      expect(el.querySelector(LIST)!.textContent).toContain("Kitap 1");
+    });
+  });
 });

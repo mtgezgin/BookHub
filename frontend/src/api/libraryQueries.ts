@@ -57,8 +57,23 @@ export function useShelf(userId: number | undefined, bookId: number) {
   });
 }
 
+/**
+ * Okuma özeti (Faz 20): bir yılın sayıları ve o yıl bitenler. Yıl anahtarın parçası; yıl değişince yeni
+ * cevap gelene kadar AYNI kullanıcının önceki yılı ekranda kalır (keepPreviousOwnData), sayfa iskelete
+ * dönmez. Özet sunucuda her istekte okuma geçmişinden türetilir; burada onu eskiten, geçmişi değiştiren
+ * raf değişiklikleridir (aşağıda "stats").
+ */
+export function useReadingStats(userId: number | undefined, year: number) {
+  return useQuery({
+    queryKey: queryKeys.readingStats(userId ?? 0, year),
+    queryFn: () => api.readingStats(year),
+    placeholderData: keepPreviousOwnData(userId),
+    enabled: userId !== undefined,
+  });
+}
+
 /** Raf değişikliğinden sonra eskiyen öteki kitaplık kayıtları; anahtarın dördüncü öğesi. */
-type LibraryView = "list" | "statuses";
+type LibraryView = "list" | "statuses" | "stats";
 
 /**
  * Raf DEĞİŞİKLİKLERİNİN ortak kuralları; dört kanca yalnız neyi gönderdiklerinde ve neyi eskittiklerinde
@@ -117,10 +132,11 @@ function showsStaleShelf(err: unknown): boolean {
 
 /**
  * Komutlar (istiyorum, başla, bitir, yarım bırak, ertele, zaten okudum, çıkar). Durum değişebilir: hem
- * Kitaplığım listesi hem rozetler eskir. `mutate({ command: "finish", body: { ended_on: today() } })`.
+ * Kitaplığım listesi hem rozetler eskir. Bitirme ve "zaten okudum" geçmişe biten bir okuma yazar, yani
+ * okuma özeti de eskir (Faz 20). `mutate({ command: "finish", body: { ended_on: today() } })`.
  */
 export function useShelfCommand(userId: number | undefined, bookId: number) {
-  return useShelfMutation(userId, bookId, (c: ShelfCommand) => api.shelfCommand(bookId, c), ["list", "statuses"]);
+  return useShelfMutation(userId, bookId, (c: ShelfCommand) => api.shelfCommand(bookId, c), ["list", "statuses", "stats"]);
 }
 
 /**
@@ -133,15 +149,16 @@ export function useUpdateReading(userId: number | undefined, bookId: number) {
 
 /**
  * Geçmişteki bir okumanın günleri ("Okudun · tarih ekle" dahil) ve geçmişten silme. Kitaplık satırına
- * dokunmazlar: liste de rozetler de değişmez, yalnız raf yazılır. bookId yalnız 404'te hangi rafın
- * yeniden okunacağı için (kayıt kimliği kitabı söylemiyor).
+ * dokunmazlar: liste de rozetler de değişmez, raf yazılır. Okuma özeti eskir (Faz 20): bitiş günü başka
+ * bir aya ya da yıla geçmiş, tarihsiz bir okuma tarih kazanmış ya da bir okuma silinmiş olabilir. bookId
+ * yalnız 404'te hangi rafın yeniden okunacağı için (kayıt kimliği kitabı söylemiyor).
  */
 export function useUpdateReadingLog(userId: number | undefined, bookId: number) {
   return useShelfMutation(
-    userId, bookId, ({ logId, dates }: { logId: number; dates: ReadingLogDates }) => api.updateReadingLog(logId, dates), [],
+    userId, bookId, ({ logId, dates }: { logId: number; dates: ReadingLogDates }) => api.updateReadingLog(logId, dates), ["stats"],
   );
 }
 
 export function useDeleteReadingLog(userId: number | undefined, bookId: number) {
-  return useShelfMutation(userId, bookId, (logId: number) => api.deleteReadingLog(logId), []);
+  return useShelfMutation(userId, bookId, (logId: number) => api.deleteReadingLog(logId), ["stats"]);
 }

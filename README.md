@@ -31,6 +31,9 @@ içindeki Türkçe yorumlar "neden böyle"yi anlatır; her faz bir kavram öğre
 - **Okuma takibi:** tek tıkla okumaya başla; ilerlemeyi sayfa ya da yüzdeyle gir, bitir, yarım bırak, sonra
   sürdür; okuma geçmişi düzeltilebilir. İki sekmeden aynı anda yapılan güncelleme sessizce ezilmez
   (sürüm numarası, 409).
+- **Okuma özeti ve kişisel ana sayfa:** giriş yapan okurun ana sayfasında "Şu an okuyorum" şeridi (tek
+  alanla ilerleme, tek tıkla bitirme); Kitaplığım'da yıllık özet: biten okuma ve farklı kitap sayısı, aylara
+  göre dağılım, o yıl bitenler.
 - **İncelemeler:** kitap başına tek, düzenlenebilir, zengin metinli inceleme; spoiler işaretli metin okur
   açana kadar sayfada hiç yer almaz. Admin incelemeyi gizleyebilir.
 - **Kimlik:** kayıt/giriş, JWT (HS256, algoritma sabitli) + tek kullanımlık, döndürülen refresh

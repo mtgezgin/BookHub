@@ -229,6 +229,33 @@ Yayından sonra: canlıda uç kimliksiz 401; Live check yeşil.
 Yerelde: typecheck, vitest, tam E2E takımı. PR `Refs #175`. Yayından sonra Live check; issue, kabul
 kriterleri canlıda doğrulanınca elle kapatılır.
 
+#### PR 2 — kayıt (2026-12-10)
+
+- **Şerit ayrı parça:** `components/ReadingNow.tsx`, `Home` onu `lazy` ile yükler; ziyaretçi indirmez.
+  Arama, tür süzgeci ya da sonraki sayfa varken çizilmez (okur o anda katalogda arıyor).
+- **Özet ayrı parça:** `pages/LibraryStats.tsx`; sekmeler `components/LibraryTabs.tsx` (gerçek bağlantı,
+  `aria-current`). Yıl seçenekleri `years` ∪ içinde bulunulan yıl ∪ adresteki yıl; dört haneli olmayan
+  `?year=` sunucuya gitmez.
+- **Özeti eskiten değişiklikler:** raf komutları (bitirme, "zaten okudum", çıkarma) ve geçmişte gün
+  düzeltme/silme `["me", kullanıcı, "library", "stats", …]` kayıtlarını eskitir; ilerleme düzeltmesi
+  eskitmez (süren okuma özete girmez).
+- **409 şeritte:** kitap sayfasındaki formla aynı karar; liste yeniden okunur, yazılan değer kalır,
+  düğme "Benimkini kaydet" olur. Kayıttan sonra liste yeniden okunurken düğmeler kapalıdır; yoksa art
+  arda iki kayıtta ikincisi eski sürümle gider.
+- **Bildirime bağlantı:** `toast(mesaj, tür, { label, to })`; "Bitirdim" bildirimi "Kitaba git" der.
+  Bitirme `mutateAsync` ile: kart listeden düşünce `mutate` geri çağrıları çalışmaz, bildirim çıkmazdı
+  (testte yakalandı).
+- **Erişilebilirlik (yan bulgu):** şeritli ana sayfa ilk kez giriş yapmış hâlde axe ile tarandı ve üst
+  çubuktaki hesap düğmesi `label-content-name-mismatch` verdi (görünen metin baş harfi de içeriyordu:
+  "E E2E Okur"). Baş harf artık CSS içeriği (`before:content-[attr(data-initial)]`), DOM metni değil.
+  Şeritteki alan ve düğmelerin adı görünen metinle başlar ve kitabı söyler ("Kaydet: Dune").
+- **Giriş paketi (gzip):** ziyaretçinin ilk yüklediği JS 125,06 kB → 126,83 kB (+1,77 kB). Önce
+  `index` 112,00 + `utils` 13,06; sonra `index` 85,13 + `queries` 29,71 + `utils` 11,99 (Rollup, şeridin
+  de kullandığı sorgu katmanını ortak parçaya ayırdı). Şerit 2,42 kB, özet 2,09 kB; yalnız gerektiğinde iner.
+- **Testler:** vitest 614 (şerit 13, özet 12, eskitme kuralları, bağlantılı bildirim, Home'da şerit 4);
+  Playwright 25 (`library.spec.ts`'e üçüncü senaryo, giriş bütçesi değişmedi: 10); `e2e-live`'a salt
+  okunur `reading-summary.spec.ts` (yerel yığına karşı koşuldu).
+
 ## ✅ Kabul kriterleri
 
 Issue [#175](https://github.com/mtgezgin/BookHub/issues/175)'teki 12 kriter. Eşleme:

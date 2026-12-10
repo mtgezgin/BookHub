@@ -20,7 +20,7 @@
 import type {
   AdminBook, AdminBookDetail, Author, AuthorRef, Book, BookDetail, BookStatus, Comment, Genre, LibraryItem, LibraryStatus, Literature,
   LiteratureAuthor, MyRating,
-  NewBook, Page, PublicReview, RatingSummary, ReadingLogDates, ReadingPatch, Review, ReviewDraft, Session, Shelf,
+  NewBook, Page, PublicReview, RatingSummary, ReadingLogDates, ReadingPatch, ReadingStats, Review, ReviewDraft, Session, Shelf,
   ShelfCommand, TopRated, User,
 } from "./types";
 
@@ -422,6 +422,8 @@ export const api = {
   libraryStatuses: (ids: number[]) =>
     request<{ statuses: Record<string, LibraryStatus> }>("GET", `/api/me/library/statuses${qs({ book_ids: ids.join(",") })}`),
   removeFromLibrary: (id: number) => request<unknown>("DELETE", `/api/me/library/${id}`),
+  // Okuma özeti (Faz 20). Yıl zorunlu: "bu yıl"ı sunucunun saati değil tarayıcı söyler (lib/day.ts).
+  readingStats: (year: number) => request<ReadingStats>("GET", `/api/me/reading-stats${qs({ year })}`),
 
   // Raf (Faz 17A-1): her uç güncel rafı döner. Gövdesiz komut GÖVDESİZ gider (sunucu varsayılanları
   // uygular); `{}` göndermek de aynı sonucu verirdi, ama "tek tık" isteği böyle ağda da tek tık görünür.
