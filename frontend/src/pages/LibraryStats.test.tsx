@@ -64,7 +64,7 @@ async function mount(path = "/library/stats") {
   return { el, search: () => loc.search };
 }
 const yearChip = (el: HTMLElement, year: number) =>
-  Array.from(el.querySelectorAll<HTMLButtonElement>('[role=group][aria-label="Yıl"] button')).find((b) => b.textContent === String(year))!;
+  Array.from(el.querySelectorAll<HTMLButtonElement>('fieldset[aria-label="Yıl"] button')).find((b) => b.textContent === String(year))!;
 const figures = (el: HTMLElement) =>
   Object.fromEntries(Array.from(el.querySelectorAll("dl > div")).map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent]));
 

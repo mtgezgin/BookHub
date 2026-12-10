@@ -50,18 +50,20 @@ export function LibraryStats() {
       <section className="mb-8 flex flex-col gap-4">
         <h1 className="text-3xl font-semibold sm:text-4xl">Kitaplığım</h1>
         <LibraryTabs />
-        <div role="group" aria-label="Yıl" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {/* <fieldset>: düğme grubunun HTML'deki kendi öğesi (örtük role="group"). min-w-0: fieldset'in
+            varsayılan en küçük genişliği içeriği kadardır, yatay kaydırma çalışmazdı. */}
+        <fieldset aria-label="Yıl" className="-mx-1 flex min-w-0 gap-2 overflow-x-auto px-1 pb-1">
           {years.map((y) => <Chip key={y} active={y === year} onClick={() => selectYear(y)}>{y}</Chip>)}
-        </div>
+        </fieldset>
       </section>
 
       <ErrorBox error={stats.error} className="mb-6" />
 
       {!data && !stats.error && (
-        <div role="status" aria-label="Okuma özeti yükleniyor" className="flex flex-col gap-4">
+        <output aria-label="Okuma özeti yükleniyor" className="flex flex-col gap-4">
           <Skeleton className="h-20 w-full max-w-md" />
           <Skeleton className="h-40 w-full" />
-        </div>
+        </output>
       )}
 
       {data && (

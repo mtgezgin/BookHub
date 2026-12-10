@@ -47,9 +47,10 @@ export function ReadingNow({ userId }: Readonly<{ userId: number }>) {
       <ErrorBox error={library.error} />
 
       {!page && !library.error && (
-        <div role="status" aria-label="Okudukların yükleniyor" className="flex gap-4">
+        // <output>: durum bildiriminin HTML'deki kendi öğesi (örtük role="status"; App.tsx'teki gibi).
+        <output aria-label="Okudukların yükleniyor" className="flex gap-4">
           <Skeleton className="h-28 w-full max-w-md" />
-        </div>
+        </output>
       )}
 
       {page?.items.length === 0 && (

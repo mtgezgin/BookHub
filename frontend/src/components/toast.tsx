@@ -39,9 +39,9 @@ export function ToastProvider({ children }: Readonly<{ children: ReactNode }>) {
   }, []);
 
   const notify = useCallback<Notify>(
-    (message, variant = "success", link) => {
+    (message, variant, link) => {
       const id = ++nextId.current;
-      setToasts((all) => [...all.slice(-2), { id, message, variant, link }]); // en çok 3 tane
+      setToasts((all) => [...all.slice(-2), { id, message, variant: variant ?? "success", link }]); // en çok 3 tane
       timers.current.set(id, setTimeout(() => dismiss(id), DURATION_MS));
     },
     [dismiss],
