@@ -5,6 +5,8 @@
 # (frontend/e2e-live/author.spec.ts); hesap kullanmaz, canlıya hiçbir şey yazmaz.
 # Üçüncüsü de salt okunur (Faz 19B): ziyaretçi edebiyatlar listesinden bir edebiyata, oradan yazara gidip
 # döner (frontend/e2e-live/literature.spec.ts).
+# Dördüncüsü de salt okunur (Faz 20): girişsiz ziyaretçi okuma özeti adresinden giriş sayfasına yönlenir,
+# ana sayfada "Şu an okuyorum" şeridi çizilmez (frontend/e2e-live/reading-summary.spec.ts).
 #
 # NEDEN: yayından sonraki doğrulamada bu iki şey tek oturumla görülemiyor (kendi incelemende okur kipi
 # ve "gizle" düğmesi yok); her yayında iki hesapla elle bakmak da yapılmıyordu. Kullanıcı kararı

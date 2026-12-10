@@ -34,7 +34,7 @@
 //   resilience.spec                       | 0  (hatalar tarayıcıda taklit edilir; 1 çerezsiz /refresh)
 //   rating-comment.spec (puan + inceleme) | 1  (iki senaryo tek girişi paylaşır; yönetici doğrudan API'den)
 //   moderation.spec                       | 2  (okur + admin)
-//   library.spec (kitaplık + okuma)       | 1  (iki senaryo tek girişi paylaşır; ikinci sekme çerezle)
+//   library.spec (kitaplık + okuma + özet)| 1  (üç senaryo tek girişi paylaşır; ikinci sekme çerezle)
 //   -------------------------------------|-----------------------------
 //   KARARLI HÂL                           | 10
 //   + CI'da bir yeniden deneme (auth-flow) | 14

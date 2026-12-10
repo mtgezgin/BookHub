@@ -1,7 +1,8 @@
 import { Search, SearchX } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useBooks, useGenres, useTopRated } from "../api/queries";
+import { useAuth } from "../auth/AuthContext";
 import { BookCard } from "../components/BookCard";
 import { BookCover } from "../components/BookCover";
 import { ErrorBox, PageTitle } from "../components/common";
@@ -18,6 +19,10 @@ import { cn } from "../lib/utils";
 
 const PAGE = 12;
 const SEARCH_DELAY_MS = 300;
+
+// "Şu an okuyorum" şeridi (Faz 20) yalnız giriş yapmış okura çizilir ve kitaplık kancalarını getirir:
+// ayrı parça, ziyaretçi indirmez (Kitaplığım ile aynı gerekçe; api/libraryQueries.ts başındaki not).
+const ReadingNow = lazy(() => import("../components/ReadingNow").then((m) => ({ default: m.ReadingNow })));
 
 type Sort = "" | "rating" | "newest";
 
@@ -61,6 +66,7 @@ export function Home() {
   const offset = asOffset(params.get("offset"));
 
   const [search, setSearch] = useState(q);
+  const { user } = useAuth();
 
   // Sunucu verisi üç sorgudan gelir (Faz 16d adım 2–4; kancalar api/queries.ts'te). Eskiden burada üç
   // useState, iki useEffect ve elle bir "current" bayrağı vardı.
@@ -159,6 +165,14 @@ export function Home() {
   return (
     <div>
       <PageTitle />
+      {/* Kişisel ana sayfa (Faz 20, K1): okurun kaldığı kitaplar en üstte. Arama ya da süzgeç varken ve
+          sonraki sayfalarda çizilmez: okur o anda katalogda bir şey arıyor. fallback null: parça gelene
+          kadar yer tutucu yok; şerit kendi yükleme durumunu çizer. */}
+      {user && !filtered && offset === 0 && (
+        <Suspense fallback={null}>
+          <ReadingNow userId={user.id} />
+        </Suspense>
+      )}
       <section className="mb-10 rounded-2xl border bg-card px-5 py-8 shadow-sm sm:px-10 sm:py-10">
         <h1 className="text-3xl font-semibold sm:text-4xl">Bir sonraki kitabını bul</h1>
         <p className="mt-2 max-w-xl text-muted-foreground">Klasiklerden bilim kurguya; okurların puanları ve yorumlarıyla.</p>

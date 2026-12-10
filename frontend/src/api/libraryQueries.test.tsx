@@ -10,7 +10,7 @@ vi.mock("./client", async (importOriginal) => ({
 
 import { api, ApiError } from "./client";
 import {
-  useDeleteReadingLog, useRemoveFromLibrary, useShelf, useShelfCommand, useUpdateReading,
+  useDeleteReadingLog, useReadingStats, useRemoveFromLibrary, useShelf, useShelfCommand, useUpdateReading,
   useUpdateReadingLog,
 } from "./libraryQueries";
 import { queryKeys, useRateBook } from "./queries";
@@ -28,6 +28,8 @@ const LIST = queryKeys.library(7, { limit: 12, offset: 0 });
 const BADGES = queryKeys.libraryStatuses(7, "3,4");
 const OTHER_USER = queryKeys.library(8, { limit: 12, offset: 0 });
 const CATALOG = queryKeys.books({ limit: 20 });
+const STATS = queryKeys.readingStats(7, 2026);
+const OTHER_STATS = queryKeys.readingStats(8, 2026);
 
 // Önbelleğe ekranda olmayan (gözlemcisiz) kayıtlar koyar: kullanıcı 7'nin listesi ve rozetleri, kullanıcı
 // 8'in listesi, katalog.
@@ -37,6 +39,9 @@ function seeded() {
   client.setQueryData(BADGES, { statuses: {} });
   client.setQueryData(OTHER_USER, EMPTY_PAGE);
   client.setQueryData(CATALOG, { items: [], total: 0, limit: 20, offset: 0 });
+  // Okuma özeti (Faz 20): kullanıcı 7'nin ve 8'in aynı yılı.
+  client.setQueryData(STATS, { year: 2026 });
+  client.setQueryData(OTHER_STATS, { year: 2026 });
   return client;
 }
 const invalidated = (client: QueryClient, key: readonly unknown[]) => client.getQueryState(key)!.isInvalidated;
@@ -133,6 +138,9 @@ describe("raf", () => {
     expect(invalidated(client, BADGES)).toBe(true);
     expect(invalidated(client, OTHER_USER)).toBe(false);
     expect(invalidated(client, CATALOG)).toBe(false);
+    // Bitirme geçmişe biten bir okuma yazar: okurun özeti eskir, başkasınınki değil (Faz 20).
+    expect(invalidated(client, STATS)).toBe(true);
+    expect(invalidated(client, OTHER_STATS)).toBe(false);
   });
 
   it("ilerleme düzeltmesi yalnız Kitaplığım listesini eskitir (durum değişmez, rozetler aynı)", async () => {
@@ -145,6 +153,32 @@ describe("raf", () => {
     expect(client.getQueryData<Shelf>(SHELF)!.entry!.reading!.progress).toBe(42);
     expect(invalidated(client, LIST)).toBe(true);
     expect(invalidated(client, BADGES)).toBe(false);
+    expect(invalidated(client, STATS)).toBe(false); // süren okuma özete girmez
+  });
+
+  it("geçmişte gün düzeltmek ve silmek okuma özetini eskitir", async () => {
+    const withLog = { ...shelfAt(1), log: [] };
+    stub({ updateReadingLog: async () => withLog, deleteReadingLog: async () => withLog });
+    for (const run of [
+      (h: { dates: ReturnType<typeof useUpdateReadingLog>; del: ReturnType<typeof useDeleteReadingLog> }) => h.dates.mutateAsync({ logId: 9, dates: { ended_on: "2026-11-12" } }),
+      (h: { dates: ReturnType<typeof useUpdateReadingLog>; del: ReturnType<typeof useDeleteReadingLog> }) => h.del.mutateAsync(9),
+    ]) {
+      const client = seededShelf();
+      const hook = mountHook(() => ({ dates: useUpdateReadingLog(7, 3), del: useDeleteReadingLog(7, 3) }), client);
+      await act(async () => {
+        await run(hook.current!);
+      });
+      expect(invalidated(client, STATS)).toBe(true);
+      expect(invalidated(client, OTHER_STATS)).toBe(false);
+    }
+  });
+
+  it("girişsiz kullanıcıda okuma özeti sorulmaz", async () => {
+    const readingStats = vi.fn(async () => ({ year: 2026 }));
+    stub({ readingStats });
+    mountHook(() => useReadingStats(undefined, 2026), testQueryClient());
+    await act(async () => {});
+    expect(readingStats).not.toHaveBeenCalled();
   });
 
   it("geçmiş değişiklikleri yalnız rafı yazar; liste ve rozetler eskimez", async () => {

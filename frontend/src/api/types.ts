@@ -219,6 +219,39 @@ export interface LibraryItem {
   unit: ProgressUnit | null;
   progress: number | null;
   total_pages: number | null;
+  /** Rafın sürümü; yalnız READING'de dolu. Ana sayfadaki hızlı ilerleme (Faz 20) updateReading'e geri gönderir. */
+  version: number | null;
+}
+
+/*
+ * OKUMA ÖZETİ (Faz 20). Kaynak: backend/cmd/api/reading_stats.go. Özet sunucuda saklanmaz, her istekte
+ * okuma geçmişinden türetilir; günler raftaki gibi saatsiz takvim günüdür (lib/day.ts).
+ */
+
+/** O yıl biten bir okuma. in_catalog false = kitap katalogdan kalkmış: sayılır, sayfasına bağlantı verilmez. */
+export interface FinishedReading {
+  log_id: number;
+  ended_on: string;
+  started_on: string | null;
+  in_catalog: boolean;
+  book: Pick<Book, "id" | "title" | "slug" | "author" | "cover_url">;
+}
+
+export interface ReadingStats {
+  year: number;
+  /** Biten okumalar; aynı kitabın tekrar okunması ayrı sayılır. */
+  finished_count: number;
+  /** Aynı okumalardaki farklı kitaplar. */
+  distinct_books: number;
+  /** Her zaman 12 eleman, Ocak → Aralık; toplamı finished_count. */
+  by_month: number[];
+  /** Bitiş günü bilinmeyen biten okumalar: yıla bağlanamaz, bütün zamanların sayısı. */
+  undated_finished_count: number;
+  /** Bitiş günü bilinen okuması olan yıllar, yeniden eskiye. */
+  years: number[];
+  items: FinishedReading[];
+  /** Liste sunucunun tavanında kesildi; sayılar yine tamdır. */
+  items_truncated: boolean;
 }
 
 /*

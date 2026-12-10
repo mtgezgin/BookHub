@@ -57,9 +57,14 @@ export function UserMenu({ user, onLogout }: Readonly<{ user: User; onLogout: ()
         className="gap-2 px-1.5"
         onClick={() => setOpen((o) => !o)}
       >
-        <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-accent font-serif text-sm font-semibold text-accent-foreground">
-          {initialOf(user.display_name)}
-        </span>
+        {/* Baş harf süs: CSS içeriği olarak çizilir (before:), DOM metni değil. DOM'da dursaydı düğmenin
+            GÖRÜNEN metni "E E2E Okur" olur, erişilebilir adın ("Hesap menüsü: E2E Okur") içinde geçmezdi
+            (WCAG 2.5.3, axe label-content-name-mismatch; sesle kontrol görünen metni söyler). */}
+        <span
+          aria-hidden="true"
+          data-initial={initialOf(user.display_name)}
+          className="grid size-7 place-items-center rounded-full bg-accent font-serif text-sm font-semibold text-accent-foreground before:content-[attr(data-initial)]"
+        />
         <span className="hidden max-w-32 truncate sm:inline">{user.display_name}</span>
         <ChevronDown aria-hidden="true" className={cn("transition-transform", open && "rotate-180")} />
       </Button>

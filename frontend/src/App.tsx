@@ -23,6 +23,8 @@ import { Suggest } from "./pages/Suggest";
 const Moderation = lazy(() => import("./pages/admin/Moderation").then((m) => ({ default: m.Moderation })));
 // Kitaplığım da yalnız giriş yapmış okura gerekiyor ve Radix diyaloğunu getiriyor: aynı gerekçeyle ayrı parça.
 const Library = lazy(() => import("./pages/Library").then((m) => ({ default: m.Library })));
+// Okuma özeti (Faz 20) Kitaplığım'ın ikinci görünümü; aynı gerekçeyle ayrı parça.
+const LibraryStats = lazy(() => import("./pages/LibraryStats").then((m) => ({ default: m.LibraryStats })));
 
 /**
  * Rota koruması YALNIZCA kullanıcı deneyimi içindir (girişsiz kullanıcıyı login'e yönlendirir).
@@ -111,6 +113,7 @@ export function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/library" element={<RequireRole><Suspense fallback={<p className="text-muted-foreground">Yükleniyor…</p>}><Library /></Suspense></RequireRole>} />
+          <Route path="/library/stats" element={<RequireRole><Suspense fallback={<p className="text-muted-foreground">Yükleniyor…</p>}><LibraryStats /></Suspense></RequireRole>} />
           <Route path="/suggest" element={<RequireRole><Suggest /></RequireRole>} />
           <Route path="/account" element={<RequireRole><Account /></RequireRole>} />
           <Route path="/admin" element={<RequireRole role="ADMIN"><Suspense fallback={<p className="text-muted-foreground">Yükleniyor…</p>}><Moderation /></Suspense></RequireRole>} />
