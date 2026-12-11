@@ -106,7 +106,7 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    [spec](phases/phase-19-authors-literatures.md)). Vitrin tamam (README, meta açıklama, GitHub;
    2026-12-09, PR #173). Okuma özeti ve kişisel ana sayfa canlıda (Faz 20, 2026-12-10,
    [#175](https://github.com/mtgezgin/BookHub/issues/175), [spec](phases/phase-20-reading-summary.md); issue
-   kabul kriterlerine canlıda elle bakılınca kapanır). Sıradaki: özel alan adı kararı, sonra bağlantı önizlemesi ile arama motoru görünürlüğü
+   2026-12-11'de kapandı: girişli akış ve klavye adımı Live check'in okur senaryosuyla doğrulandı). Sıradaki: özel alan adı kararı, sonra bağlantı önizlemesi ile arama motoru görünürlüğü
    (SOC-04, VIS-01) → katalog büyütme (CAT-06) ve demo incelemeleri → 17D, zengin metinli yorumlar
    ([#146](https://github.com/mtgezgin/BookHub/issues/146), spec onaylı) → notlar ve alıntılar.
 3. **Teknik hat, parti dışında (zamanı açık):** CodeQL ve SonarCloud'da test kapsamı (CI öğrenme adımları),
