@@ -115,8 +115,13 @@ yazılır — kuralın "neden"i silinmesin.
   Tek istisna **Live check** iş akışıdır ([live-check.yml](.github/workflows/live-check.yml),
   `frontend/e2e-live/`; kullanıcı kararı, 2026-11-28: demo aşamasında yayın doğrulaması otomatik):
   her koşu rastgele parolalı geçici bir okur ve yönetici açar, bitince ikisini de siler
-  (`scripts/live-check.sh`); geriye yalnız audit satırı kalır. `e2e-live/`'a kendi verisini silmeyen
-  bir senaryo eklenmez. Gerçek kullanıcılar gelince bu istisna yeniden değerlendirilir.
+  (`scripts/live-check.sh`); geriye yalnız audit satırı kalır. Girişli doğrulama da buradan yapılır
+  (kullanıcı kararı, 2026-12-11): okurun ve yöneticinin akışları bu iki geçici hesapla, ayrı senaryolarda
+  sınanır; canlıda elle "bir bak" adımı bırakılmaz. `e2e-live/`'a **kalıcı kayıt bırakan** bir senaryo
+  eklenmez: senaryo yazdığını kendi siler ya da yazdığı satır hesapla birlikte silinir (`users`'a
+  `ON DELETE CASCADE`). Yöneticinin kataloğa yazan işlemleri (yazar, edebiyat, kitap, öneri onayı)
+  hesapla silinmez; bunlar canlıda sınanmaz, yerel E2E'de sınanır, canlıda gerekirse kullanıcı elle
+  yapar. Gerçek kullanıcılar gelince bu istisna yeniden değerlendirilir.
 - Lokal: `make app-up` (http://localhost:3000), kapatmak `make down`. Testler: `make test`,
   `make test-db`, `make web-test`, `make e2e`.
 
