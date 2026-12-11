@@ -800,6 +800,28 @@ Kod okunarak; "(ölçüldü)" yazanlar dışında ayrıca denenmedi.
 4. **Yayın güveni:** F22, F23 ve F38.
 5. **Arayüz:** F33 ve F34; F40'taki maddeler ilgili ekrana dokunulduğunda.
 
+## F41 — Girişli akışlar canlıda elle doğrulanıyor
+
+**Öncelik:** Orta · Yayın · 11 Aralık 2026 · [#180](https://github.com/mtgezgin/BookHub/issues/180)
+
+**Kaynaklar:** [.github/workflows/live-check.yml](../.github/workflows/live-check.yml), [frontend/e2e-live/](../frontend/e2e-live/), [PROCESS.md](PROCESS.md) §6.
+
+Live check her yayında geçici bir okur ve yönetici açıyor, ama bu hesaplarla yalnız inceleme akışı sınanıyor. Öteki girişli akışlar (kitaplık, okuma, özet, yönetici ekranları) için PROCESS §6'daki "değişen akış canlıda bir kez denendi" maddesi kullanıcıya kalıyor; klavye ve odak adımı da elle.
+
+**Etki:** Her fazın sonunda issue, kullanıcının canlıda elle bakmasını bekliyor (Faz 20, #175). Elle bakış tekrarlanmıyor: sonraki yayınlarda aynı akışın bozulduğunu gören bir şey yok.
+
+**Öneri (kullanıcı kararı, 11 Aralık 2026):** Girişli doğrulama otomatik; okur ve yönetici ayrı senaryolarda. Canlıda kalıcı kayıt bırakılmaz: okurun yazdıkları hesapla birlikte silinir; yönetici canlıda yalnız salt okunur ekranlara, rol sınırına ve geri alınabilen işlemlere bakar. Kataloğa yazan yönetici işlemleri yerel E2E'de sınanır, canlıda gerekirse kullanıcı elle yapar.
+
+**Kabul kriteri:** Bir fazın girişli kabul kriterleri Live check'in yeşiliyle kapanır; odak göstergesi kaldırılmış bir derlemede okur senaryosu kırmızı biter.
+
+```text
+Durum: Çalışılıyor
+Çözüm özeti: 1. adım okur senaryosu (frontend/e2e-live/reader.spec.ts): şerit, klavyeyle ilerleme ve bitirme, özet, Hesabım. 2. adım yönetici senaryosu (ayrı PR).
+Commit / PR:
+Doğrulama ve sonuç: Yerel yığına karşı geçici hesaplarla geçti (11 Aralık 2026). Odak göstergeleri CSS ile kapatılınca "ilerleme alanı: klavye odağı görünür olmalı" ile düştü.
+Kalan risk veya erteleme gerekçesi: Yönetici senaryosu yazılmadı. Canlı kontrol trace ve ekran görüntüsü tutmaz (çerez ve parola taşırlar); düşen koşu satır raporundan okunur.
+```
+
 ## Korunması gereken iyi tasarım kararları
 
 | Desen / yaklaşım | Değerlendirme |

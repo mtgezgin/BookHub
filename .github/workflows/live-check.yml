@@ -7,6 +7,9 @@
 # döner (frontend/e2e-live/literature.spec.ts).
 # Dördüncüsü de salt okunur (Faz 20): girişsiz ziyaretçi okuma özeti adresinden giriş sayfasına yönlenir,
 # ana sayfada "Şu an okuyorum" şeridi çizilmez (frontend/e2e-live/reading-summary.spec.ts).
+# Beşincisi GİRİŞLİ okur (kullanıcı kararı, 2026-12-11): geçici okur şeritte klavyeyle ilerler ve bitirir,
+# okuma özetinde sayı bir artar (frontend/e2e-live/reader.spec.ts). Kitaplık ve okuma satırları okurun
+# hesabıyla birlikte silinir; audit'e satır düşmez.
 #
 # NEDEN: yayından sonraki doğrulamada bu iki şey tek oturumla görülemiyor (kendi incelemende okur kipi
 # ve "gizle" düğmesi yok); her yayında iki hesapla elle bakmak da yapılmıyordu. Kullanıcı kararı

@@ -1,8 +1,9 @@
 // playwright.live.config.ts — YAYINDAKİ siteye karşı koşan dar kontrol (e2e-live/).
 //
 // NEDEN ayrı yapılandırma: `npm run e2e` (playwright.config.ts) test verisi bırakır ve canlıya karşı
-// çalıştırılmaz (CLAUDE.md). Buradaki tek senaryo o kuralın yazılı istisnasıdır: geçici iki hesapla
-// koşar (scripts/live-check.sh açar ve siler), yazdığı tek incelemeyi kendi siler.
+// çalıştırılmaz (CLAUDE.md). Buradaki senaryolar o kuralın yazılı istisnasıdır: ya hiçbir şey yazmazlar
+// ya da geçici iki hesapla koşarlar (scripts/live-check.sh açar ve siler) ve canlıda kalıcı kayıt
+// bırakmazlar (yazdığını kendi siler ya da satır hesapla birlikte silinir).
 // Çalıştıran: .github/workflows/live-check.yml (`npm run e2e:live`).
 import { defineConfig } from "@playwright/test";
 
@@ -12,12 +13,12 @@ export default defineConfig({
   testDir: "./e2e-live",
   // globalSetup YOK: hesapları iş akışı açar (scripts/live-check.sh).
 
-  // Tek senaryo, tek worker.
+  // Tek worker: senaryolar sırayla koşar, canlıya aynı anda tek oturum yazar.
   workers: 1,
   fullyParallel: false,
   forbidOnly: true,
 
-  // Yeniden deneme YOK: her deneme iki giriş ve audit'e yeni satırlar demek. Kırmızı koşu elle yeniden
+  // Yeniden deneme YOK: her deneme yeni girişler ve audit'e yeni satırlar demek. Kırmızı koşu elle yeniden
   // başlatılır.
   retries: 0,
 

@@ -20,7 +20,10 @@ if (url.protocol !== "https:" && url.hostname !== "localhost") {
   throw new Error(`LIVE_BASE_URL https olmalı (yerel deneme için yalnız http://localhost): ${url.origin}`);
 }
 
-/** İncelemenin yazılıp silineceği kitabın sayfası. Canlıda 1 = demo katalogdaki ilk kitap. */
+/**
+ * İncelemenin yazılıp silineceği, okurun okuyup bitireceği kitabın sayfası. Canlıda 1 = demo katalogdaki
+ * ilk kitap. Sayfa sayısı olan bir kitap olmalı (reader.spec.ts ilerlemeyi sayfayla girer).
+ */
 export const BOOK_PATH = process.env.LIVE_BOOK_PATH ?? "/books/1";
 
 /** Koşu kimliği: incelemenin ve gizleme gerekçesinin içinde yer alır; audit kaydında koşu bulunabilsin. */

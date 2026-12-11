@@ -213,12 +213,16 @@ Yalnız okuma yapan kontroller. `make smoke` ve `make e2e` canlıya karşı **ç
       yeni migration uygulandıysa eski kod yeni şemayla çalışıyordur.
 - [ ] Northflank'ta `api` ve `web` **Running**, yeniden başlatma yok.
 - [ ] Ana sayfa açılıyor; katalog ve "En iyiler" geliyor.
-- [ ] Değişen akış canlıda bir kez denendi (ör. giriş + F5'te oturumun kalması).
+- [ ] Değişen akış canlıda denendi: girişli akışın `frontend/e2e-live/`'da senaryosu var (okur ya da
+      yönetici) ve Live check onu yeşil geçti. Elle bakmak yalnız senaryoya dökülemeyen işler için
+      (ör. yöneticinin kataloğa yazan işlemleri; canlıda otomatik sınanmaz, [CLAUDE.md](../CLAUDE.md)).
 - [ ] **Live check** yeşil (elle: `gh workflow run live-check.yml`, sonuç `gh run watch`).
       Kurulum gerektirmez: her koşu
       rastgele parolalı geçici bir okur ve yönetici açar, inceleme yazar, ziyaretçi olarak spoiler
       parçasına bakar, gizler, geri açar, siler ve iki hesabı da siler; geriye yalnız audit satırı
-      kalır. Ayrıca ziyaretçi olarak bir kitaptan yazar sayfasına gidip döner (salt okunur). Her yayından
+      kalır. Okur ayrıca ana sayfadaki şeritte klavyeyle ilerler, kitabı bitirir ve okuma özetinde
+      sayının arttığını görür (satırlar hesapla birlikte silinir). Ziyaretçi senaryoları salt okunur
+      (yazar, edebiyat, girişsiz okuma özeti). Her yayından
       sonra kendiliğinden koşar: Deploy'un Verify live işi başarıyla bittiyse başlar, yani eski sürümü
       sınamaz. Elle de başlatılabilir.
 - [ ] `api` loglarında yayından sonra yeni `ERROR` satırı yok (Northflank → api → Logs).
