@@ -1,8 +1,8 @@
 # Faz 20 — Okuma özeti ve kişisel ana sayfa
 
 > Durum: ✅ **Canlıda (2026-12-10).** Backend PR [#177](https://github.com/mtgezgin/BookHub/pull/177), arayüz PR
-> [#178](https://github.com/mtgezgin/BookHub/pull/178). Issue, kabul kriterlerine canlıda elle bakılınca kapanır
-> (girişli akış ve klavye adımı).
+> [#178](https://github.com/mtgezgin/BookHub/pull/178). Issue kapandı (2026-12-11): girişli akış ve
+> klavye adımı canlıda Live check'in okur senaryosuyla doğrulandı (PR [#181](https://github.com/mtgezgin/BookHub/pull/181)).
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) STATS-01, SOC-01'in kişisel ana
 > sayfa yarısı · Issue: [#175](https://github.com/mtgezgin/BookHub/issues/175) · İlgili:
 > [phase-17](phase-17-reading-reviews.md) (okuma takibi, `reading_log`, sürüm numarası),
@@ -260,7 +260,9 @@ kriterleri canlıda doğrulanınca elle kapatılır.
 - **Yayın (2026-12-10):** PR [#178](https://github.com/mtgezgin/BookHub/pull/178), merge `475cd4d`. Sonar'ın
   yeni koddaki dört bulgusu merge'den önce giderildi (`<output>`, `<fieldset>`, `toast` varsayılanı). Deploy
   ve Live check yeşil (yeni salt okunur senaryo dahil); canlıda `/library/stats` 200, sürüm `475cd4d`.
-  Canlıda girişli akış otomatik sınanmaz (okuma verisi yazılmıyor); elle bakılır.
+  Canlıda girişli akış o gün otomatik sınanmıyordu. 2026-12-11'den beri sınanıyor: Live check'in geçici
+  okuru şeritte klavyeyle ilerler ve bitirir, özette sayı bir artar (`frontend/e2e-live/reader.spec.ts`,
+  PR #181; satırlar hesapla birlikte silinir). İlk canlı koşu yeşil (sürüm `d1e70ac`).
 
 ## ✅ Kabul kriterleri
 
@@ -273,7 +275,7 @@ Issue [#175](https://github.com/mtgezgin/BookHub/issues/175)'teki 12 kriter. Eş
 | 7, 8, 9 (sayma kuralları) | Go entegrasyon testleri |
 | 10 (gizlilik) | Go birim ve entegrasyon testleri, `make smoke`, canlıda 401 |
 | 11 (boş durum) | vitest |
-| 12 (erişilebilirlik) | Playwright + axe; klavye adımı elle |
+| 12 (erişilebilirlik) | Playwright + axe; klavye adımı canlıda `e2e-live/reader.spec.ts` (2026-12-11) |
 
 ## ⚠️ Riskler
 
