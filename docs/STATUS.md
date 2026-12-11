@@ -26,6 +26,8 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
   (PR #112, 2026-11-22); şifreli yedek canlıda (PR #101, 2026-11-23).
 - **Canlı izleme:** her yayında Deploy'un **Verify live** işi iki servisin `release`'teki commit'i
   bildirmesini bekler ve **Live check** ardından kendiliğinden koşar (REVIEW_FEEDBACK F22, 2026-12-05);
+  Live check girişli akışları da geçici bir okur ve yöneticiyle sınar (okuma şeridi ve özet, inceleme,
+  moderasyon ekranı, rol sınırı; F41, [#180](https://github.com/mtgezgin/BookHub/issues/180), 2026-12-11);
   günde bir erişilebilirlik (`uptime.yml`, #63; GitHub koşuyu saatlerce geç başlatabiliyor), haftalık
   imaj taraması (`scan.yml`, #48), her PR'da bağımlılık incelemesi. Süreli Trivy istisnası yok
   ([#106](https://github.com/mtgezgin/BookHub/issues/106)). Northflank sağlık kontrolleri
