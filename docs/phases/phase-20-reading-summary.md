@@ -1,6 +1,8 @@
 # Faz 20 — Okuma özeti ve kişisel ana sayfa
 
-> Durum: 📝 **Spec onaylandı (2026-12-10).** PR 1 (backend) yazılıyor.
+> Durum: ✅ **Canlıda (2026-12-10).** Backend PR [#177](https://github.com/mtgezgin/BookHub/pull/177), arayüz PR
+> [#178](https://github.com/mtgezgin/BookHub/pull/178). Issue, kabul kriterlerine canlıda elle bakılınca kapanır
+> (girişli akış ve klavye adımı).
 > [ROADMAP](../ROADMAP.md) · Backlog: [FEATURE_REQUESTS](../FEATURE_REQUESTS.md) STATS-01, SOC-01'in kişisel ana
 > sayfa yarısı · Issue: [#175](https://github.com/mtgezgin/BookHub/issues/175) · İlgili:
 > [phase-17](phase-17-reading-reviews.md) (okuma takibi, `reading_log`, sürüm numarası),
@@ -255,6 +257,10 @@ kriterleri canlıda doğrulanınca elle kapatılır.
 - **Testler:** vitest 614 (şerit 13, özet 12, eskitme kuralları, bağlantılı bildirim, Home'da şerit 4);
   Playwright 25 (`library.spec.ts`'e üçüncü senaryo, giriş bütçesi değişmedi: 10); `e2e-live`'a salt
   okunur `reading-summary.spec.ts` (yerel yığına karşı koşuldu).
+- **Yayın (2026-12-10):** PR [#178](https://github.com/mtgezgin/BookHub/pull/178), merge `475cd4d`. Sonar'ın
+  yeni koddaki dört bulgusu merge'den önce giderildi (`<output>`, `<fieldset>`, `toast` varsayılanı). Deploy
+  ve Live check yeşil (yeni salt okunur senaryo dahil); canlıda `/library/stats` 200, sürüm `475cd4d`.
+  Canlıda girişli akış otomatik sınanmaz (okuma verisi yazılmıyor); elle bakılır.
 
 ## ✅ Kabul kriterleri
 

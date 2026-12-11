@@ -86,6 +86,7 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 | 19A | Yazar kaydı (genişletme): `authors`, `author_names`, `book_authors` (migration 0021), yazar sayfası, kitapta yazar bağlantıları, moderasyonda yazar çözme | ✅ (canlı 2026-12-02, #144) |
 | 19B | Edebiyatlar: `literatures`, `authors.literature_id` (migration 0022), demo verisi (0023: 12 edebiyat, 33 yazar), okuma ve yönetici uçları; arayüz (liste, edebiyat sayfası, yazar ve kitap sayfasından bağlantı) | ✅ (backend canlı 2026-12-03, #151; arayüz canlı 2026-12-07, #168) |
 | 19C | Daraltma: yayındaki kitabın yazar kaydı veritabanı kuralı (migration 0024, ertelenmiş kısıt tetikleyicileri); yönetici kitap uçları yalnız `author_ids` alır | ✅ (canlı 2026-12-08, #170) |
+| 20 | Okuma özeti ve kişisel ana sayfa: `GET /api/me/reading-stats` (yıllık sayılar, aylara göre dağılım, o yıl bitenler), Kitaplığım'da "Özet" sekmesi, ana sayfada "Şu an okuyorum" şeridi (hızlı ilerleme, bitirme). Migration yok | ✅ (backend canlı 2026-12-10, #177; arayüz canlı 2026-12-10, #178) |
 
 Bir fazın uçları, kararları, ölçümleri ve commit'leri kendi belgesinde: [phases/](phases/).
 MVP tanımı `backend/scripts/mvp_smoke.sh` ile doğrulanır (30 kontrol).
@@ -103,8 +104,9 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    `web` → `/healthz`; readiness ve liveness, HTTP, port 8080); dördü de geçiyor. Partide açık iş kalmadı.
 2. **Ürün hattı (sürüyor; sıra 2026-12-08'de değişti, [ROADMAP](ROADMAP.md) § Kararlar):** yazarlar ve edebiyatlar tamam (19A–19C canlıda,
    [spec](phases/phase-19-authors-literatures.md)). Vitrin tamam (README, meta açıklama, GitHub;
-   2026-12-09, PR #173). Sıradaki: okuma özeti ve kişisel ana sayfa (Faz 20,
-   [#175](https://github.com/mtgezgin/BookHub/issues/175), [spec](phases/phase-20-reading-summary.md) onaylandı, 2026-12-10) → özel alan adı kararı, sonra bağlantı önizlemesi ile arama motoru görünürlüğü
+   2026-12-09, PR #173). Okuma özeti ve kişisel ana sayfa canlıda (Faz 20, 2026-12-10,
+   [#175](https://github.com/mtgezgin/BookHub/issues/175), [spec](phases/phase-20-reading-summary.md); issue
+   kabul kriterlerine canlıda elle bakılınca kapanır). Sıradaki: özel alan adı kararı, sonra bağlantı önizlemesi ile arama motoru görünürlüğü
    (SOC-04, VIS-01) → katalog büyütme (CAT-06) ve demo incelemeleri → 17D, zengin metinli yorumlar
    ([#146](https://github.com/mtgezgin/BookHub/issues/146), spec onaylı) → notlar ve alıntılar.
 3. **Teknik hat, parti dışında (zamanı açık):** CodeQL ve SonarCloud'da test kapsamı (CI öğrenme adımları),
