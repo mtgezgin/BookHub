@@ -815,10 +815,10 @@ Live check her yayında geçici bir okur ve yönetici açıyor, ama bu hesaplarl
 **Kabul kriteri:** Bir fazın girişli kabul kriterleri Live check'in yeşiliyle kapanır; odak göstergesi kaldırılmış bir derlemede okur senaryosu kırmızı biter.
 
 ```text
-Durum: Çalışılıyor
+Durum: Tamamlandı (11 Aralık 2026)
 Çözüm özeti: 1. adım okur senaryosu (frontend/e2e-live/reader.spec.ts): şerit, klavyeyle ilerleme ve bitirme, özet, Hesabım. 2. adım yönetici senaryosu (frontend/e2e-live/admin.spec.ts): moderasyon kuyruğunun dört durumu, okur için arayüzde ve sunucuda rol sınırı (403, 401); salt okunur.
-Commit / PR: #181 (okur)
-Doğrulama ve sonuç: Yerel yığına karşı geçici hesaplarla geçti (11 Aralık 2026; yedi senaryo birlikte). Odak göstergeleri CSS ile kapatılınca "ilerleme alanı: klavye odağı görünür olmalı" ile düştü.
+Commit / PR: #181 (okur), #182 (yönetici)
+Doğrulama ve sonuç: Canlıda yedi senaryo yeşil (11 Aralık 2026, Live check koşusu 48823834700, sürüm fe9dc0d); geçici iki hesap silindi. Öncesinde yerel yığına karşı geçici hesaplarla geçti. Odak göstergeleri CSS ile kapatılınca "ilerleme alanı: klavye odağı görünür olmalı" ile düştü.
 Kalan risk veya erteleme gerekçesi: Kataloğa yazan yönetici işlemleri canlıda sınanmaz (karar). Canlı kontrol trace ve ekran görüntüsü tutmaz (çerez ve parola taşırlar); düşen koşu satır raporundan okunur.
 ```
 
