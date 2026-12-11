@@ -221,7 +221,9 @@ Yalnız okuma yapan kontroller. `make smoke` ve `make e2e` canlıya karşı **ç
       rastgele parolalı geçici bir okur ve yönetici açar, inceleme yazar, ziyaretçi olarak spoiler
       parçasına bakar, gizler, geri açar, siler ve iki hesabı da siler; geriye yalnız audit satırı
       kalır. Okur ayrıca ana sayfadaki şeritte klavyeyle ilerler, kitabı bitirir ve okuma özetinde
-      sayının arttığını görür (satırlar hesapla birlikte silinir). Ziyaretçi senaryoları salt okunur
+      sayının arttığını görür (satırlar hesapla birlikte silinir). Yönetici moderasyon kuyruğunun dört
+      durumunu açar (hiçbir düğmeye basmaz); okurun `/admin`'e ve yönetici API'sine giremediği
+      doğrulanır. Ziyaretçi senaryoları salt okunur
       (yazar, edebiyat, girişsiz okuma özeti). Her yayından
       sonra kendiliğinden koşar: Deploy'un Verify live işi başarıyla bittiyse başlar, yani eski sürümü
       sınamaz. Elle de başlatılabilir.

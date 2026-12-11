@@ -10,6 +10,9 @@
 # Beşincisi GİRİŞLİ okur (kullanıcı kararı, 2026-12-11): geçici okur şeritte klavyeyle ilerler ve bitirir,
 # okuma özetinde sayı bir artar (frontend/e2e-live/reader.spec.ts). Kitaplık ve okuma satırları okurun
 # hesabıyla birlikte silinir; audit'e satır düşmez.
+# Altıncısı yönetici ekranı ve rol sınırı, salt okunur (frontend/e2e-live/admin.spec.ts): yönetici
+# moderasyon kuyruğunun dört durumunu açar, hiçbir düğmeye basmaz; okur /admin'e giremez ve
+# /api/admin/books okurun token'ıyla 403, token'sız 401 döner.
 #
 # NEDEN: yayından sonraki doğrulamada bu iki şey tek oturumla görülemiyor (kendi incelemende okur kipi
 # ve "gizle" düğmesi yok); her yayında iki hesapla elle bakmak da yapılmıyordu. Kullanıcı kararı
