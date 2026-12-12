@@ -272,10 +272,9 @@ func (s *Service) UnmatchedAuthors(ctx context.Context, book db.BookView) ([]str
 // Update, kitabın bilgilerini kısmen günceller (nil alan = dokunma) ve hangi alanların
 // gönderildiğini denetim kaydına yazar. Kapak ve sayfa sayısı varsayılan baskıya gider (Faz 16);
 // kitabın varsayılan baskısı yoksa açılır. Yazarlara DOKUNMAZ: kitabın yazarları yalnız SetAuthors
-// ile değişir (Faz 19C); p.Author ne gelirse gelsin yok sayılır.
+// ile değişir (Faz 19C); UpdateBookDetails sorgusunun yazar parametresi yoktur.
 func (s *Service) Update(ctx context.Context, actorID, bookID int64, p books.UpdateParams) (db.BookView, error) {
 	p.ID = bookID
-	p.Author = nil // UpdateBookDetails sorgusu metni hâlâ yazabiliyor; bu yoldan yazılmaz (yazar metni kayıtlardan üretilir)
 	var book db.BookView
 	err := database.WithTx(ctx, s.conn, func(tx pgx.Tx) error {
 		q := db.New(tx)
