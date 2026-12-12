@@ -735,19 +735,17 @@ const updateBookDetails = `-- name: UpdateBookDetails :one
 UPDATE books
 SET title            = COALESCE($1, title),
     slug             = COALESCE($2, slug),
-    author           = COALESCE($3, author),
-    description      = COALESCE($4, description),
-    publication_year = COALESCE($5, publication_year),
-    language         = COALESCE($6, language),
+    description      = COALESCE($3, description),
+    publication_year = COALESCE($4, publication_year),
+    language         = COALESCE($5, language),
     updated_at       = now()
-WHERE id = $7
+WHERE id = $6
 RETURNING id
 `
 
 type UpdateBookDetailsParams struct {
 	Title           *string `json:"title"`
 	Slug            *string `json:"slug"`
-	Author          *string `json:"author"`
 	Description     *string `json:"description"`
 	PublicationYear *int32  `json:"publication_year"`
 	Language        *string `json:"language"`
@@ -758,11 +756,11 @@ type UpdateBookDetailsParams struct {
 // Sınır: bu desenle bir alanı NULL'A ÇEKMEK mümkün değil (publication_year'ı "bilinmiyor"
 // yapmak gibi) — NULL "dokunma" anlamına geliyor. Gerekirse ayrı bir "clear" bayrağı gerekir.
 // Kapak ve sayfa sayısı varsayılan baskıdadır (editions.sql → PatchPrimaryEdition).
+// Yazar metni (books.author) burada YOK: yalnız yazar kayıtlarından üretilir (authors.sql, Faz 19C).
 func (q *Queries) UpdateBookDetails(ctx context.Context, arg UpdateBookDetailsParams) (int64, error) {
 	row := q.db.QueryRow(ctx, updateBookDetails,
 		arg.Title,
 		arg.Slug,
-		arg.Author,
 		arg.Description,
 		arg.PublicationYear,
 		arg.Language,

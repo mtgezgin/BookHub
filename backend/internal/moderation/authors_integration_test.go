@@ -236,9 +236,9 @@ func TestCreateApprovedLinksAuthorsRealDB(t *testing.T) {
 		t.Errorf("kitap eklemek yazar açmamalı: %d yazar (%v)", count, err)
 	}
 
-	// Düzeltme yazarlara dokunmaz; yazar metni gelse de yok sayılır (HTTP ucu alanı zaten kabul etmez).
-	title, text := "Yeni Başlık "+tag, "Cem Yazar "+tag
-	updated, err := s.Update(ctx, admin, book.ID, books.UpdateParams{UpdateBookDetailsParams: db.UpdateBookDetailsParams{Title: &title, Author: &text}})
+	// Düzeltme yazarlara dokunmaz: sorgunun yazar parametresi yok, yazar metni kayıtlardan üretilir.
+	title := "Yeni Başlık " + tag
+	updated, err := s.Update(ctx, admin, book.ID, books.UpdateParams{UpdateBookDetailsParams: db.UpdateBookDetailsParams{Title: &title}})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}

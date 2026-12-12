@@ -221,11 +221,11 @@ WHERE id = sqlc.arg('id');
 -- Sınır: bu desenle bir alanı NULL'A ÇEKMEK mümkün değil (publication_year'ı "bilinmiyor"
 -- yapmak gibi) — NULL "dokunma" anlamına geliyor. Gerekirse ayrı bir "clear" bayrağı gerekir.
 -- Kapak ve sayfa sayısı varsayılan baskıdadır (editions.sql → PatchPrimaryEdition).
+-- Yazar metni (books.author) burada YOK: yalnız yazar kayıtlarından üretilir (authors.sql, Faz 19C).
 -- name: UpdateBookDetails :one
 UPDATE books
 SET title            = COALESCE(sqlc.narg('title'), title),
     slug             = COALESCE(sqlc.narg('slug'), slug),
-    author           = COALESCE(sqlc.narg('author'), author),
     description      = COALESCE(sqlc.narg('description'), description),
     publication_year = COALESCE(sqlc.narg('publication_year'), publication_year),
     language         = COALESCE(sqlc.narg('language'), language),
