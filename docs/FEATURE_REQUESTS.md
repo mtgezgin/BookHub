@@ -1,6 +1,6 @@
 # BookHub — Özellik talepleri ve ürün geliştirme planı
 
-Tarih: **20 Eylül 2026** · Son güncelleme: **8 Aralık 2026** (madde durumları ve yedi yeni madde; aşağıdaki tablo 17 Ekim'deki hâli gösterir; sıra [ROADMAP.md](ROADMAP.md)'de)  
+Tarih: **20 Eylül 2026** · Son güncelleme: **13 Aralık 2026** (beş yeni madde ve kapalı beta kararı; aşağıdaki tablo 17 Ekim'deki hâli gösterir; sıra [ROADMAP.md](ROADMAP.md)'de)  
 Durum: **Ürün önerisi / önceliklendirilecek backlog**
 
 Bu belge, mevcut kitap kataloğunu kişisel kitaplık, okuma takibi ve topluluk üzerinden keşif ürününe dönüştürmek için önerilen özellikleri somutlaştırır. Özelliklerin uygulanmış olduğunu veya bütün iş kurallarının kesinleştiğini ifade etmez. Kapsam, önceki kod incelemesi ve ürün görüşmesine dayanır; güncel uygulama durumunun yeniden denetimi değildir.
@@ -79,6 +79,15 @@ onayı; kimlik ve öncelik önerisi asistandan): [VIS-01](#vis-01--arama-motoru-
 Sıraları [ROADMAP](ROADMAP.md)'te. İncelemenin backlog maddesi olmayan bulguları (README, meta açıklama, GitHub
 vitrini, özel alan adı, hata izleme, demo incelemeleri) ROADMAP'te iş olarak duruyor.
 
+**Güncelleme (13 Aralık 2026, ürün incelemesi):** gerçek kullanıcıya hazırlık denetiminin
+([PRODUCT_REVIEW](PRODUCT_REVIEW.md); ziyaretçi akışı canlıda, okur ve yönetici akışı yerelde tarayıcıyla denendi)
+ardından beş madde "Önerildi" olarak eklendi (kullanıcı onayı: "Öyle yapalım"; kimlik ve öncelik önerisi
+asistandan): [MOD-05](#mod-05--sonuçsuz-aramadan-kitap-önermeye-geçiş),
+[MOD-06](#mod-06--hesabı-askıya-alma-ve-içeriklerini-topluca-gizleme),
+[REV-06](#rev-06--okurun-kendi-yorumunu-silmesi), [UX-04](#ux-04--hakkında-iletişim-ve-geri-bildirim),
+[VIS-04](#vis-04--ziyaretçiye-ürünün-değerini-anlatan-karşılama). Aynı gün kapalı beta kararı verildi; sıra
+[ROADMAP](ROADMAP.md)'te.
+
 Üstteki tablo 17 Ekim'in fotoğrafıdır ve güncellenmez; bir maddenin bugünkü durumu kendi başlığının altındaki satırdadır.
 
 ## 1. Ürün yönü ve temel ihtiyaç
@@ -110,15 +119,15 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 | Okuma oturumları ve ilerleme | READ-01–04 | Ne okuyorum, ne kadar ilerledim? |
 | Okuma hedefi ve kişisel özet | STATS-01–02 | Okuma alışkanlığım nasıl değişiyor? |
 | Kitap detayı ve katalog kimliği | CAT-01–06 | Bu kitap bana uygun mu, doğru baskı mı? |
-| İncelemeler ve değerlendirmeler | REV-01–05 | Okuyanlar ne düşünüyor? |
-| Kullanıcı katkısı ve moderasyon | MOD-01–04 | Katkıma ne oldu, hatayı nasıl düzeltebilirim? |
+| İncelemeler ve değerlendirmeler | REV-01–06 | Okuyanlar ne düşünüyor? |
+| Kullanıcı katkısı ve moderasyon | MOD-01–06 | Katkıma ne oldu, hatayı nasıl düzeltebilirim? |
 | Arama, keşif ve öneriler | DISC-01–06 | Sırada ne okuyabilirim? |
 | Profil, görünürlük ve sosyal akış | SOC-01–04 | Kimlerle neyi paylaşacağım? |
 | Hesap erişimi ve oturum kontrolü | ACC-01–05 | Hesabımı nasıl korur ve yönetirim? |
 | Veri sahipliği ve taşınabilirlik | DATA-01–03 | Verimi alabilir veya hesabımı silebilir miyim? |
 | Bildirimler | NOTIF-01–02 | Katkımın sonucunu nasıl öğrenirim? |
-| Ortak kullanıcı deneyimi | UX-01–03 | İşlemler anlaşılır ve erişilebilir mi? |
-| Görünürlük | VIS-01–03 | Siteyi nasıl bulurum, kayıt olmadan ne görürüm? |
+| Ortak kullanıcı deneyimi | UX-01–04 | İşlemler anlaşılır ve erişilebilir mi? |
+| Görünürlük | VIS-01–04 | Siteyi nasıl bulurum, kayıt olmadan ne görürüm? |
 | Ölçüm | MEAS-01 | Ürün işe yarıyor mu, nereden bileceğiz? |
 | Yasal sayfalar | LEGAL-01 | Verime ne oluyor, kurallar ne? |
 
@@ -321,6 +330,16 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 - **Kabul kriterleri:** Mevcut yorumlar aynı metinle okunur. `javascript:` ve `data:` adresleri reddedilir. Yalnız okuyan ziyaretçiye düzenleyici inmez. Yeni araçlar klavyeyle kullanılır, axe temiz. Düzenleyici parçası gzip'te en çok 10 kB büyür. Yorumda en çok 3, incelemede en çok 10 bağlantı. Sunucu yeni düğümleri, onları çizen arayüz canlıya çıkmadan kabul etmez.
 - **Bağımlılıklar:** REV-04 (canlıda). Faz 19A `main`'e girdikten sonra başlar. Spec: [phase-17d](phases/phase-17d-rich-comments.md), issue [#146](https://github.com/mtgezgin/BookHub/issues/146).
 
+### REV-06 — Okurun kendi yorumunu silmesi
+
+- [ ] **P1 · Önerildi** (2026-12-13)
+- **Kullanıcı ihtiyacı:** Yanlış yazdığım ya da artık durmasını istemediğim yorumu kaldırabilmek.
+- **Bugünkü durum:** Yorumu yalnız yönetici silebiliyor; okur kendi yorumunun yanında düğme görmüyor ([PRODUCT_REVIEW](PRODUCT_REVIEW.md) K7, yerelde denendi).
+- **İlk kapsam:** Yorum sahibine silme: API'de sahiplik kontrollü uç, arayüzde onaylı "Sil". Düzenleme REV-05 (17D) ile gelir.
+- **İş kuralları:** Sahiplik servis ya da SQL katmanında kontrol edilir (IDOR yok). Silme onay ister (REVIEW_FEEDBACK F40: yönetici silmesi bugün onaysız). Silinen yorum listeden ve sayımdan birlikte düşer.
+- **Kabul kriterleri:** Başkasının yorumunu silme denemesi reddedilir. Kendi yorumunu silen okur değişikliği sayfayı yenilemeden görür. Yöneticinin silme yetkisi değişmez.
+- **Bağımlılıklar:** REV-05 ile aynı faza alınabilir.
+
 ## 9. Kullanıcı katkısı ve moderasyon
 
 ### MOD-01 — Önerilerim ve düzeltip yeniden gönderme
@@ -355,6 +374,27 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 - **İş kuralları:** Şikâyetçi kimliği halka açılmaz. Tekrarlı şikâyetler birleştirilir/sınırlanır. Salt şikâyet sayısı otomatik silme sebebi değildir. Kararın aktörü ve gerekçesi kaydedilir.
 - **Kabul kriterleri:** Şikâyet sahibinin kimliği içerik sahibine sızmaz. Gizlenen içerik liste, detay ve profilde tutarlı biçimde kaldırılır. Yetkisiz kullanıcı moderasyon işlemi yapamaz.
 - **Bağımlılıklar:** Mevcut yorumlar veya REV-01; admin yetkileri ve rate limit.
+
+### MOD-05 — Sonuçsuz aramadan kitap önermeye geçiş
+
+- [ ] **P0 · Önerildi** (2026-12-13; kapalı beta)
+- **Kullanıcı ihtiyacı:** Aradığım kitap katalogda yoksa ne yapacağımı bilmek ve onu birkaç adımda önermek.
+- **Bugünkü durum:** Sonuçsuz aramada yalnız "Aramanı ya da türü değiştirmeyi dene" ve "Filtreleri temizle" var; öneri sayfasına bağlantı yok ([PRODUCT_REVIEW](PRODUCT_REVIEW.md) K1, canlıda görüldü).
+- **Ekran/akış:** Katalogda sonuçsuz arama → "Aradığın kitap yok mu? Öner" → ziyaretçiyse giriş, sonra geri dönüş → öneri formu, başlık alanı arama metniyle dolu.
+- **İlk kapsam:** Katalog aramasının sonuçsuz durumu; girişten öneri formuna dönüş; başlığın ön doldurulması.
+- **İş kuralları:** Arama metni yalnız formun alanına taşınır; ölçüme ve loga girmez. Sonuçsuzluğun sebebi tür süzgeciyse "Filtreleri temizle" önce gelir, öneri bağlantısı yine görünür. Form gönderilmeden hiçbir şey kaydedilmez.
+- **Kabul kriterleri:** Sonuçsuz aramada bağlantı görünür ve klavyeyle erişilir. Ziyaretçi girişten sonra başlığı dolu formu görür. Sonuç varken bağlantı gösterilmez.
+- **Bağımlılıklar:** MOD-01 (önerinin akıbeti) olmadan da çalışır; birlikte anlamlıdır.
+
+### MOD-06 — Hesabı askıya alma ve içeriklerini topluca gizleme
+
+- [ ] **P0 · Önerildi** (2026-12-13; açık kayıt kapısı)
+- **Kullanıcı ihtiyacı (yönetici):** Kötüye kullanan bir hesabı tek adımda durdurmak; yorumlarını ve incelemelerini tek tek silmek zorunda kalmamak.
+- **Bugünkü durum:** Yönetici incelemeyi gizleyebiliyor, yorumu silebiliyor; hesaba dair bir işlem yok ([PRODUCT_REVIEW](PRODUCT_REVIEW.md) §4).
+- **İlk kapsam:** Gerekçeli askıya alma ve geri alma; askıdaki hesabın oturumlarının sonlanması; içeriklerinin silinmeden gizlenmesi; audit kaydı.
+- **İş kuralları:** Yönetici kendini askıya alamaz. Askı kalkınca içerik geri görünür. Askıdaki hesabın elindeki erişim belirtecinin ne zaman geçersizleşeceği REVIEW_FEEDBACK F06 ile birlikte kararlaştırılır.
+- **Kabul kriterleri:** Askıdaki hesap giriş ve oturum yenileme yapamaz. İçerikleri liste, detay ve sayımlarda görünmez. İşlem audit'te aktör ve gerekçeyle durur. Yetkisiz kullanıcı askıya alamaz.
+- **Bağımlılıklar:** MOD-04 (şikâyet kuyruğu); REVIEW_FEEDBACK F06 (yetki kaldırma ve mevcut token), F15 (audit kapsamı).
 
 ## 10. Arama, keşif ve öneriler
 
@@ -579,6 +619,17 @@ Katalog, puan ve yorum temel etkileşimi sağlar. En büyük ürün boşluğu, k
 - **Kabul kriterleri:** Android Chrome'da kurulabilir. Kurulu uygulamada giriş, çıkış ve yenileme çerezi akışı tarayıcıdakiyle aynı çalışır. Yeni yayından sonra kurulu uygulama yeni sürümü açar.
 - **Bağımlılıklar:** UX-02 (mobil düzen), SOC-01'in hızlı ilerleme alanı.
 
+### UX-04 — Hakkında, iletişim ve geri bildirim
+
+- [ ] **P0 · Önerildi** (2026-12-13; kapalı beta)
+- **Kullanıcı ihtiyacı:** Siteyi kimin, neden yaptığını bilmek; bir sorunu ya da isteği iletebilmek; verimi sildirmek için nereye yazacağımı bilmek.
+- **Bugünkü durum:** Sitede alt bilgi, hakkında sayfası ve iletişim yolu yok ([PRODUCT_REVIEW](PRODUCT_REVIEW.md) K3, canlıda görüldü).
+- **Ekran/akış:** Her sayfanın altında alt bilgi: Hakkında, İletişim / geri bildirim, kaynak kod, sürüm; LEGAL-01 gelince Gizlilik ve Koşullar.
+- **İlk kapsam:** Alt bilgi ve kısa bir "Hakkında" sayfası; bir geri bildirim yolu (iletişim adresi ya da GitHub'da issue bağlantısı; seçim kullanıcıda).
+- **İş kuralları:** Kişisel e-posta adresi sayfaya yazılmaz; projeye ayrılmış bir adres kullanılır (özel alan adıyla gelir). Hakkında sayfası canlıda olmayan özelliği anlatmaz.
+- **Kabul kriterleri:** Alt bilgi her sayfada görünür, 320 px'te taşmaz, bağlantıları klavyeyle erişilir. Kayıt ekranından iletişim yoluna ulaşılır.
+- **Bağımlılıklar:** LEGAL-01 (gizlilik ve koşullar), DATA-02 (silme talebinin yolu).
+
 ## 14a. Görünürlük, ölçüm ve yasal sayfalar
 
 Bu bölüm 2026-12-08'de eklendi; sonraki bölümlerin numarası değişmesin diye "14a".
@@ -612,6 +663,17 @@ Bu bölüm 2026-12-08'de eklendi; sonraki bölümlerin numarası değişmesin di
 - **İş kuralları:** Paylaşılan ve yazılabilen bir hesap moderasyon ve kötüye kullanım yükü getirir; önerilen başlangıç (a). Örnek veri gerçek bir kullanıcının verisi değildir. Deneme, kayıt akışının güvenlik kurallarını (rate limit, CSRF) gevşetmez.
 - **Kabul kriterleri:** Ziyaretçi oturum açmadan dolu bir kitaplık ve okuma ilerlemesi örneği görür. Örnek sayfadan kayıt ekranına tek adımda geçilir. Örnek veri ziyaretçi tarafından değiştirilemez.
 - **Bağımlılıklar:** LIB-02, READ-01; STATS-01 ve SOC-01 canlıya çıkınca örnek onları da gösterir.
+
+### VIS-04 — Ziyaretçiye ürünün değerini anlatan karşılama
+
+- [ ] **P1 · Önerildi** (2026-12-13)
+- **Kullanıcı ihtiyacı:** Siteye ilk geldiğimde kayıt olursam ne kazanacağımı anlamak.
+- **Bugünkü durum:** Ana sayfanın alt başlığı "Klasiklerden bilim kurguya; okurların puanları ve yorumlarıyla."; kitaplık, okuma takibi ve yıllık özet anlatılmıyor ([PRODUCT_REVIEW](PRODUCT_REVIEW.md) K2).
+- **Ekran/akış:** Ziyaretçi ana sayfasında başlığın altında bir cümle (kitaplık, okuma takibi, yıllık özet) ve "Kayıt ol" çağrısı. Girişli okur bunu görmez.
+- **İlk kapsam:** Metin ve çağrı; tanıtım sayfası ya da görsel yok.
+- **İş kuralları:** Metin canlıda olanı anlatır, olmayanı vaat etmez.
+- **Kabul kriterleri:** Ziyaretçi ana sayfasında kitaplık ve okuma takibi tek cümlede geçer; çağrı kayıt ekranına gider; girişli okurda görünmez; axe temiz.
+- **Bağımlılıklar:** VIS-03 (kayıt olmadan deneme) gelince çağrının yanına "örneğe bak" eklenebilir.
 
 ### MEAS-01 — Ürün ölçümü
 
