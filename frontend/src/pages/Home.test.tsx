@@ -11,8 +11,8 @@ vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   api: {},
 }));
-const h = vi.hoisted(() => ({ user: null as unknown }));
-vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: h.user, ready: true }) }));
+const h = vi.hoisted(() => ({ user: null as unknown, ready: true }));
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: h.user, ready: h.ready }) }));
 
 import { api, ApiError } from "../api/client";
 import { Home } from "./Home";
@@ -40,6 +40,7 @@ beforeEach(() => {
   for (const k of Object.keys(calls)) delete calls[k];
   total = 30;
   h.user = null;
+  h.ready = true;
   stub({
     genres: async () => [{ id: 1, name: "Roman", slug: "roman" }],
     topRated: async (): Promise<TopRated> => ({ items: [{ ...bookOf(1), weighted_score: 8.1 }], m: 10, c: 7 }),
@@ -416,6 +417,53 @@ describe("Home", () => {
     await flush();
     expect([...params().keys()]).toEqual([]);
     expect(el.querySelector<HTMLInputElement>("input[type=search]")!.value).toBe("");
+  });
+
+  // #185 K1 (MOD-05): sonuçsuz aramadan kitap önermeye tek adım.
+  const suggestLink = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll<HTMLAnchorElement>("a")).find((a) => a.textContent === "Kitap öner");
+
+  it("boş sonuçta \"Kitap öner\" bağlantısı arama metnini öneri formunun başlığına taşır", async () => {
+    stub({ books: async (p: { offset: number }) => ({ items: [], total: 0, limit: 12, offset: p.offset }) });
+    const { el } = await render(`/?${new URLSearchParams({ q: "Kürk Mantolu" })}`);
+    const link = suggestLink(el)!;
+    const url = new URL(link.getAttribute("href")!, "http://site");
+    expect(url.pathname).toBe("/suggest");
+    expect(url.searchParams.get("title")).toBe("Kürk Mantolu");
+  });
+
+  it("yalnız türle sonuç çıkmazsa bağlantı boş forma gider; \"Filtreleri temizle\" de durur", async () => {
+    stub({ books: async (p: { offset: number }) => ({ items: [], total: 0, limit: 12, offset: p.offset }) });
+    const { el } = await render("/?genre=roman");
+    expect(suggestLink(el)!.getAttribute("href")).toBe("/suggest");
+    expect(button(el, "Filtreleri temizle")).toBeTruthy();
+  });
+
+  it("sonuç varken öneri bağlantısı görünmez", async () => {
+    const { el } = await render("/?q=kitap");
+    expect(el.querySelector(LIST)).not.toBeNull();
+    expect(suggestLink(el)).toBeUndefined();
+  });
+
+  // #185 K2 (VIS-04): ziyaretçiye kayıt olunca ne kazanacağı.
+  const registerLink = (el: HTMLElement) => el.querySelector<HTMLAnchorElement>('a[href="/register"]');
+
+  it("ziyaretçi karşılamada kitaplığı ve okuma takibini okur, \"Hesap aç\" kayda gider", async () => {
+    h.user = null;
+    const { el } = await render("/");
+    expect(registerLink(el)!.textContent).toBe("Hesap aç");
+    expect(registerLink(el)!.parentElement!.textContent).toContain("kitaplığında");
+  });
+
+  it("giriş yapmış okur ve oturumu henüz bilinmeyen sayfa karşılama çağrısını görmez", async () => {
+    h.user = { id: 7, display_name: "Ali", role: "USER" };
+    const okur = await render("/?q=kitap");
+    expect(registerLink(okur.el)).toBeNull();
+    h.user = null;
+    h.ready = false;
+    const belirsiz = await render("/?q=kitap");
+    expect(registerLink(belirsiz.el)).toBeNull();
+    h.ready = true;
   });
 
   it("liste yüklenirken iskelet gösterir; cevap gelince kaldırır", async () => {

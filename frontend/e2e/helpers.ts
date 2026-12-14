@@ -26,6 +26,7 @@
 //   global-setup (paylaşılan okur kaydı)  | 0  (NGINX'i atlar: DIRECT_API_URL)
 //   catalog.spec                          | 0  (anonim)
 //   literature.spec (edebiyatlar)         | 0  (anonim)
+//   visitor-ui.spec (#185 arayüz paketi)  | 0  (anonim)
 //   auth-flow.spec                        | 4  (register + otomatik giriş + cihaz B + yeni parolayla giriş)
 //   reuse.spec (çerez hijyeni dahil)      | 1
 //   tabs.spec                             | 1
@@ -181,4 +182,26 @@ export async function reloadAndExpectSessionRejected(page: Page): Promise<void> 
   const res = await refresh;
   expect(res.status(), "sunucu bu oturumu artık tanımamalıydı").toBe(401);
   await expectLoggedOut(page);
+}
+
+/**
+ * Sayfa yatay taşmıyor (UX-02, F13): belge görünür alandan geniş değil. Hata mesajı taşan öğeleri adıyla
+ * söyler ("361" tek başına nereye bakılacağını söylemez). Kendi içinde kaydırılan bir kabın (overflow-x: auto)
+ * çocukları taşma sayılmaz. Genişlik o anki görünür alandan okunur (setViewportSize ile 320/360/390).
+ */
+export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const { width, viewport, offenders } = await page.evaluate(() => {
+    const scrolls = (el: Element | null): boolean => {
+      for (let p = el?.parentElement; p; p = p.parentElement) {
+        if (getComputedStyle(p).overflowX !== "visible") return true;
+      }
+      return false;
+    };
+    const offenders = Array.from(document.body.querySelectorAll("*"))
+      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5 && !scrolls(el))
+      .slice(0, 5)
+      .map((el) => `${el.tagName.toLowerCase()}[${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30)}]`);
+    return { width: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth, offenders };
+  });
+  expect(width, `sayfa ${viewport} px'ten geniş (${page.url()}), taşanlar: ${offenders.join(", ")}`).toBeLessThanOrEqual(viewport);
 }

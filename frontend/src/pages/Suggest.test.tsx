@@ -1,5 +1,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -25,15 +26,20 @@ beforeEach(() => {
   };
 });
 
-async function fillAndSubmit(values: { title: string; author: string; year: string; description: string }) {
+function mount(path = "/suggest") {
   const el = document.createElement("div");
   document.body.appendChild(el);
   const root = createRoot(el);
-  act(() => root.render(<Suggest />));
+  act(() => root.render(<MemoryRouter initialEntries={[path]}><Suggest /></MemoryRouter>));
   cleanup.push(() => {
     act(() => root.unmount());
     el.remove();
   });
+  return el;
+}
+
+async function fillAndSubmit(values: { title: string; author: string; year: string; description: string }) {
+  const el = mount();
   const [title, author, year] = Array.from(el.querySelectorAll("input"));
   const description = el.querySelector("textarea")!;
   const pairs: [HTMLInputElement | HTMLTextAreaElement, string][] = [
@@ -75,6 +81,18 @@ describe("Suggest", () => {
     const btn = el.querySelector<HTMLButtonElement>("button[type=submit]")!;
     expect(btn.disabled).toBe(true);
     expect(btn.textContent).toBe("Gönderiliyor…");
+  });
+
+  it("sonuçsuz aramadan gelince (?title=) başlık arama metniyle dolu açılır; öteki alanlar boş", () => {
+    const el = mount(`/suggest?${new URLSearchParams({ title: "  Kürk Mantolu Madonna " })}`);
+    const [title, author] = Array.from(el.querySelectorAll("input"));
+    expect(title.value).toBe("Kürk Mantolu Madonna");
+    expect(author.value).toBe("");
+  });
+
+  it("adresteki başlık formun sınırından (300) uzunsa kırpılır", () => {
+    const el = mount(`/suggest?title=${"a".repeat(400)}`);
+    expect(el.querySelector("input")!.value).toHaveLength(300);
   });
 
   it("hata gösterilir", async () => {

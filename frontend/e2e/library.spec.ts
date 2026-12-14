@@ -1,6 +1,7 @@
 // library.spec.ts — kişisel kitaplık ve okuma takibi, ÜÇ senaryo TEK girişle:
 //  1. Kitaplık (Faz 15; Faz 17A-1'de raf kontrolüyle): ekle → "Zaten okudum" → katalog kartında rozet →
-//     Kitaplığım'da süz → çıkar; 360 px genişlikte yatay taşma yok (UX-02, F13).
+//     Kitaplığım'da süz → çıkar; 360 ve 320 px genişlikte yatay taşma yok (UX-02, F13); sonuçsuz aramadan
+//     başlığı dolu öneri formuna geçiş (#185 K1).
 //  2. Okuma (Faz 17A-1): başla → ilerle → İKİ SEKMEDE 409 → yarım bırak → devam et → Kitaplığım'da
 //     ilerleme → bitir → "Puan ver" (spec Doğrulama 3, 6, 10'un yerel karşılığı).
 //  3. Ana sayfa ve özet (Faz 20): başla → ana sayfadaki "Şu an okuyorum" şeridinde ilerle ve bitir →
@@ -18,10 +19,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { READER_EMAIL, READER_NAME, readerPassword } from "./env";
-import { expectLoggedIn, openAccountMenu, topbar, uiLogin } from "./helpers";
+import { expectLoggedIn, expectNoHorizontalOverflow, topbar, uiLogin } from "./helpers";
 
 /** Demo katalogdaki (backend/scripts/demo_seed.sql) bir kitap. */
 const BOOK = "Dune";
+/** Katalogda hiçbir kitaba uymayan arama metni. */
+const NO_MATCH = "Katalogda olmayan bir kitap";
 
 // Raf kontrolü (ShelfControl): durum rozetinde ekran okuyucu için "Kitaplığında: …" yazar; komutlar
 // düğmelerde ve "Diğer seçenekler" menüsünde.
@@ -46,24 +49,6 @@ async function removeFromLibrary(page: Page) {
   await expect(addButton(page)).toBeEnabled();
 }
 
-async function expectNoHorizontalOverflow(page: Page) {
-  const { width, offenders } = await page.evaluate(() => {
-    // Hata mesajı taşan öğeleri adıyla söylesin: "361" tek başına nereye bakılacağını söylemez.
-    // Kendi içinde kaydırılan bir kabın (overflow-x: auto) çocukları taşma sayılmaz.
-    const scrolls = (el: Element | null): boolean => {
-      for (let p = el?.parentElement; p; p = p.parentElement) {
-        if (getComputedStyle(p).overflowX !== "visible") return true;
-      }
-      return false;
-    };
-    const offenders = Array.from(document.body.querySelectorAll("*"))
-      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5 && !scrolls(el))
-      .slice(0, 5)
-      .map((el) => `${el.tagName.toLowerCase()}[${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30)}]`);
-    return { width: document.documentElement.scrollWidth, offenders };
-  });
-  expect(width, `sayfa 360 px'ten geniş, taşanlar: ${offenders.join(", ")}`).toBeLessThanOrEqual(360);
-}
 
 // İki senaryo aynı sayfayı paylaşır: biri düşerse öteki anlamsız (ve yeniden deneme ikisini birlikte
 // koşar, girişi de bir kez tekrarlar; bütçe tablosundaki "yeniden deneme" satırıyla aynı hesap).
@@ -129,12 +114,26 @@ test("kitabı ekle, durumunu değiştir, rozeti gör, Kitaplığım'da süz ve �
   await expect(page.getByRole("dialog")).toBeHidden();
   await expectShelfStatus(page, "Okudum");
 
-  // Çıkar: kitap sayfasında, onayla. Dar ekranda Kitaplığım kullanıcı menüsünde.
+  // Çıkar: kitap sayfasında, onayla. Kitaplığım dar ekranda da üst çubukta (#185 K5).
   await removeFromLibrary(page);
-  await openAccountMenu(page);
-  await page.getByRole("link", { name: "Kitaplığım" }).click();
+  await topbar(page).getByRole("link", { name: "Kitaplığım" }).click();
   await expect(page.getByRole("heading", { name: "Kitaplığın boş" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
+  // 320 px: okurun üst çubuğu Kitaplığım'la birlikte sığar (#185 K6; ok simgesi 360 px'in altında gizli).
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expectNoHorizontalOverflow(page);
+
+  // Sonuçsuz aramadan öneri formuna (#185 K1): başlık arama metniyle dolu açılır. Form gönderilmez
+  // (gönderim moderation.spec'te; burada kuyruğa kayıt bırakılmaz).
+  await topbar(page).getByRole("link", { name: "BookHub" }).click();
+  await page.getByPlaceholder("Başlık ya da yazar ara…").fill(NO_MATCH);
+  await page.getByRole("button", { name: "Ara" }).click();
+  await expect(page.getByRole("heading", { name: "Sonuç bulunamadı" })).toBeVisible();
+  await page.getByRole("link", { name: "Kitap öner" }).click();
+  await expect(page.getByRole("heading", { name: "Kitap öner", level: 1 })).toBeVisible();
+  await expect(page.getByLabel("Başlık")).toHaveValue(NO_MATCH);
+  await expectNoHorizontalOverflow(page);
+  await page.setViewportSize({ width: 360, height: 800 }); // sonraki senaryolar 360 px'te sürer (önceki hâl)
 });
 
 // ------------------------------------------------------------------------------------------------

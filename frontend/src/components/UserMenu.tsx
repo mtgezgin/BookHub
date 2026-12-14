@@ -12,8 +12,8 @@ const ITEM =
 /**
  * Kullanıcı menüsü — "disclosure" kalıbı (düğme + aria-expanded + açılır panel). Site gezintisi
  * için ARIA `menu` rolünden doğru: içerik sıradan bağlantılar, Tab ile gezilir.
- * Dar ekranda üst çubuğa sığmayan "Edebiyatlar", "Kitaplığım", "Kitap öner" ve "Moderasyon" da burada
- * (md'den itibaren gizli).
+ * Dar ekranda üst çubuğa sığmayan "Edebiyatlar", "Kitap öner" ve "Moderasyon" da burada (md'den itibaren
+ * gizli). "Kitaplığım" her genişlikte üst çubukta (#185 K5).
  * Kapanır: Esc (odak düğmeye döner), dışarı tıklama, sayfa değişimi, bir öğeye tıklama (zaten
  * açık olan sayfanın bağlantısı adresi değiştirmez).
  */
@@ -66,14 +66,15 @@ export function UserMenu({ user, onLogout }: Readonly<{ user: User; onLogout: ()
           className="grid size-7 place-items-center rounded-full bg-accent font-serif text-sm font-semibold text-accent-foreground before:content-[attr(data-initial)]"
         />
         <span className="hidden max-w-32 truncate sm:inline">{user.display_name}</span>
-        <ChevronDown aria-hidden="true" className={cn("transition-transform", open && "rotate-180")} />
+        {/* 360 px'ten dar ekranda ok gizli: "Kitaplığım" üst çubuğa girince 320 px'te çubuk 9 px taşıyordu (#185
+            K5, K6). Düğme avatarla tanınır; açık/kapalı durumu aria-expanded söyler. */}
+        <ChevronDown aria-hidden="true" className={cn("transition-transform max-[360px]:hidden", open && "rotate-180")} />
       </Button>
       {open && (
         <div id={panelId} className="absolute top-full right-0 z-30 mt-2 w-56 rounded-lg border bg-card p-1 text-card-foreground shadow-lg">
           <p className="truncate px-3 py-2 text-xs text-muted-foreground">{user.email}</p>
           <ul className="flex flex-col">
             <li className="md:hidden"><Link to="/literatures" className={ITEM} onClick={close}>Edebiyatlar</Link></li>
-            <li className="md:hidden"><Link to="/library" className={ITEM} onClick={close}>Kitaplığım</Link></li>
             <li className="md:hidden"><Link to="/suggest" className={ITEM} onClick={close}>Kitap öner</Link></li>
             {user.role === "ADMIN" && <li className="md:hidden"><Link to="/admin" className={ITEM} onClick={close}>Moderasyon</Link></li>}
             <li><Link to="/account" className={ITEM} onClick={close}>Hesabım</Link></li>

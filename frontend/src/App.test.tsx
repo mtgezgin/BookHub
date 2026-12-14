@@ -27,6 +27,9 @@ vi.mock("./pages/admin/Moderation", () => ({ Moderation: () => <p>moderation-pag
 vi.mock("./pages/Account", () => ({ Account: () => <p>account-page</p> }));
 vi.mock("./pages/Literatures", () => ({ Literatures: () => <p>literatures-page</p> }));
 vi.mock("./pages/Literature", () => ({ LiteraturePage: () => <p>literature-page</p> }));
+vi.mock("./pages/About", () => ({ About: () => <p>about-page</p> }));
+// jsdom scrollTo'yu uygulamıyor; sayfa geçişindeki ScrollToTop çağrısı burada sessizce yutulur.
+window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
 
 import { App } from "./App";
 
@@ -129,6 +132,34 @@ describe("App nav", () => {
     expect(navLinks(render("/", USER))).toContain("Edebiyatlar");
     expect(main(render("/literatures", null))).toBe("literatures-page");
     expect(main(render("/literatures/rus-edebiyati", null))).toBe("literature-page");
+  });
+
+  // #185 K5: okurun en sık gittiği yer dar ekranda da üst çubukta; avatar menüsünde ikinci kopyası yok.
+  it("USER: \"Kitaplığım\" her genişlikte üst çubukta (dar ekranda gizleyen sınıf yok)", () => {
+    const el = render("/", USER);
+    const library = el.querySelector<HTMLAnchorElement>('nav[aria-label="Ana menü"] > a[href="/library"]')!;
+    expect(library.textContent).toBe("Kitaplığım");
+    expect(library.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    openMenu(el);
+    const inMenu = Array.from(el.querySelectorAll("nav ul a")).filter((a) => a.textContent === "Kitaplığım");
+    expect(inMenu).toHaveLength(0);
+  });
+
+  it("girişsiz: \"Kitaplığım\" yok", () => {
+    expect(navLinks(render("/", null))).not.toContain("Kitaplığım");
+  });
+
+  // #185 K3: her sayfada alt bilgi; Hakkında girişsiz açılır.
+  it("alt bilgi her sayfada: Hakkında, Geri bildirim ve Kaynak kod; Hakkında girişsiz açılır", () => {
+    for (const [path, user] of [["/", null], ["/books/1", USER], ["/yok-boyle-sayfa", null]] as const) {
+      const el = render(path, user);
+      const footer = el.querySelector("footer")!;
+      const links = Array.from(footer.querySelectorAll("a"));
+      expect(links.map((a) => a.textContent)).toEqual(["Hakkında", "Geri bildirim (GitHub)", "Kaynak kod"]);
+      expect(links[0].getAttribute("href")).toBe("/about");
+      expect(links[1].getAttribute("href")).toBe("https://github.com/mtgezgin/BookHub/issues/new/choose");
+    }
+    expect(main(render("/about", null))).toBe("about-page");
   });
 
   it("girişsiz: \"Hesabım\" yok", () => {

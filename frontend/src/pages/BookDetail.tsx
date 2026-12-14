@@ -1,5 +1,5 @@
 import { Star } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
@@ -94,12 +94,6 @@ function BookDetailView() {
   // Yorum sayfası (offset) sayfanın durumu; o sayfanın VERİSİ sorgunun. Kitap değişince bileşen yeniden
   // kurulduğu için (BookDetail'deki key) offset kendiliğinden 0'dan başlar.
   const [offset, setOffset] = useState(0);
-
-  // Süslü parantez şart: yeni Chromium'da scrollTo bir Promise döndürüyor; etki onu döndürseydi
-  // React ayrılırken Promise'i temizlik fonksiyonu sanıp çağırır, uygulama boş ekranla çökerdi.
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, []);
 
   // Sunucu verisi (Faz 16d adım 5; kancalar api/queries.ts'te). Eskiden burada dört useState, iki useEffect,
   // elle bir "current" bayrağı ve her puandan sonra kitabı yeniden yükleyen loadBook vardı. Kitap, özet ve
@@ -210,7 +204,7 @@ function BookDetailView() {
             <div className="flex flex-wrap gap-1">
               {book.genres.map((g) => (
                 <Badge key={g.id} asChild>
-                  <Link to={`/?genre=${g.slug}`}>{g.name}</Link>
+                  <Link to={`/?genre=${g.slug}`}><span className="min-w-0 truncate">{g.name}</span></Link>
                 </Badge>
               ))}
             </div>

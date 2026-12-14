@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { ErrorBox, PageTitle } from "../components/common";
 import { Alert } from "../components/ui/alert";
@@ -9,7 +10,11 @@ import { Label } from "../components/ui/label";
 
 /** Kullanıcı önerisi: kitap PENDING doğar, admin onaylayana kadar listede görünmez. */
 export function Suggest() {
-  const [form, setForm] = useState({ title: "", author: "", description: "", year: "" });
+  // Sonuçsuz aramadan gelindiyse (Home → "Kitap öner", #185 K1) başlık arama metniyle dolu açılır. Yalnız
+  // ilk değer: alan bundan sonra okurundur. maxLength formdakiyle aynı; uzun adres alanı taşırmasın.
+  const [params] = useSearchParams();
+  const initialTitle = (params.get("title") ?? "").trim().slice(0, 300);
+  const [form, setForm] = useState({ title: initialTitle, author: "", description: "", year: "" });
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
