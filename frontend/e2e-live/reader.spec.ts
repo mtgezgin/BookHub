@@ -11,7 +11,10 @@
 //     odak her durakta GÖRÜNÜR (çerçeve ya da halka; odaksız hâlinden farklı çizilir).
 //  3. Özet: bu ayın sayısı bir artar, kitap "bitenler" listesinde; sekmeler ve yıl düğmesi klavyeyle
 //     gezilir.
-//  4. Hesabım sayfası menüden açılır.
+//  4. Dar ekran (#185): 320 px'te "Kitaplığım" üst çubukta ve sayfa yana taşmaz; sonuçsuz aramadaki
+//     "Kitap öner" öneri formunu başlığı arama metniyle dolu açar. Form GÖNDERİLMEZ (öneri kataloğa
+//     yazılan bir kayıttır, hesapla silinmez).
+//  5. Hesabım sayfası menüden açılır.
 //
 // CANLIYA NE BIRAKIR: hiçbir şey. Kitap kitaplıktan senaryonun sonunda çıkarılır; okuma geçmişi satırı
 // hesapla birlikte silinir (reading ve library_entries: users'a ON DELETE CASCADE; hesabı iş akışı siler,
@@ -22,7 +25,7 @@
 // (kayıt + bütün senaryoların girişleri) bunun çok altında kalmalı.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { openAccountMenu, topbar, uiLogin } from "../e2e/helpers";
+import { expectNoHorizontalOverflow, openAccountMenu, topbar, uiLogin } from "../e2e/helpers";
 import { BOOK_PATH, reader } from "./env";
 
 const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -119,6 +122,25 @@ test("okur: şeritte klavyeyle ilerler ve bitirir; özet bu ay bir artar", async
       await books.focus();
       await page.keyboard.press("Enter");
       await expect(page.getByRole("list", { name: "Kitaplığım" }).getByRole("link", { name: title, exact: true })).toBeVisible();
+    });
+
+    await test.step("dar ekran: Kitaplığım üst çubukta, taşma yok; sonuçsuz arama başlığı dolu öneri formuna götürür", async () => {
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 720 });
+      await page.goto("/");
+      await topbar(page).getByRole("link", { name: "Kitaplığım" }).click();
+      await expect(page.getByRole("list", { name: "Kitaplığım" })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+
+      const query = "Katalogda olmayan bir kitap";
+      await page.goto(`/?q=${encodeURIComponent(query)}`);
+      await expect(page.getByRole("heading", { name: "Sonuç bulunamadı" })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await page.getByRole("link", { name: "Kitap öner" }).click();
+      await expect(page.getByRole("heading", { name: "Kitap öner", level: 1 })).toBeVisible();
+      await expect(page.getByLabel("Başlık")).toHaveValue(query);
+      await expectNoHorizontalOverflow(page);
+      if (size) await page.setViewportSize(size);
     });
 
     await test.step("Hesabım sayfası menüden açılır", async () => {
