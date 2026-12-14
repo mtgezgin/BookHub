@@ -55,6 +55,21 @@ function SortButtons({ sort, searching, onSelect }: Readonly<{ sort: Sort; searc
   );
 }
 
+/**
+ * Sonuçsuz aramadan kitap önermeye geçiş (MOD-05, #185 K1). Arama metni öneri formunun başlığına taşınır;
+ * ziyaretçi girişe yönlenir ve girişten sonra aynı forma döner (RequireRole → state.from, adresin `?` kısmı
+ * dahil). Metin yalnız adreste durur: sunucu logları yolu sorgusuz yazar (CLAUDE.md, Güvenlik).
+ */
+function SuggestLink({ query }: Readonly<{ query: string }>) {
+  const to = query ? `/suggest?${new URLSearchParams({ title: query })}` : "/suggest";
+  return (
+    <p className="text-sm text-muted-foreground">
+      Aradığın kitap katalogda yok mu?{" "}
+      <Link to={to} className="font-medium text-primary underline-offset-4 hover:underline">Kitap öner</Link>
+    </p>
+  );
+}
+
 export function Home() {
   const [params, setParams] = useSearchParams();
   // Elle değiştirilmiş adres (/?offset=abc, /?genre=Bilim Kurgu) API'ye gitmez: bkz. filters.tsx.
@@ -66,7 +81,7 @@ export function Home() {
   const offset = asOffset(params.get("offset"));
 
   const [search, setSearch] = useState(q);
-  const { user } = useAuth();
+  const { user, ready } = useAuth();
 
   // Sunucu verisi üç sorgudan gelir (Faz 16d adım 2–4; kancalar api/queries.ts'te). Eskiden burada üç
   // useState, iki useEffect ve elle bir "current" bayrağı vardı.
@@ -176,6 +191,15 @@ export function Home() {
       <section className="mb-10 rounded-2xl border bg-card px-5 py-8 shadow-sm sm:px-10 sm:py-10">
         <h1 className="text-3xl font-semibold sm:text-4xl">Bir sonraki kitabını bul</h1>
         <p className="mt-2 max-w-xl text-muted-foreground">Klasiklerden bilim kurguya; okurların puanları ve yorumlarıyla.</p>
+        {/* Ziyaretçiye kayıt olunca ne kazanacağı (VIS-04, #185 K2). Oturum henüz bilinmiyorken (ready false)
+            çizilmez: giriş yapmış okura bir an "hesap aç" görünmesin. */}
+        {ready && !user && (
+          <p className="mt-3 max-w-xl text-sm">
+            Hesap açarsan okuduklarını kendi kitaplığında toplar, hangi sayfada kaldığını işler, yıl sonunda neler
+            okuduğunu görürsün.{" "}
+            <Link to="/register" className="font-medium text-primary underline-offset-4 hover:underline">Hesap aç</Link>
+          </p>
+        )}
         <form role="search" className="mt-6 flex gap-2" onSubmit={(e) => { e.preventDefault(); submitSearch(); }}>
           <div className="relative flex-1">
             <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground" />
@@ -262,7 +286,8 @@ export function Home() {
             {page.items.length > 0 && (
               <h2 id="results-heading" className="text-2xl font-semibold">{filtered ? "Sonuçlar" : "Tüm kitaplar"}</h2>
             )}
-            <div className="flex items-center gap-3">
+            {/* flex-wrap: aramada üç sıralama düğmesi var; 320 px'te sayıyla yan yana sığmıyordu (#185 K6). */}
+            <div className="flex flex-wrap items-center gap-3">
               <p aria-live="polite" className="text-sm text-muted-foreground">{page.total} kitap</p>
               <SortButtons sort={sort} searching={q !== ""} onSelect={(s) => select({ sort: s })} />
             </div>
@@ -271,7 +296,12 @@ export function Home() {
             <EmptyState
               icon={SearchX}
               title="Sonuç bulunamadı"
-              action={filtered && <Button variant="outline" onClick={clearFilters}>Filtreleri temizle</Button>}
+              action={
+                <div className="flex flex-col items-center gap-3">
+                  {filtered && <Button variant="outline" onClick={clearFilters}>Filtreleri temizle</Button>}
+                  <SuggestLink query={q} />
+                </div>
+              }
             >
               {filtered ? "Aramanı ya da türü değiştirmeyi dene." : "Katalogda henüz kitap yok."}
             </EmptyState>

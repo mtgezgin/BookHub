@@ -47,11 +47,7 @@ const notRated = () => Promise.reject(new ApiError(404, "not_rated", "bu kitaba 
 
 const cleanup: (() => void)[] = [];
 afterEach(() => cleanup.splice(0).forEach((f) => f()));
-// jsdom scrollTo'yu uygulamıyor; çağrıldığını görmek için yerine casus.
-const scrollTo = vi.fn();
 beforeEach(() => {
-  window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
-  scrollTo.mockClear();
   for (const k of Object.keys(calls)) delete calls[k];
   h.user = USER;
   stub({
@@ -387,7 +383,8 @@ describe("BookDetail — yükleme ve şablon", () => {
     expect(el.querySelector("h1")!.textContent).toBe("Kitap 2");
   });
 
-  it("başka kitaba geçince öncekinin içeriği yeni kitap yüklenirken kalmaz, sayfa en üstten açılır", async () => {
+  // Sayfanın en üstten açılması artık tek yerde: ScrollToTop (testi ScrollToTop.test.tsx'te).
+  it("başka kitaba geçince öncekinin içeriği yeni kitap yüklenirken kalmaz", async () => {
     const { el, nav } = await render();
     expect(el.querySelector("h1")!.textContent).toBe("Kitap 1");
     let release!: () => void;
@@ -395,26 +392,12 @@ describe("BookDetail — yükleme ve şablon", () => {
       book: (id: number) =>
         id === 2 ? new Promise((res) => { release = () => res(bookOf(2)); }) : Promise.resolve(bookOf(id)),
     });
-    scrollTo.mockClear();
     await act(async () => nav.go!("/books/2"));
     await flush();
     expect(el.textContent).not.toContain("Kitap 1");
-    expect(scrollTo).toHaveBeenCalledWith(0, 0);
     await act(async () => release());
     await flush();
     expect(el.querySelector("h1")!.textContent).toBe("Kitap 2");
-  });
-
-  // Chromium 156'da window.scrollTo() bir Promise döndürüyor. Etki onu döndürseydi React
-  // ayrılırken Promise'i temizlik fonksiyonu sanıp çağırır, uygulama boş ekranla çökerdi.
-  it("scrollTo Promise döndüren tarayıcıda sayfadan ayrılmak çökmez", async () => {
-    scrollTo.mockReturnValue(Promise.resolve());
-    const { el, nav } = await render();
-    expect(el.querySelector("h1")!.textContent).toBe("Kitap 1");
-    await act(async () => nav.go!("/login"));
-    await flush();
-    expect(el.textContent).toContain("login");
-    scrollTo.mockReturnValue(undefined);
   });
 
   it("rating_count 0 iken histogram gizli, oy varken görünür", async () => {

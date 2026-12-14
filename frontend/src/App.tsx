@@ -4,11 +4,14 @@ import { useAuth } from "./auth/AuthContext";
 import { BrandMark } from "./components/BrandMark";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { NotFound } from "./components/NotFound";
+import { ScrollToTop } from "./components/ScrollToTop";
+import { SiteFooter } from "./components/SiteFooter";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { UserMenu } from "./components/UserMenu";
 import { Alert } from "./components/ui/alert";
 import { Button, buttonVariants } from "./components/ui/button";
 import { cn } from "./lib/utils";
+import { About } from "./pages/About";
 import { Account } from "./pages/Account";
 import { Login, Register } from "./pages/Auth";
 import { AuthorPage } from "./pages/Author";
@@ -68,6 +71,7 @@ export function App() {
   const { pathname } = useLocation();
   return (
     <div className="flex min-h-svh flex-col">
+      <ScrollToTop />
       {/* Klavye kullanıcısı her sayfada menüyü Tab'la geçmek zorunda kalmasın; odaklanınca görünür. */}
       <a
         href="#main"
@@ -84,8 +88,9 @@ export function App() {
           {/* Edebiyatlar herkese açık. Dar ekranda okur için kullanıcı menüsünde; ziyaretçide çubuğa sığmaz
               (Giriş ve Kayıt ol önce gelir), ona ana sayfadaki bağlantı kalır. */}
           <NavItem to="/literatures" className={user ? "hidden md:inline-flex" : "hidden sm:inline-flex"}>Edebiyatlar</NavItem>
-          {/* Dar ekranda bunlar kullanıcı menüsünün içinde (UserMenu). */}
-          {user && <NavItem to="/library" className="hidden md:inline-flex">Kitaplığım</NavItem>}
+          {/* Kitaplığım okurun en sık gittiği yer: dar ekranda da çubukta (#185 K5). Ötekiler dar ekranda
+              kullanıcı menüsünün içinde (UserMenu). */}
+          {user && <NavItem to="/library">Kitaplığım</NavItem>}
           {user && <NavItem to="/suggest" className="hidden md:inline-flex">Kitap öner</NavItem>}
           {user?.role === "ADMIN" && <NavItem to="/admin" className="hidden md:inline-flex">Moderasyon</NavItem>}
           <ThemeToggle />
@@ -112,6 +117,7 @@ export function App() {
           <Route path="/literatures/:slug" element={<LiteraturePage />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/about" element={<About />} />
           <Route path="/library" element={<RequireRole><Suspense fallback={<p className="text-muted-foreground">Yükleniyor…</p>}><Library /></Suspense></RequireRole>} />
           <Route path="/library/stats" element={<RequireRole><Suspense fallback={<p className="text-muted-foreground">Yükleniyor…</p>}><LibraryStats /></Suspense></RequireRole>} />
           <Route path="/suggest" element={<RequireRole><Suggest /></RequireRole>} />
@@ -121,6 +127,7 @@ export function App() {
         </Routes>
         </ErrorBoundary>
       </main>
+      <SiteFooter />
     </div>
   );
 }

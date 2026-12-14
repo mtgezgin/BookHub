@@ -98,10 +98,13 @@
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
+  /* overflow-wrap: tek başına satıra sığmayan uzun kelime ("Tutunamayanlar", 320 px'te 8 px taşıyordu; #185 K6)
+     başlıkta bölünür. Yalnız sığmayan kelimeyi böler; sığan başlıklar bugünkü gibi kalır. Başlıkların çoğu
+     veriden geliyor (kitap, yazar, edebiyat adı): sınıfı tek tek eklemek yerine tek kural. */
   h1,
   h2,
   h3 {
-    @apply font-serif tracking-tight text-balance;
+    @apply font-serif tracking-tight text-balance wrap-break-word;
   }
 }
 

@@ -48,7 +48,7 @@ export function BookCard({ book, extra, status, headingLevel: Heading = "h2" }: 
           <div className="relative z-10 mt-1 flex flex-wrap gap-1">
             {book.genres.map((g) => (
               <Badge key={g.id} asChild>
-                <Link to={`/?genre=${g.slug}`}>{g.name}</Link>
+                <Link to={`/?genre=${g.slug}`}><span className="min-w-0 truncate">{g.name}</span></Link>
               </Badge>
             ))}
           </div>
