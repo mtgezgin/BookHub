@@ -20,6 +20,7 @@ Format ve nasıl çalıştığı: [README.md](README.md).
 13. [Kubernetes var ama canlı Northflank'ta: kind ile PaaS farkı ve merge'ün canlıya etkisi](#13-kubernetes-var-ama-canlı-northflankta-kind-ile-paas-farkı-ve-mergeün-canlıya-etkisi)
 14. [Kalıcı önbellek başlığı ve `always`: bulunamayan dosyanın 404'ü neden bir yıl saklanabilir?](#14-kalıcı-önbellek-başlığı-ve-always-bulunamayan-dosyanın-404ü-neden-bir-yıl-saklanabilir)
 15. [OpenTelemetry, Prometheus ve Grafana: kim ne yapar, bir geliştirici üçünü nasıl kullanır?](#15-opentelemetry-prometheus-ve-grafana-kim-ne-yapar-bir-geliştirici-üçünü-nasıl-kullanır)
+16. [Alan adı ve DNS: CNAME, TXT, MX ne demek, ücretsiz alan adı neden zor?](#16-alan-adı-ve-dns-cname-txt-mx-ne-demek-ücretsiz-alan-adı-neden-zor)
 
 ---
 
@@ -1033,3 +1034,113 @@ pg, ioredis). Go'da donatma elle bağlanır; karşılığında neyin gönderildi
 - [bookhub-api.json](../../ops/grafana/dashboards/bookhub-api.json) — pano · [docker-compose.yml](../../docker-compose.yml) — `lgtm` servisi
 - [REVIEW_FEEDBACK.md](../REVIEW_FEEDBACK.md) F32 · [DEPLOYMENT.md](../DEPLOYMENT.md) §2
 - [#11 NGINX'i canlıda gözlemlemek](#11-nginxi-canlıda-gözlemlemek-access-log-api-logu-ve-istek-kimliği)
+
+## 16. Alan adı ve DNS: CNAME, TXT, MX ne demek, ücretsiz alan adı neden zor?
+
+**🗓️ Bağlam:** 2026-12-14, #185'ten sonra. Beta kapısındaki parola sıfırlama e-postası ve ileride Google ile
+giriş kendi alan adımızı istiyor; canlı adres hâlâ Northflank'ın `p01--web--….code.run` adresi. Alan
+adının ücretsiz olmasını şart koştum. Tarayıcıdaki Claude'un araştırması is-a.dev ile eu.org'u çıkardı;
+raporda "CNAME", "TXT", "apex", "CNAME düzleştirme", "PSL" geçiyordu, bunları bilmediğimi söyledim.
+
+**⚡ Kısa cevap:** DNS, bir adı ("bookhub.is-a.dev") bir hedefe çeviren telefon rehberidir; rehberdeki
+her satıra **kayıt** denir. **A** adı bir IP adresine, **CNAME** başka bir ada yönlendirir; **TXT** düz
+metin taşır ve "bu alan adı benim" diye kanıtlamaya yarar; **MX** e-postanın hangi sunucuya gideceğini
+söyler. Northflank'a "siteyi bu adla aç" demek için iki kayıt gerekir: sahipliği kanıtlayan bir TXT ve
+adı Northflank'a yönlendiren bir CNAME.
+
+**📖 Açıklama:**
+
+**Bir adın parçaları ve kim neyi yönetir**
+
+```
+bookhub . is-a . dev
+   │       │      └── üst düzey alan (TLD): .dev, .com, .org
+   │       └───────── kayıt edilen alan adı (is-a.dev; sahibi is-a.dev ekibi)
+   └───────────────── alt alan adı (bizim isteyeceğimiz)
+```
+
+- **Kayıt firması (registrar):** alan adını satan ya da veren yer (Namecheap, Cloudflare; ücretsizde
+  is-a.dev'in GitHub deposu, eu.org).
+- **DNS sağlayıcısı:** kayıtların tutulduğu panel. Çoğu zaman kayıt firmasıyla aynı yerdir ama olmak
+  zorunda değil (eu.org adı verir, DNS'i sen başka yerde barındırırsın: buna **NS yetkisi** denir).
+- **Apex (kök):** alan adının kendisi, alt adı olmayan hâli (`ornek.com`). `www.ornek.com` bir alt addır.
+
+**Kayıt türleri**
+
+| Tür | Ne yapar | Örnek | BookHub'da ne için |
+|---|---|---|---|
+| A / AAAA | Adı bir IPv4 / IPv6 adresine çevirir | `ornek.com → 203.0.113.7` | Kullanmıyoruz: Northflank'ın IP'si değişebilir |
+| CNAME | "Bu ad aslında şu ad" der; tarayıcı hedefin IP'sini sorar | `bookhub.is-a.dev → <northflank hedefi>` | Siteyi Northflank'a yönlendirmek |
+| TXT | Düz metin taşır | `nfverify123.bookhub.is-a.dev = "e5969…"` | Sahiplik kanıtı; e-postada SPF, DKIM, DMARC |
+| MX | Bu adın e-postasını hangi sunucu alır | `ornek.com → mx.posta.com` | İleride gelen posta ya da gönderim sağlayıcısının dönüş adresi |
+| NS | Bu adın kayıtlarını hangi DNS sunucusu tutar | `bookhub.eu.org → ns1.cloudns.net` | eu.org'da DNS'i kendimiz barındırırsak |
+
+**TTL** (time to live): bir cevabın önbellekte ne kadar tutulacağı (saniye). Kaydı değiştirince eski
+cevap TTL dolana kadar bazı yerlerde görünmeye devam eder; "DNS yayılması" dediğimiz bekleme budur.
+
+**CNAME'in iki kuralı ve "düzleştirme"**
+
+1. CNAME olan bir adda **başka hiçbir kayıt olamaz** (TXT, MX dahil). "Bu ad aslında şu ad" dediğin
+   için o ada ait başka bilgi tutmak çelişki olur.
+2. Bu yüzden **apex'e CNAME konamaz**: apex'te zaten zorunlu kayıtlar (NS, SOA) vardır.
+
+Ama çoğu bulut servisi (Northflank dahil) IP değil CNAME hedefi verir. **CNAME düzleştirme** (flattening,
+ALIAS/ANAME) bu çelişkiyi DNS sağlayıcısında çözer: sağlayıcı hedefin IP'sini kendisi sorup apex için
+A kaydı gibi cevap döner. Cloudflare bunu ücretsiz yapar.
+
+`bookhub.is-a.dev` neden sorun değil: Northflank onu "bizim apex'imiz" sayıyor, ama DNS açısından
+is-a.dev bölgesinin içinde sıradan bir ad. Oraya düz CNAME konabiliyor. Bedeli 1. kural: o ada TXT ya da
+MX konamaz. Northflank'ın doğrulama TXT'si zaten ayrı bir adda (`nfverify<sayı>.bookhub`), e-posta
+kayıtları da ayrı adlara konur (`<seçici>._domainkey.bookhub`, `_dmarc.bookhub`, `send.bookhub`).
+
+**Doğrulama TXT'si neden var**
+
+Herkes Northflank'a "bookhub.is-a.dev benim" yazabilir. Northflank rastgele bir token verir ve "bunu
+DNS'e koy" der; ancak o adın DNS'ini yönetebilen biri koyabilir. Northflank DNS'i sorup token'ı görünce
+adı hesabına bağlar. Google'ın alan adı doğrulaması, e-posta sağlayıcılarının gönderen doğrulaması da
+aynı fikirdir.
+
+**HTTPS sertifikası nereden gelir**
+
+Ad Northflank'a yönelince Northflank, Let's Encrypt'ten o ada ücretsiz bir TLS sertifikası alır ve
+yeniler; Let's Encrypt de sertifikayı vermeden önce adın gerçekten Northflank'a yöneldiğini denetler.
+Cloudflare'in "turuncu bulut" vekili öndeyse bu denetim Northflank'a ulaşmayabilir; bu yüzden ilk
+kurulumda vekil kapalı ("DNS only") tutulur. (TLS'in kendisi: [#6](#6-tcp-http-ve-tls-upstash-redise-neden-rediss-ile-bağlanıyoruz).)
+
+**Public Suffix List (PSL) ve `code.run` sorunu**
+
+PSL, "bu adın altındakiler birbirinden bağımsız sahiplere aittir" denen son eklerin listesidir: `com`,
+`com.tr` gibi, ama `github.io`, `is-a.dev`, `eu.org`, `*.code.run` gibi paylaşımlı adlar da. Tarayıcılar
+çerezleri bu listeye göre ayırır (bir sitenin çerezi komşu siteye gitmez); Google da "kayıtlı alan adı"
+(top private domain) olarak listedeki ekin **bir altını** kabul eder.
+
+- `*.code.run` listede joker kuralla duruyor, yani `p01--web--….code.run`'ın **kendisi** bir son ek.
+  Altında kayıtlı alan adı yok; Google ile giriş bu yüzden kurulamıyor, DNS'i de bizde değil.
+- `bookhub.is-a.dev` ve `bookhub.eu.org` ise listedeki bir ekin bir altı: ayrı, "bizim" alan adı sayılır.
+
+**E-posta için gereken üç TXT (beta kapısında kurulacak)**
+
+| Kayıt | Soru | Neden |
+|---|---|---|
+| SPF | "Bu ad adına hangi sunucular posta gönderebilir?" | Sahte gönderenleri ayırmak |
+| DKIM | "Bu postayı gerçekten bu ad mı imzaladı?" (açık anahtar DNS'te) | İçeriğin yolda değişmediğini kanıtlamak |
+| DMARC | "SPF ya da DKIM tutmazsa alıcı ne yapsın?" | Politika ve rapor adresi |
+
+Bunlar yoksa parola sıfırlama e-postası büyük ihtimalle spam'e düşer ya da hiç ulaşmaz.
+
+**Ücretsiz seçenekler (2026-12-14'teki araştırma)**
+
+| | is-a.dev | eu.org |
+|---|---|---|
+| Ad | `bookhub.is-a.dev` | `bookhub.eu.org` |
+| DNS'i kim tutar | is-a.dev (her değişiklik bir GitHub PR'ı) | Biz (ör. ClouDNS ya da Cloudflare, NS yetkisiyle) |
+| Hız | Saatler–bir hafta (gönüllü inceleme; ret oranı yüksek) | Belirsiz; aylarca bekleyenler anlatılıyor |
+| Kural | Yazılımla ilgili, ticari olmayan proje; kök adda giriş duvarı yok; **PR yapay zekâyla açılmaz** | Ticari olmayan bireysel kullanım |
+| Risk | Ad her an geri alınabilir | Destek yok; onay hiç gelmeyebilir |
+
+Ücretli bir `.com` bu tabloyu basitleştirirdi (kendi DNS'in, anında), ama ücretsiz olma şartımız var.
+
+**🔗 İlgili:**
+- [FEATURE_REQUESTS.md](../FEATURE_REQUESTS.md) ACC-05 (özel alan adı ön koşulu) · [ROADMAP.md](../ROADMAP.md) "Özel alan adı"
+- [DEPLOYMENT.md](../DEPLOYMENT.md) — canlı adres · [PRODUCT_REVIEW.md](../PRODUCT_REVIEW.md) §8 (beta kapısı)
+- [security-and-auth.md](security-and-auth.md) — çerezler ve oturum (çerez adresin host'una bağlı; alan adı değişince okur yeniden girer)
