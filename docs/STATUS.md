@@ -17,8 +17,10 @@ sertleştirme (Faz 13) + ürün fazları 14–16d.
 - **`main` koruması (2026-11-19):** değişiklik yalnız PR'la; **8 zorunlu kontrol**: Kurallar, Backend,
   Frontend, E2E, Yükseltme, İmaj taraması (Trivy), Bağımlılık incelemesi, SonarCloud. Birleşen dal
   kendiliğinden silinir. Secret scanning, push protection ve Dependabot güvenlik uyarıları açık.
-- **Yol haritası:** hedef "üretim kalitesinde demo"; sıra ve gerekçe [ROADMAP.md](ROADMAP.md)'de. Site
-  **demo** kalıyor: kayıt ekranında ve README'de uyarı var ([#64](https://github.com/mtgezgin/BookHub/issues/64)).
+- **Yol haritası:** hedef "üretim kalitesinde demo"; sıra ve gerekçe [ROADMAP.md](ROADMAP.md)'de. Site bugün
+  **demo**: kayıt ekranında ve README'de uyarı var ([#64](https://github.com/mtgezgin/BookHub/issues/64)).
+  **Sıradaki hedef kapalı beta** (kullanıcı kararı, 2026-12-13; [PRODUCT_REVIEW](PRODUCT_REVIEW.md) §8):
+  davet, beta kapısı karşılanınca.
 - **İkinci inceleme (2026-11-17):** [REVIEW_FEEDBACK](REVIEW_FEEDBACK.md) F20–F40. Düzeltmeler Faz 17'den
   önce partiler hâlinde (kullanıcı kararı): A, B, index'ler, arayüz sağlamlığı, yayın güveni canlıda
   (PR #90–#95, 2026-11-18); katalog sorguları Faz 16c olarak canlıda (PR #102, 2026-11-19); kapak
@@ -108,9 +110,10 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    [spec](phases/phase-19-authors-literatures.md)). Vitrin tamam (README, meta açıklama, GitHub;
    2026-12-09, PR #173). Okuma özeti ve kişisel ana sayfa canlıda (Faz 20, 2026-12-10,
    [#175](https://github.com/mtgezgin/BookHub/issues/175), [spec](phases/phase-20-reading-summary.md); issue
-   2026-12-11'de kapandı: girişli akış ve klavye adımı Live check'in okur senaryosuyla doğrulandı). Sıradaki: özel alan adı kararı, sonra bağlantı önizlemesi ile arama motoru görünürlüğü
-   (SOC-04, VIS-01) → katalog büyütme (CAT-06) ve demo incelemeleri → 17D, zengin metinli yorumlar
-   ([#146](https://github.com/mtgezgin/BookHub/issues/146), spec onaylı) → notlar ve alıntılar.
+   2026-12-11'de kapandı: girişli akış ve klavye adımı Live check'in okur senaryosuyla doğrulandı). Sıra 2026-12-13'te yeniden değişti (kapalı beta kararı): küçük arayüz paketi
+   ([#185](https://github.com/mtgezgin/BookHub/issues/185), "Şimdi"; özel alan adı aynı anda, kullanıcıda) → beta kapısı → katalogun ilk dalgası
+   (CAT-06) → davet. Beta sırasında 17D ([#146](https://github.com/mtgezgin/BookHub/issues/146)) ve notlar geri bildirime göre;
+   SOC-04 + VIS-01 açık kayda yakın.
 3. **Teknik hat, parti dışında (zamanı açık):** CodeQL ve SonarCloud'da test kapsamı (CI öğrenme adımları),
    `PROD_DATABASE_URL`'i bir GitHub ortamına taşımak, Supabase Security Advisor'ın 7 `search_path` uyarısı
    (ROADMAP teknik hat), [REVIEW_FEEDBACK.md](REVIEW_FEEDBACK.md)'deki öteki açık bulgular.
