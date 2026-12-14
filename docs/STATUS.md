@@ -111,7 +111,7 @@ Sıra tek yerde: [ROADMAP.md](ROADMAP.md). Kısaca:
    2026-12-09, PR #173). Okuma özeti ve kişisel ana sayfa canlıda (Faz 20, 2026-12-10,
    [#175](https://github.com/mtgezgin/BookHub/issues/175), [spec](phases/phase-20-reading-summary.md); issue
    2026-12-11'de kapandı: girişli akış ve klavye adımı Live check'in okur senaryosuyla doğrulandı). Sıra 2026-12-13'te yeniden değişti (kapalı beta kararı): küçük arayüz paketi
-   ([#185](https://github.com/mtgezgin/BookHub/issues/185), "Şimdi"; özel alan adı aynı anda, kullanıcıda) → beta kapısı → katalogun ilk dalgası
+   ([#185](https://github.com/mtgezgin/BookHub/issues/185); **canlıda 2026-12-14**, PR #189) → beta kapısı (özel alan adı kullanıcıda) → katalogun ilk dalgası
    (CAT-06) → davet. Beta sırasında 17D ([#146](https://github.com/mtgezgin/BookHub/issues/146)) ve notlar geri bildirime göre;
    SOC-04 + VIS-01 açık kayda yakın.
 3. **Teknik hat, parti dışında (zamanı açık):** CodeQL ve SonarCloud'da test kapsamı (CI öğrenme adımları),

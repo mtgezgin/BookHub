@@ -300,6 +300,8 @@ Erişilebilirlik eksikleri:
 
 **Kabul kriteri:** 320/360/390 px ekranlarda yatay taşma olmamalı. Klavye ve ekran okuyucuyla alanların adı, seçili puan ve işlem sonucu anlaşılmalı.
 
+**Durum:** Kısmen tamamlandı (14 Aralık 2026) — **taşma yarısı kapandı, erişilebilirlik yarısı ayrıca doğrulanmadı** (kutu bu yüzden işaretli değil). Canlıda 13 sayfa × 320/360/390 px'te yatay taşma yok; ziyaretçi sayfaları yerel E2E'de (`visitor-ui.spec`), okurun dar ekranı Live check'te sınanıyor ([#185](https://github.com/mtgezgin/BookHub/issues/185), PR #189). axe canlıda açık ve koyu temada 0 ihlal; ama axe seçili puanın ve işlem sonucunun ekran okuyucuya nasıl okunduğunu tam ölçmez.
+
 ## F14 — Yükleme, hata ve kullanıcı geri dönüş akışları eksik
 
 **Öncelik:** Orta · Kullanıcı akışı
@@ -782,7 +784,7 @@ Kod okunarak; "(ölçüldü)" yazanlar dışında ayrıca denenmedi.
 - **NGINX:** API'ye her istekte yeni bağlantı açıyor (upstream `keepalive` yok). Çekirdek sayısı kadar işçi başlatıyor (yerelde 16, ölçüldü); 0,1 vCPU'da tek işçi yeter.
 - **Redis istemcisi:** `MaxRetries` varsayılanı 3, yani yavaşlamış bir Redis çağrı başına 2 saniyeye kadar bekletir; kod yorumu 500 ms varsayıyor. API açılışta Redis'e ulaşamazsa başlamıyor, çalışırken ulaşamazsa devam ediyor.
 - **Arayüzde lint yok** (hooks ve erişilebilirlik kuralları); karşıtlık betiği CI'da değil.
-- **Kaydırma ve odak:** sayfa ve rota değişiminde yönetilmiyor; "Sonraki"den sonra görünüm sayfanın altında kalıyor.
+- **Kaydırma ve odak:** sayfa ve rota değişiminde yönetilmiyor; "Sonraki"den sonra görünüm sayfanın altında kalıyor. *Kaydırma kapandı (2026-12-14, [#185](https://github.com/mtgezgin/BookHub/issues/185)): yol değişince sayfa en üstte açılır, geri ve ileri tuşu konumu korur. Odak hâlâ yönetilmiyor.*
 - **BookDetail:** "puanım" effect'i `user` nesnesine bağlı olduğu için her yenilemede yeniden istek atıyor; puan kartı özet gelene kadar "Henüz puan yok" gösteriyor (kitap cevabında puan var).
 - **Yorum silme** onaysız. `/books/abc`, "bulunamadı" yerine 400 hata kutusu gösteriyor.
 - **API tutarsızlıkları:** bazı uçlar düz dizi, bazıları sayfa zarfı dönüyor; token cevaplarında `Cache-Control: no-store` yok; doğrulama hataları tek metin olarak geliyor.
