@@ -35,7 +35,7 @@ RUN npm run bundle
 # -slim: dinamik modülsüz sürüm (geoip, image-filter, njs, xslt ve kütüphaneleri — libxml2,
 # libxslt, gd… — yok). Hiçbirini kullanmıyoruz; daha az paket = daha küçük saldırı yüzeyi.
 # Healthcheck'in wget'i busybox'tan gelir, slim'de de var.
-FROM nginx:stable-alpine-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900
+FROM nginx:stable-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
 # Taban imaj yenilenmeden çıkan Alpine yamaları: sabitlenmiş digest bunları getiremez, üst kaynak
 # yeni imaj yayınlayana kadar Trivy kırmızı kalırdı (2026-11: musl, zlib). Paketler derleme anındaki
 # yamalı sürümdür; bedeli, iki derlemenin paket sürümünün birebir aynı olmayabilmesi.
